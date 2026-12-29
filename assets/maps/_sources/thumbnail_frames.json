@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "output": {
+    "width": 512,
+    "height": 288
+  },
+  "sources": {
+    "giantworldmap.webp": {
+      "sha256": "9245d235042da7f7b81655f23de231974996ab25b9fce2fe6d3e9fa31041ccc9",
+      "width": 4110,
+      "height": 1948,
+      "projection": "equirectangular",
+      "map_grid_frame": [
+        16,
+        16,
+        4094,
+        1932
+      ],
+      "longitude": [
+        -168.69,
+        192.37
+      ],
+      "latitude": [
+        82.78,
+        -78.8
+      ]
+    },
+    "eastanglia.webp": {
+      "sha256": "1c8d98a60e906f7455fa99592d35d6d719346737b2405f1d17a4459fcce352f4",
+      "width": 896,
+      "height": 504,
+      "projection": "openfront_britannia_frame"
+    }
+  },
+  "maps": {
+    "africa": {
+      "source": "giantworldmap.webp",
+      "frame": [
+        1530,
+        562,
+        1440,
+        810
+      ]
+    },
+    "asia": {
+      "source": "giantworldmap.webp",
+      "frame": [
+        2295,
+        17,
+        1865,
+        1049
+      ]
+    },
+    "bajacalifornia": {
+      "source": "giantworldmap.webp",
+      "frame": [
+        592,
+        592,
+        312,
+        176
+      ]
+    },
+    "eastasia": {
+      "source": "giantworldmap.webp",
+      "frame": [
+        3355,
+        406,
+        505,
+        284
+      ]
+    },
+    "europe": {
+      "source": "giantworldmap.webp",
+      "frame": [
+        1763,
+        189,
+        838,
+        471
+      ]
+    },
+    "indiansubcontinent": {
+      "source": "giantworldmap.webp",
+      "frame": [
+        2590,
+        574,
+        728,
+        409
+      ]
+    },
+    "mena": {
+      "source": "giantworldmap.webp",
+      "frame": [
+        1898,
+        447,
+        858,
+        482
+      ]
+    },
+    "middleeast": {
+      "source": "giantworldmap.webp",
+      "frame": [
+        2317,
+        540,
+        540,
+        304
+      ]
+    },
+    "northamerica": {
+      "source": "giantworldmap.webp",
+      "frame": [
+        121,
+        4,
+        1729,
+        973
+      ]
+    },
+    "oceania": {
+      "source": "giantworldmap.webp",
+      "frame": [
+        3106,
+        631,
+        1819,
+        1023
+      ]
+    },
+    "southamerica": {
+      "source": "giantworldmap.webp",
+      "frame": [
+        575,
+        723,
+        1500,
+        844
+      ]
+    },
+    "southeastasia": {
+      "source": "giantworldmap.webp",
+      "frame": [
+        3105,
+        696,
+        707,
+        398
+      ]
+    },
+    "world": {
+      "source": "giantworldmap.webp",
+      "frame": [
+        129,
+        -207,
+        4122,
+        2319
+      ]
+    },
+    "eastanglia": {
+      "source": "eastanglia.webp",
+      "frame": [
+        0,
+        0,
+        896,
+        504
+      ]
+    }
+  }
+}

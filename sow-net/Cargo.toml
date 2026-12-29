@@ -1,0 +1,29 @@
+[package]
+name = "sow-net"
+version = "0.1.0"
+edition = "2024"
+description = "Shackles of War — Pure WebSocket networking and turn relay protocol"
+license = "AGPL-3.0-only"
+
+[dependencies]
+log = { workspace = true }
+url = { workspace = true }
+
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "ios")))'.dependencies]
+tokio = { workspace = true, features = ["net"] }
+tokio-tungstenite = { workspace = true, features = ["connect", "rustls-tls-webpki-roots"] }
+futures-util = { workspace = true }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+tokio = { workspace = true, features = ["net"] }
+# Apple-native TLS keeps iOS transport encryption in the OS Security framework.
+# This is intentionally scoped to iOS; FreeBSD/Linux and other native builds
+# retain the existing Rustls implementation.
+tokio-tungstenite = { workspace = true, features = ["connect", "native-tls"] }
+futures-util = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { workspace = true, features = ["WebSocket", "MessageEvent", "ErrorEvent", "CloseEvent"] }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+futures-channel = { workspace = true }

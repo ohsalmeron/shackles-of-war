@@ -1,0 +1,43 @@
+[package]
+name = "sow-tools"
+version = "0.1.0"
+edition = "2024"
+description = "Shackles of War — Map generator and tooling CLI"
+license = "AGPL-3.0-only"
+
+[[bin]]
+name = "test-relay"
+path = "src/test_relay.rs"
+
+[[bin]]
+name = "generate-font-atlas"
+path = "src/bin/generate_font_atlas.rs"
+
+[[bin]]
+name = "sow-top"
+path = "src/bin/sow_top.rs"
+
+[[bin]]
+name = "sow-prof"
+path = "src/bin/sow_prof.rs"
+
+[dependencies]
+sow-core = { workspace = true }
+sow-i18n = { workspace = true }
+sow-net = { workspace = true }
+sow-map = { workspace = true, features = ["generator", "osm"] }
+serde = { workspace = true }
+image = { workspace = true }
+serde_json = { workspace = true }
+sha2.workspace = true
+toml.workspace = true
+tokio = { workspace = true, features = ["net"] }
+reqwest = { workspace = true, features = ["blocking"] }
+bincode.workspace = true
+clap = { workspace = true }
+tokio-tungstenite = { workspace = true, features = ["connect", "native-tls"] }
+futures-util = { workspace = true }
+brotli = { workspace = true }
+ab_glyph = "0.2"
+rustybuzz = "0.20"
+ctrlc = "3.4"

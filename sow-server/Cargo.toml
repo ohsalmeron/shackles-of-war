@@ -1,0 +1,28 @@
+[package]
+name = "sow-server"
+version = "0.1.0"
+edition = "2024"
+description = "Shackles of War — Standalone turn-relay server"
+license = "AGPL-3.0-only"
+
+[dependencies]
+sow-core = { workspace = true }
+sow-data = { workspace = true, features = ["server"] }
+serde = { workspace = true }
+serde_json.workspace = true
+bincode.workspace = true
+log = { workspace = true }
+env_logger = { workspace = true }
+tokio = { workspace = true, features = ["net", "process", "io-util"] }
+tokio-tungstenite = { workspace = true, features = ["handshake"] }
+futures-util = { workspace = true }
+rand = { workspace = true }
+axum = { workspace = true }
+tower-http = { workspace = true }
+reqwest = { workspace = true, features = ["json"] }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+
+[dev-dependencies]
+sow-data = { workspace = true, features = ["server"] }

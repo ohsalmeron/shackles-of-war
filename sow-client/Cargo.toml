@@ -1,0 +1,42 @@
+[package]
+name = "sow-client"
+version.workspace = true
+edition = "2024"
+description = "Shackles of War — main game client (simulation host, event loop, platform integrations)"
+license = "AGPL-3.0-only"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[features]
+default = []
+dev = []
+
+[dev-dependencies]
+sow-core = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+sow-core = { workspace = true }
+sow-data = { workspace = true }
+sow-render = { workspace = true }
+sow-net = { workspace = true }
+sow-i18n = { workspace = true }
+log = { workspace = true }
+winit = { workspace = true }
+bincode.workspace = true
+serde = { workspace = true }
+serde_json = { workspace = true }
+ehttp = { workspace = true, features = ["streaming"] }
+crossbeam-channel = { workspace = true }
+web-time = { workspace = true }
+image = { workspace = true }
+url = { workspace = true }
+blade-graphics = { git = "https://github.com/ohsalmeron/blade", rev = "b44b94d63a541e91261896a23864d41d5929d799" }
+bytemuck = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+wasm-bindgen = { workspace = true }
+console_error_panic_hook = { workspace = true }
+console_log = { workspace = true }
+web-sys = { workspace = true, features = ["Window", "Document", "HtmlDocument", "Element", "HtmlElement", "HtmlInputElement", "HtmlAnchorElement", "HtmlCanvasElement", "Navigator", "Clipboard", "CssStyleDeclaration", "Node", "VisibilityState", "Location", "BinaryType", "Worker", "MessageEvent", "Storage", "MediaQueryList", "Blob", "Url", "BlobPropertyBag", "VisualViewport", "Event", "ImageBitmap", "ImageBitmapOptions", "ColorSpaceConversion", "PremultiplyAlpha", "Response"] }
+js-sys = { workspace = true }

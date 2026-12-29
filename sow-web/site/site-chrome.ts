@@ -1,0 +1,69 @@
+(() => {
+  const root = document.documentElement;
+  const translate = (key) => (typeof window.SOW_t === "function" ? window.SOW_t(key) : key);
+  const languageMenus = [...document.querySelectorAll(".site-language")];
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest("[data-site-language]");
+    if (link) {
+      try {
+        localStorage.setItem("sow_ui_locale", link.dataset.siteLanguage.toLowerCase());
+      } catch {}
+      // Keep a section anchor when switching the landing's language.
+      if (!root.dataset.sitePage && window.location.hash) link.hash = window.location.hash;
+    }
+  });
+  document.addEventListener("pointerdown", (event) => {
+    languageMenus.forEach((menu) => {
+      if (!menu.contains(event.target)) menu.open = false;
+    });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    languageMenus.forEach((menu) => {
+      if (menu.open) {
+        event.preventDefault();
+        menu.open = false;
+        menu.querySelector("summary").focus();
+      }
+    });
+  });
+  if (window.SOW_I18N_READY) {
+    window.SOW_I18N_READY.catch((error) =>
+      console.error("[SOW site] interactive translations unavailable", error),
+    ).finally(() => {
+      delete root.dataset.sowLocalePending;
+    });
+  }
+  const menu = document.querySelector("#mobile-menu");
+  const menuToggle = document.querySelector("[data-menu-toggle]");
+  if (!menu || !menuToggle) return;
+
+  const setMenuOpen = (open) => {
+    menu.classList.toggle("is-open", open);
+    menuToggle.textContent = open ? "×" : "☰";
+    menuToggle.setAttribute("aria-expanded", String(open));
+    menuToggle.setAttribute("aria-label", translate(open ? "site.close_navigation" : "site.open_navigation"));
+    menu.setAttribute("aria-hidden", String(!open));
+  };
+
+  const closeMenu = () => setMenuOpen(false);
+  closeMenu();
+  menuToggle.addEventListener("click", () => {
+    setMenuOpen(!menu.classList.contains("is-open"));
+  });
+  menu.querySelectorAll("a").forEach((link) => link.addEventListener("click", closeMenu));
+  document.addEventListener("pointerdown", (event) => {
+    if (
+      menu.classList.contains("is-open") &&
+      !menu.contains(event.target) &&
+      !menuToggle.contains(event.target)
+    )
+      closeMenu();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (!event.defaultPrevented && event.key === "Escape" && menu.classList.contains("is-open")) {
+      closeMenu();
+      menuToggle.focus();
+    }
+  });
+})();

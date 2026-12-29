@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <path id="cheek" fill-rule="evenodd" d="
+      M32 6Q24 5 18 10C6 0-2 13 8 23L3 33 10 30 2 42 10 40 9 46 19 51Q23 60 32 60
+      V54Q26 56 23 50Q29 51 32 46V43L30 42Q26 50 19 45L15 41 23 42 16 36 9 35
+      23 34Q13 32 10 21L25 25 27 36 30 33 27 24 15 18 28 20 26 16 18 12 29 14Z
+      M10 19Q4 9 15 13Z
+      M15 25Q17 31 24 30L24 27Z"/>
+  </defs>
+  <use href="#cheek"/><use href="#cheek" transform="translate(64) scale(-1 1)"/>
+  <path d="M32 7 35 15 32 26 29 15ZM25 38Q32 35 39 38L32 45Z"/>
+</svg>

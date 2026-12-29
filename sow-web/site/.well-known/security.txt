@@ -1,0 +1,8 @@
+Contact: mailto:security@shacklesofwar.com
+Contact: mailto:oshalmeron@gmail.com
+Expires: 2027-08-30T00:00:00.000Z
+Acknowledgments: https://shacklesofwar.com/.well-known/security.txt
+Preferred-Languages: en, es
+Canonical: https://shacklesofwar.com/.well-known/security.txt
+Policy: https://shacklesofwar.com/privacy
+Hiring: https://shacklesofwar.com/support

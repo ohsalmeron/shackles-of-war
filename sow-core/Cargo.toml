@@ -1,0 +1,27 @@
+[package]
+name = "sow-core"
+version = "0.1.0"
+edition = "2024"
+description = "Shackles of War — Pure deterministic simulation core"
+license = "AGPL-3.0-only"
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]
+serde = { workspace = true }
+bitfield = { workspace = true }
+wyrand = { workspace = true }
+log = { workspace = true }
+libm = { workspace = true }
+brotli = { workspace = true }
+sow-data = { workspace = true }
+serde_json = { workspace = true }
+
+[build-dependencies]
+blake3 = "1"
+serde_json = { workspace = true }
+
+[dev-dependencies]
+bincode = { workspace = true }

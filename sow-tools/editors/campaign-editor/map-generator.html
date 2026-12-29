@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>SOW — Map Generator</title>
+    <link rel="stylesheet" href="/fonts/fonts.css" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1114;
+        --panel: #111a1d;
+        --line: #2d3b3c;
+        --text: #e8eeea;
+        --muted: #98a7a5;
+        --accent: #e9bb64;
+        --warn: #ff7770;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          13px/1.45 var(--sow-ui-font, system-ui),
+          Segoe UI,
+          Roboto,
+          sans-serif;
+      }
+      body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 320px;
+        grid-template-rows: minmax(0, 1fr);
+        overflow: hidden;
+      }
+      main {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        overflow: hidden;
+        padding: 12px;
+        gap: 8px;
+      }
+      .toolbar,
+      .tabs,
+      .map-tools {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .toolbar {
+        justify-content: space-between;
+      }
+      .map-tools[hidden] {
+        display: none;
+      }
+      #cursor {
+        margin-right: 6px;
+        color: var(--muted);
+      }
+      .toolbar button {
+        margin: 0;
+        width: auto;
+        padding: 5px 12px;
+        border-color: var(--line);
+        color: var(--muted);
+      }
+      .tabs button[aria-selected="true"] {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .view {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+      }
+      .view[hidden] {
+        display: none;
+      }
+      #game {
+        width: 100%;
+        height: 100%;
+        border: 1px solid var(--line);
+        background: #000;
+      }
+      fieldset {
+        margin: 16px 0 0;
+        padding: 4px 10px 10px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+      }
+      legend {
+        color: var(--accent);
+        padding: 0 4px;
+      }
+      .check {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        color: var(--text);
+      }
+      .check input {
+        width: auto;
+      }
+      #view-world {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--line);
+      }
+      canvas {
+        position: absolute;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+        cursor: crosshair;
+        touch-action: none;
+      }
+      canvas.panning {
+        cursor: grabbing;
+      }
+      aside {
+        border-left: 1px solid var(--line);
+        background: var(--panel);
+        padding: 14px;
+        overflow: auto;
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-size: 15px;
+      }
+      label {
+        display: block;
+        margin: 10px 0 4px;
+        color: var(--muted);
+      }
+      input,
+      select {
+        width: 100%;
+        padding: 6px 8px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--bg);
+        color: var(--text);
+        font: inherit;
+      }
+      button {
+        margin-top: 14px;
+        width: 100%;
+        padding: 8px;
+        border: 1px solid var(--accent);
+        border-radius: 4px;
+        background: transparent;
+        color: var(--accent);
+        font: inherit;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .hint {
+        color: var(--muted);
+        margin-top: 8px;
+      }
+      .status {
+        margin-top: 14px;
+        min-height: 2.8em;
+        white-space: pre-wrap;
+      }
+      .status.error {
+        color: var(--warn);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="toolbar">
+        <div class="tabs" role="tablist">
+          <button id="tab-world" role="tab" aria-selected="true">World map</button>
+          <button id="tab-game" role="tab" aria-selected="false" disabled>In-game view</button>
+        </div>
+        <div id="map-tools" class="map-tools">
+          <span id="cursor"></span>
+          <button id="zoom-out" aria-label="Zoom out">−</button>
+          <button id="zoom-in" aria-label="Zoom in">+</button>
+          <button id="fit">Fit</button>
+        </div>
+      </div>
+      <div id="view-world" class="view">
+        <canvas id="map" aria-label="World map reference. Drag with the left button to select the area, drag with the right button to move, use the wheel to zoom."></canvas>
+      </div>
+      <div id="view-game" class="view" hidden>
+        <iframe id="game" title="The generated map in the game"></iframe>
+      </div>
+    </main>
+    <aside>
+      <h1>Generate map</h1>
+      <div class="hint">Left drag: choose the area. Right drag: move the map. Wheel: zoom.</div>
+      <div id="crop-label" class="hint">No area selected.</div>
+      <label for="name">Map name (lowercase, letters, digits, _)</label>
+      <input id="name" placeholder="for example: north_coast" autocomplete="off" />
+      <label for="profile">Copy settings from an existing map</label>
+      <select id="profile">
+        <option value="">Manual — keep current values</option>
+      </select>
+      <div class="hint">Copies saved size, rotation and water settings. Keeps your selected area and new map name.</div>
+      <label for="source">Map source</label>
+      <select id="source">
+        <option value="image" selected>Map image (fast, works offline)</option>
+        <option value="osm">OpenStreetMap (detailed coastlines and rivers; coastal areas only)</option>
+      </select>
+      <label for="size">Size (longest side in tiles)</label>
+      <select id="size">
+        <option value="small">Small (800)</option>
+        <option value="regular">Regular (1,200)</option>
+        <option value="big" selected>Big (1,600)</option>
+        <option value="huge">Huge (2,600, max)</option>
+      </select>
+      <label for="frequency">Rotation weight (0 = out of rotation)</label>
+      <input id="frequency" type="number" min="0" max="1000" value="1" />
+      <fieldset id="water-image">
+        <legend>Image water</legend>
+        <div class="hint">After the first generate, every change regenerates the map and reloads the in-game view.</div>
+        <label class="check"><input id="smooth-coasts" type="checkbox" /> Smooth coasts (no square steps)</label>
+        <label for="water-level">Water level: <span id="water-level-value"></span></label>
+        <input id="water-level" type="range" min="0.3" max="0.7" step="0.02" value="0.5" />
+        <div class="hint">Higher widens rivers, lakes and bays. Needs smooth coasts.</div>
+        <label class="check"><input id="connect-diagonals" type="checkbox" /> Keep rivers connected (boats can pass)</label>
+        <label for="min-lake">Smallest lake kept (tiles)</label>
+        <input id="min-lake" type="number" min="0" max="1000000" step="1" value="13" />
+        <label for="min-island">Smallest island kept (world map pixels)</label>
+        <input id="min-island" type="number" min="0" max="1000000" step="5" value="30" />
+        <label for="min-island-tiles">Smallest island kept (final map tiles)</label>
+        <input id="min-island-tiles" type="number" min="0" max="1000000" value="9" />
+      </fieldset>
+      <fieldset id="water-osm" hidden>
+        <legend>OpenStreetMap water</legend>
+        <div class="hint">Set a minimum of 0 to keep all lakes or islands. Only changes on Generate locally.</div>
+        <label class="check"><input id="refresh-osm-cache" type="checkbox" /> Refresh downloaded OSM data</label>
+        <div class="hint">Coastlines, inland water and place names are saved in target/osm_cache/overpass_v2. The same OSM area reuses them across map names; size and water filters do not redownload them.</div>
+        <label for="osm-min-lake">Smallest lake kept (tiles)</label>
+        <input id="osm-min-lake" type="number" min="0" max="1000000" step="1" value="0" />
+        <label for="osm-min-island-tiles">Smallest island kept (final map tiles)</label>
+        <input id="osm-min-island-tiles" type="number" min="0" max="1000000" value="0" />
+        <label class="check"><input id="osm-connect-diagonals" type="checkbox" /> Keep diagonal water passages connected (boats can pass)</label>
+      </fieldset>
+      <button id="generate" disabled>Generate locally</button>
+      <button id="upload" disabled>Upload to server</button>
+      <div id="status" class="status" role="status"></div>
+    </aside>
+    <script src="map-preview.ts"></script>
+    <script src="map-generator.ts"></script>
+  </body>
+</html>

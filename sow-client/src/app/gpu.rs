@@ -1,0 +1,129 @@
+use super::state::SowApp;
+use crate::render::gpu::RenderContext;
+
+impl SowApp {
+    /// Initialize the shared Blade context once; returns false after a fatal error.
+    pub fn ensure_render_ctx(&mut self) -> bool {
+        if self.gfx.render_ctx.is_some() {
+            return true;
+        }
+        if self.gpu_init_failed {
+            return false;
+        }
+        match RenderContext::try_new() {
+            Ok(ctx) => {
+                self.gfx.render_ctx = Some(ctx);
+                true
+            }
+            Err(err) => {
+                self.gpu_init_failed = true;
+                crate::loader::show_graphics_error();
+                eprintln!(
+                    "Failed to initialize GPU (WebGL2).\n\
+                     The browser did not provide a working WebGL2 context.\n\
+                     Details: {err}"
+                );
+                log::error!("GPU init failed: {err}");
+                false
+            }
+        }
+    }
+    /// Window used for input/redraw.
+    pub fn active_window(&self) -> Option<&dyn winit::window::Window> {
+        self.gfx.window.as_deref()
+    }
+
+    pub fn handle_suspended(&mut self, _event_loop: &dyn winit::event_loop::ActiveEventLoop) {
+        let Some(render_ctx) = self.gfx.render_ctx.as_mut() else {
+            return;
+        };
+        if let Some(sp) = self.gfx.prev_sync_point.take() {
+            let _ = render_ctx.context.wait_for(&sp, !0);
+        }
+        if let Some(mut s) = self.gfx.surface.take() {
+            if let Some(mut mr) = self.gfx.map_renderer.take() {
+                mr.destroy(render_ctx);
+            }
+            if let Some(mut blast) = self.gfx.blast_renderer.take() {
+                blast.destroy(render_ctx);
+            }
+            if let Some(mut mover) = self.gfx.mover_renderer.take() {
+                mover.destroy(render_ctx);
+            }
+            if let Some(mut text) = self.gfx.text_renderer.take() {
+                text.destroy(render_ctx);
+            }
+            render_ctx.context.destroy_surface(&mut s);
+        }
+    }
+
+    pub fn handle_resumed(&mut self, event_loop: &dyn winit::event_loop::ActiveEventLoop) {
+        // App or tab foregrounded — retry WS soon if the socket died in the background.
+        self.net.ws_reconnect_after_resume = true;
+        if !self.ensure_render_ctx() {
+            event_loop.exit();
+            return;
+        }
+        if self.gfx.window.is_none() {
+            let mut attributes = {
+                let (w, h) = crate::web_canvas::canvas_logical_size();
+                winit::window::WindowAttributes::default()
+                    .with_title("Shackles of War")
+                    .with_surface_size(winit::dpi::LogicalSize::new(w, h))
+            };
+
+            #[cfg(target_arch = "wasm32")]
+            {
+                use wasm_bindgen::JsCast;
+                let window = web_sys::window().unwrap();
+                let document = window.document().unwrap();
+                let canvas = document
+                    .get_element_by_id("blade")
+                    .unwrap()
+                    .dyn_into::<web_sys::HtmlCanvasElement>()
+                    .unwrap();
+                let web_attrs = winit::platform::web::WindowAttributesWeb::default()
+                    .with_canvas(Some(canvas))
+                    .with_prevent_default(true);
+                attributes = attributes.with_platform_attributes(Box::new(web_attrs));
+            }
+
+            match event_loop.create_window(attributes) {
+                Ok(win) => self.gfx.window = Some(win),
+                Err(e) => {
+                    log::warn!("Window creation failed: {:?}", e);
+                    return;
+                }
+            }
+        }
+        self.check_surface();
+    }
+}
+
+impl Drop for SowApp {
+    fn drop(&mut self) {
+        let Some(render_ctx) = self.gfx.render_ctx.as_mut() else {
+            return;
+        };
+        if let Some(sp) = self.gfx.prev_sync_point.take() {
+            let _ = render_ctx.context.wait_for(&sp, !0);
+        }
+        if let Some(mut mr) = self.gfx.map_renderer.take() {
+            mr.destroy(render_ctx);
+        }
+        if let Some(mut blast) = self.gfx.blast_renderer.take() {
+            blast.destroy(render_ctx);
+        }
+        if let Some(mut mover) = self.gfx.mover_renderer.take() {
+            mover.destroy(render_ctx);
+        }
+        if let Some(mut text) = self.gfx.text_renderer.take() {
+            text.destroy(render_ctx);
+        }
+        if let Some(mut s) = self.gfx.surface.take() {
+            render_ctx.context.destroy_surface(&mut s);
+        }
+        // The command encoder is destroyed by `RenderContext`'s own `Drop`
+        // when the `Option<RenderContext>` field is dropped after this.
+    }
+}

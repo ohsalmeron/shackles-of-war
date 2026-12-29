@@ -1,0 +1,14 @@
+[package]
+name = "sow-i18n"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+description = "Localized UI strings (TOML) for Shackles of War"
+
+[dependencies]
+serde = { workspace = true }
+toml = { workspace = true }
+
+[build-dependencies]
+serde_json = { workspace = true }
+toml = { workspace = true }

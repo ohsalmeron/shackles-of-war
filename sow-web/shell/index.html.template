@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <title>Play Shackles of War: MMORTS Strategy Game</title>
+    <meta name="description" content="Enter Shackles of War, a match-based MMORTS. Choose a historical leader, expand territory, build your economy, and fight for control of the map.">
+    <meta name="keywords" content="MMORTS, RTS, multiplayer strategy, territory conquest, grand strategy, Shackles of War">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="__SITE_ORIGIN__/play/">
+    <meta property="og:title" content="Play Shackles of War: MMORTS Strategy Game">
+    <meta property="og:description" content="Enter Shackles of War, a match-based MMORTS. Choose a historical leader, expand territory, build your economy, and fight for control of the map.">
+    <meta property="og:image" content="__SITE_ORIGIN__/assets/shell/loader/sow-splash-desktop.webp">
+
+    <!-- Twitter -->
+    <meta property="twitter:card" content="summary_large_image">
+    <meta property="twitter:url" content="__SITE_ORIGIN__/play/">
+    <meta property="twitter:title" content="Play Shackles of War: MMORTS Strategy Game">
+    <meta property="twitter:description" content="Enter Shackles of War, a match-based MMORTS. Choose a historical leader, expand territory, build your economy, and fight for control of the map.">
+    <meta property="twitter:image" content="__SITE_ORIGIN__/assets/shell/loader/sow-splash-desktop.webp">
+
+    <meta name="application-name" content="Shackles of War">
+    <meta property="og:site_name" content="Shackles of War">
+    <meta name="theme-color" content="#000000">
+    <link rel="canonical" href="__SITE_ORIGIN__/play/">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="./sow.svg" type="image/svg+xml">
+    <meta name="sow-media-artwork" content="./icon-192.png">
+    <link rel="stylesheet" href="/fonts/fonts.css?v=__BUILD_TS__">
+
+    <!-- __SOW_SOURCE_IDENTITY_SLOT__ -->
+
+    <!-- PORTAL_SDK_SLOT: CrazyGames SDK <script> injected by sow-dist crazygames only. -->
+
+    <link rel="modulepreload" href="./__JS_FILE__">
+    <link rel="preload" href="./__WASM_FILE__" as="fetch" type="application/wasm" crossorigin="anonymous" fetchpriority="high">
+    <link rel="preload" href="__ASSETS_UI_BASE__loader_empty.webp?v=__BUILD_TS__" as="image" type="image/webp" fetchpriority="high">
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #0a0a0f;
+            overflow: hidden;
+        }
+        /* Page input policy: the map owns pinch zoom, the page never zooms or selects.
+           A rule on every element, because touch-action stops at each scroll container. */
+        * {
+            touch-action: pan-x pan-y;
+        }
+        body {
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        input, textarea, [contenteditable="true"] {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        :root {
+            --sow-sat: env(safe-area-inset-top, 0px);
+            --sow-sab: env(safe-area-inset-bottom, 0px);
+            --sow-sal: env(safe-area-inset-left, 0px);
+            --sow-sar: env(safe-area-inset-right, 0px);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background-color: #0a0a0f;
+            touch-action: none;
+            overscroll-behavior: none;
+        }
+        #version {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            color: rgba(55, 255, 0, 0.2);
+            font-size: 4px;
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        #web-loader {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            min-height: 100dvh;
+            z-index: 10000;
+            background-color: #0a0a0f;
+            overflow: hidden;
+            opacity: 1;
+            transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+        }
+
+        #web-loader.is-entering {
+            will-change: opacity, transform;
+            animation: sow-loader-enter 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+
+        #web-loader.is-exiting {
+            will-change: opacity, transform;
+            pointer-events: none;
+            transition:
+                opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
+                transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+            opacity: 0 !important;
+            transform: translate3d(0, 0, 0) scale3d(1.028, 1.028, 1);
+        }
+
+        @keyframes sow-loader-enter {
+            from {
+                opacity: 0;
+                transform: translate3d(0, 0, 0) scale3d(1.016, 1.016, 1);
+            }
+            to {
+                opacity: 1;
+                transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+            }
+        }
+
+        #web-loader .splash-picture {
+            position: absolute;
+            inset: 0;
+            display: block;
+        }
+
+        #web-loader .splash-bg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: right center;
+            pointer-events: none;
+        }
+
+        #web-loader .loader-bar-wrap {
+            position: relative;
+            width: min(42vw, 480px);
+            aspect-ratio: 2064 / 512;
+            margin: 0 auto;
+            pointer-events: none;
+            overflow: visible;
+        }
+
+        #web-loader .loader-footer {
+            position: absolute;
+            left: 50%;
+            bottom: max(7vh, 32px);
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            width: min(60vw, 560px);
+        }
+
+        #web-loader .loader-map-error {
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 16px;
+            border: 1px solid rgba(255, 120, 100, .5);
+            border-radius: 10px;
+            background: rgba(6, 8, 12, .92);
+            color: #fff;
+            font: 600 13px/1.35 var(--sow-ui-font, "Work Sans", system-ui, sans-serif);
+            pointer-events: auto;
+        }
+
+        #web-loader .loader-map-error[hidden] { display: none !important; }
+
+        #web-loader .loader-map-error button {
+            flex: 0 0 auto;
+            min-height: 36px;
+            padding: 0 14px;
+            border: 1px solid rgba(235, 190, 94, .7);
+            border-radius: 8px;
+            background: rgba(120, 76, 15, .9);
+            color: #fff;
+            font: 800 11px/1 var(--sow-ui-font, "Work Sans", system-ui, sans-serif);
+            cursor: pointer;
+        }
+
+        #web-loader .loader-bar-wrap .loader-text {
+            top: calc(50% + 2px);
+            left: 50%;
+            z-index: 2;
+        }
+
+        #web-loader .loader-bar-empty {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        #web-loader .loader-bar-fill {
+            position: absolute;
+            top: 0;
+            left: 0;
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            will-change: transform;
+            transform: translate3d(-100%, 0, 0);
+        }
+
+        #web-loader .loader-bar-full {
+            display: block;
+            height: 100%;
+            width: 100%;
+            max-width: none;
+            will-change: transform, opacity;
+            transform: translate3d(100%, 0, 0);
+        }
+
+        /* Compositor only: it keeps beating while the engine holds the main thread. */
+        #web-loader[aria-hidden="false"] .loader-bar-full {
+            animation: sow-loader-pulse 900ms ease-in-out infinite alternate;
+        }
+
+        @keyframes sow-loader-pulse {
+            to { opacity: 0.72; }
+        }
+
+        #web-loader .loader-text {
+            position: absolute;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            margin: 0;
+            font-family: var(--sow-ui-font, "Work Sans", system-ui, sans-serif);
+            font-size: 10px;
+            font-weight: 600;
+            color: #fff;
+            text-shadow:
+                0 2px 0 #000,
+                -1px -1px 0 #000,
+                1px -1px 0 #000,
+                -1px 1px 0 #000,
+                1px 1px 0 #000;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+
+        #web-loader .sow-graphics-error {
+            box-sizing: border-box;
+            align-self: center;
+            justify-self: center;
+            width: min(560px, calc(100% - 40px));
+            padding: 32px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 12px;
+            background: rgba(10, 10, 15, 0.92);
+            color: #fff;
+            font: 16px/1.5 system-ui, sans-serif;
+            text-align: center;
+        }
+
+        #web-loader .sow-graphics-error h1 {
+            margin: 0 0 12px;
+            font-size: 24px;
+        }
+
+        #web-loader .sow-graphics-error p {
+            margin: 8px 0 0;
+            color: rgba(255, 255, 255, 0.78);
+        }
+
+        /* Fallback sizes before JS layout(); JS sets data-layout + inline font-size. */
+        @media (max-width: 599px) and (orientation: portrait) {
+            #web-loader .splash-bg {
+                object-position: center top;
+            }
+
+            #web-loader .loader-bar-wrap {
+                width: min(max(164.16px, calc(102.6vw - 65.664px)), 92vw, 560px);
+            }
+
+            #web-loader .loader-footer {
+                width: min(92vw, 560px);
+                bottom: max(6vh, 24px);
+            }
+
+            #web-loader .loader-text {
+                font-size: 12px;
+            }
+        }
+
+        @media (max-width: 599px) and (orientation: landscape) {
+            #web-loader .loader-bar-wrap {
+                width: 56.7vw;
+            }
+
+            #web-loader .loader-footer {
+                width: min(84vw, 420px);
+                bottom: max(7vh, 32px, var(--sow-sab));
+                gap: 8px;
+            }
+
+            #web-loader .loader-text {
+                font-size: 10px;
+            }
+        }
+
+        @media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
+            #web-loader .loader-footer { width: min(70vw, 480px); bottom: max(3vh, 14px); gap: 8px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #web-loader,
+            #web-loader.is-entering,
+            #web-loader.is-exiting {
+                transition: none;
+                animation: none;
+                transform: none;
+            }
+
+            #web-loader[aria-hidden="false"] .loader-bar-full {
+                animation: none;
+            }
+        }
+    </style>
+    <style id="sow-menu-style">
+        /* __INLINE_MAIN_MENU_CSS__ */
+    </style>
+</head>
+<body>
+    <div id="web-loader" aria-live="polite" aria-busy="true" aria-hidden="false">
+        <picture class="splash-picture">
+            <source media="(max-width: 599px)" srcset="__ASSETS_UI_BASE__sow-splash-mobile.webp?v=__BUILD_TS__">
+            <img id="splash-bg" class="splash-bg" alt="" decoding="sync" fetchpriority="high"
+                src="__ASSETS_UI_BASE__sow-splash-desktop.webp?v=__BUILD_TS__">
+        </picture>
+        <div id="loader-footer" class="loader-footer">
+            <section id="loader-map-error" class="loader-map-error" hidden aria-live="assertive">
+                <span id="loader-map-error-text"></span>
+                <button id="loader-map-retry" type="button"></button>
+            </section>
+            <div id="loader-bar-wrap" class="loader-bar-wrap">
+                <img id="loader-bar-empty" class="loader-bar-empty" alt="" decoding="async" fetchpriority="high"
+                    src="__ASSETS_UI_BASE__loader_empty.webp?v=__BUILD_TS__">
+                <div id="loader-bar-fill" class="loader-bar-fill">
+                    <img id="loader-bar-full" class="loader-bar-full" alt="" decoding="async" fetchpriority="low"
+                        src="__ASSETS_UI_BASE__loader_full.webp?v=__BUILD_TS__">
+                </div>
+                <p id="loader-text" class="loader-text" data-i18n="menu.loading">Loading...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Portal store listings (Poki, CrazyGames, etc.) may scrape index.html for title/description. -->
+    <div style="display: none;" aria-hidden="true">
+        <h1>Shackles of War</h1>
+        <p>Shackles of War is a match-based MMORTS on world maps. Join matchmaking, command a historical leader, forge alliances, betray rivals, expand territory, and build your war economy.</p>
+    </div>
+    <canvas id="blade" oncontextmenu="return false;" tabindex="0"></canvas>
+    <div id="sow-menu" hidden aria-live="polite"></div>
+    <div id="sow-hud" hidden aria-live="polite"></div>
+    <div id="sow-hud-dev-layer" hidden aria-live="off"></div>
+    <div id="version">v__VERSION__</div>
+
+    <script type="text/javascript">
+        window.SOW_BUILD_TS = "__BUILD_TS__";
+        window.SOW_BUILD_VERSION = "__VERSION__";
+        window.SOW_MAPS_CACHE_BUST = "__MAPS_CACHE_BUST__";
+        /* All endpoints (SOW_WS_URL / SOW_MAPS_URL / SOW_ASSETS_URL /
+           SOW_DATABASE_URL) are injected strictly by sow-dist at the
+           PORTAL_BOOT_SLOT line below. No defaults and no hostname/referrer
+           sniffing: a missing endpoint panics the client instead of
+           misrouting (a guessed /api once hit the CrazyGames CDN). */
+        /* PORTAL_BOOT_SLOT: SOW_PORTAL / SOW_WS_URL overrides injected by sow-dist crazygames. */
+
+        // Keep optional atlases off the first frame. The hero draft starts the
+        // episode and atlas requests once the engine confirms the boot route.
+        (function deferFirstTutorialAtlases() {
+            try {
+                if (window.SOW_PORTAL || window.location.pathname !== "/play/") return;
+                var saved = window.localStorage.getItem("sow_player_progress");
+                var progress = saved ? JSON.parse(saved) : null;
+                if (
+                    progress &&
+                    (Number(progress.matches_played) > 0 ||
+                        progress.tutorial_skipped === true ||
+                        progress.intro_completed === true)
+                )
+                    return;
+                // Set this before the WASM boot. The engine's first render frame can poll
+                // optional text/nameplate atlases before the tutorial menu callback runs.
+                window.SOW_TUTORIAL_FAST_BOOT = true;
+                window.SOW_TUTORIAL_INTRO_CONTINUED = false;
+                window.SOW_TUTORIAL_RENDERER_UPGRADE_READY = false;
+            } catch (_) {}
+        })();
+
+        window.addEventListener('keydown', function (event) {
+            if (!window.SOW_NATIVE || event.key !== 'F11') return;
+            event.preventDefault();
+            var root = document.documentElement;
+            if (document.fullscreenElement) {
+                if (document.exitFullscreen) document.exitFullscreen().catch(function () {});
+            } else if (root.requestFullscreen) {
+                root.requestFullscreen().catch(function () {});
+            }
+        });
+
+        // iOS Safari ignores user-scalable=no; its pinch arrives as gesture events.
+        document.addEventListener('gesturestart', function (event) {
+            event.preventDefault();
+        });
+        // The map reads the keyboard only while #blade has focus. A mouse click on the
+        // menu or HUD keeps that focus and starts no text selection; text fields still focus.
+        document.addEventListener('mousedown', function (event) {
+            var target = event.target;
+            if (!(target instanceof Element) || target.id === 'blade') return;
+            if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
+            if (event.offsetX > target.clientWidth || event.offsetY > target.clientHeight) return; // scrollbar
+            event.preventDefault();
+        });
+
+    </script>
+    <script type="text/javascript">
+        window.SOW_show_graphics_error = function () {
+            var loader = document.getElementById('web-loader');
+            if (!loader) return;
+            loader.innerHTML = '';
+            loader.style.display = 'grid';
+            loader.style.pointerEvents = 'auto';
+            loader.setAttribute('aria-busy', 'false');
+
+            var card = document.createElement('div');
+            card.className = 'sow-graphics-error';
+            var title = document.createElement('h1');
+            title.textContent = 'Graphics unavailable';
+            var message = document.createElement('p');
+            message.textContent = 'This browser or device did not provide a working WebGL2 context.';
+            var action = document.createElement('p');
+            action.textContent = 'Enable hardware acceleration or use an updated browser, then reload.';
+            card.append(title, message, action);
+            loader.appendChild(card);
+        };
+
+        window.SOW_has_webgl2 = function () {
+            var canvas = document.getElementById('blade');
+            if (!canvas || typeof window.WebGL2RenderingContext !== 'function') return false;
+            try {
+                var context = canvas.getContext('webgl2', { antialias: false });
+                return !!context
+                    && context instanceof window.WebGL2RenderingContext
+                    && (!context.isContextLost || !context.isContextLost());
+            } catch (error) {
+                console.warn('[SOW graphics] WebGL2 preflight failed:', error);
+                return false;
+            }
+        };
+    </script>
+    <script type="text/javascript">
+        /* Crash watchdog: a wasm panic (panic=abort) traps every frame and the
+           rAF loop keeps re-entering the poisoned state, freezing the game
+           forever while the relay stays healthy. Detect the error storm, keep
+           the panic line, and reload once so the auto-reconnect rejoins the
+           match instead of leaving a dead tab. */
+        (function () {
+            var RELOADS_KEY = "SOW_CRASH_RELOADS";
+            var PANIC_KEY = "SOW_LAST_PANIC";
+            var reloads = 0;
+            try { reloads = parseInt(sessionStorage.getItem(RELOADS_KEY) || "0", 10) || 0; } catch (e) {}
+            try {
+                var prev = sessionStorage.getItem(PANIC_KEY);
+                if (prev) {
+                    console.warn("[SOW watchdog] previous page crashed; captured panic:", prev);
+                    sessionStorage.removeItem(PANIC_KEY);
+                }
+            } catch (e) {}
+            var t0 = Date.now();
+            var errs = [];
+            window.addEventListener("error", function (ev) {
+                errs.push(Date.now());
+                if (errs.length > 20) { errs.shift(); }
+                var cutoff = Date.now() - 5000;
+                var recent = 0;
+                for (var i = errs.length - 1; i >= 0 && errs[i] >= cutoff; i--) { recent++; }
+                if (recent >= 8 && Date.now() - t0 > 8000 && reloads < 2) {
+                    try {
+                        sessionStorage.setItem(RELOADS_KEY, String(reloads + 1));
+                    } catch (e) {}
+                    window.location.reload();
+                }
+            });
+            var origError = console.error;
+            console.error = function () {
+                for (var i = 0; i < arguments.length; i++) {
+                    var a = arguments[i];
+                    if (typeof a === "string" && a.indexOf("panicked at") !== -1) {
+                        try { sessionStorage.setItem(PANIC_KEY, a); } catch (e) {}
+                    }
+                }
+                return origError.apply(console, arguments);
+            };
+            setTimeout(function () {
+                try { sessionStorage.removeItem(RELOADS_KEY); } catch (e) {}
+            }, 600000);
+        })();
+    </script>
+    <!-- __SOW_ANALYTICS_SCRIPT_SLOT__ -->
+    <script src="./sdk/store_portals.js?v=__BUILD_TS__"></script>
+    <script>/* __INLINE_EXPERIENCE_EVENTS_JS__ */</script>
+    <script>
+        window.SOW_LOCALE_BASE = "__SOW_LOCALE_BASE__";
+        window.SOW_LOCALE_DEFAULT = "en";
+        window.SOW_LOCALE_VERSION = "__BUILD_TS__";
+        window.SOW_LOCALE_CATALOG_VERSION = __SOW_LOCALE_CATALOG_VERSION__;
+        window.SOW_LOCALE_CODES = __SOW_LOCALE_CODES__;
+    </script>
+    <script>/* __INLINE_LOADER_JS__ */</script>
+    <script>/* __INLINE_MAIN_MENU_JS__ */</script>
+    <script>
+        /* POKI_ANDROID_AUTH_BEGIN */
+        window.addEventListener('sow:loader-ready', function () {
+            // The native launcher is already visible. This is the only point
+            // at which the silent Play Games request may cross the bridge.
+            if (typeof window.SOW_startAndroidPlayGamesAutoAuth === 'function') {
+                window.SOW_startAndroidPlayGamesAutoAuth();
+            }
+        }, { once: true });
+        /* POKI_ANDROID_AUTH_END */
+    </script>
+    <script type="module">
+        async function run() {
+            var isPortal = window.SOW_RUNTIME && window.SOW_RUNTIME.portal_embed === true
+                || window.SOW_isPortalEmbed === true;
+            var bootDiagnostics = new URLSearchParams(window.location.search).get("diag") === "1";
+            function markBoot(name) {
+                if (!bootDiagnostics) return;
+                performance.mark("sow:boot:" + name);
+                console.info("[SOW boot]", name, Math.round(performance.now()) + "ms");
+            }
+            window.addEventListener("sow:boot-mark", function (event) {
+                markBoot(String(event.detail || ""));
+            });
+            markBoot("startup");
+
+            if (!window.SOW_has_webgl2()) {
+                window.SOW_show_graphics_error();
+                return;
+            }
+
+            // Download and compile the engine, load the glue and restore the
+            // identity session while the locale catalog downloads.
+            markBoot("wasm-fetch-compile-start");
+            const wasmModulePromise = fetch('./__WASM_FILE__').then(function (response) {
+                if (!response.ok) throw new Error("WASM request returned " + response.status);
+                const streaming = typeof WebAssembly.compileStreaming === "function" &&
+                    String(response.headers.get("Content-Type") || "").split(";")[0].trim() === "application/wasm";
+                return streaming
+                    ? WebAssembly.compileStreaming(response.clone()).catch(function () {
+                        return response.arrayBuffer().then(function (bytes) { return WebAssembly.compile(bytes); });
+                    })
+                    : response.arrayBuffer().then(function (bytes) { return WebAssembly.compile(bytes); });
+            }).then(function (module) {
+                markBoot("wasm-compiled");
+                // Optional gameplay atlases start from the renderer after the campaign map
+                // arrives, so they cannot compete with the first match's required assets.
+                return { module: module };
+            }).catch(function (error) {
+                markBoot("wasm-compile-failed");
+                return { error: error };
+            });
+            markBoot("wasm-glue-import-start");
+            const wasmGluePromise = import('./__JS_FILE__');
+            wasmGluePromise.catch(function () {});
+            const identityReady = (async function () {
+                /* POKI_IDENTITY_AUTH_BEGIN */
+                if (typeof window.SOW_isSowProductionHost === "function" &&
+                    window.SOW_isSowProductionHost() &&
+                    typeof window.SOW_ensureIdentityAnonymousSession === "function") {
+                    try {
+                        await Promise.race([
+                            window.SOW_ensureIdentityAnonymousSession(),
+                            new Promise(function (resolve) { setTimeout(resolve, 5000); }),
+                        ]);
+                    } catch (error) {
+                        // Keep local play available; the SDK retries identity
+                        // recovery and online actions wait until it succeeds.
+                        // 401/403 is a sign-in state (reauthentication_required), not a fault.
+                        const status = Number(error && error.status || 0);
+                        if (status !== 401 && status !== 403) {
+                            console.warn("Identity session recovery is pending:", error);
+                        }
+                    }
+                }
+                /* POKI_IDENTITY_AUTH_END */
+            })().then(function () {
+                markBoot("identity-ready");
+            });
+
+            /* POKI_ANDROID_AUTH_STATE_BEGIN */
+            // This only restores cached identity state. It never
+            // starts native Play Games authentication before loader-ready.
+            if (typeof window.SOW_prepareAndroidAuthState === "function") {
+                try {
+                    window.SOW_prepareAndroidAuthState();
+                } catch (error) {
+                    console.error("Play Games authentication failed:", error);
+                    // Authentication is best-effort on Android. A failed
+                    // handoff must not turn into a black screen; the native
+                    // client can continue with its anonymous account.
+                    window.SOW_PLATFORM_IDENTITY = null;
+                }
+            }
+            /* POKI_ANDROID_AUTH_STATE_END */
+
+            const portalSdkReady = Promise.resolve().then(function () {
+                markBoot("portal-sdk-start");
+                if (typeof window.SOW_initPortalSdk === "function") {
+                    return window.SOW_initPortalSdk();
+                }
+            }).then(function () {
+                markBoot("portal-sdk-ready");
+            });
+            // Attach a handler immediately; the original promise is awaited below,
+            // while i18n can still be settling in parallel.
+            portalSdkReady.catch(function () {});
+
+            try {
+                await window.SOW_I18N_READY;
+                markBoot("i18n-ready");
+                if (typeof window.SOW_refreshWebLoaderText === 'function') {
+                    window.SOW_refreshWebLoaderText();
+                }
+            } catch (error) {
+                console.error("[SOW i18n] English catalog could not be loaded:", error);
+                return;
+            }
+            await portalSdkReady;
+            await identityReady;
+            markBoot("startup-prerequisites-ready");
+            if (typeof window.SOW_portalLoadStart === "function") {
+                window.SOW_portalLoadStart();
+            }
+            markBoot("portal-load-start");
+
+            <!-- __SOW_SERVICE_WORKER_SLOT__ -->
+
+            try {
+                const wasm = await wasmGluePromise;
+                const wasmLoad = await wasmModulePromise;
+                if (wasmLoad.error) throw wasmLoad.error;
+                markBoot("wasm-init-start");
+                await wasm.default({ module_or_path: wasmLoad.module });
+                markBoot("wasm-init-ready");
+                if (typeof wasm.SOW_wake_event_loop === "function") {
+                    window.SOW_wake_event_loop = wasm.SOW_wake_event_loop;
+                }
+                if (typeof wasm.SOW_perf_report === "function") {
+                    window.SOW_perf_report = wasm.SOW_perf_report;
+                }
+                if (typeof wasm.SOW_perf_capture === "function") {
+                    window.SOW_perf_capture = wasm.SOW_perf_capture;
+                }
+                if (typeof wasm.SOW_perf_reset === "function") {
+                    window.SOW_perf_reset = wasm.SOW_perf_reset;
+                }
+                if (window.SOW_audio && typeof window.SOW_audio.syncPortalMute === "function") {
+                    window.SOW_audio.syncPortalMute();
+                }
+                if (typeof wasm.sow_menu_command === "function") {
+                    window.SOW_menu_command = wasm.sow_menu_command;
+                    window.SOW_MENU_READY = true;
+                    if (typeof window.SOW_flush_menu_commands === "function") {
+                        window.SOW_flush_menu_commands();
+                    }
+                }
+            } catch (e) {
+                if (e.message !== "Using exceptions for control flow, don't mind me. This isn't actually an error!") {
+                    throw e;
+                }
+            }
+        }
+
+        run();
+    </script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+[package]
+name = "sow-relay"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sow-core = { workspace = true }
+sow-data = { workspace = true }
+serde = { workspace = true }
+serde_json.workspace = true
+bincode.workspace = true
+log = { workspace = true }
+env_logger = { workspace = true }
+tokio = { workspace = true, features = ["net", "io-util", "fs", "process"] }
+tokio-tungstenite = { workspace = true, features = ["handshake"] }
+futures-util = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true }
+libc = "0.2"
+tokio-rustls = "0.24"
+rustls = "0.21"
+rustls-pemfile = "1.0"
+
+[dev-dependencies]
+tempfile = { workspace = true }

@@ -1,0 +1,113 @@
+plugins {
+    id 'com.android.application'
+    id 'com.google.android.gms.oss-licenses-plugin'
+}
+
+def keystorePropertiesFile = rootProject.file("key.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+def sowVersionCodeProperty = project.findProperty("sowVersionCode")
+if (sowVersionCodeProperty == null) {
+    throw new GradleException("sowVersionCode is required; use ./sow a")
+}
+def sowVersionCode = sowVersionCodeProperty.toString().toInteger()
+def sowVersionName = (project.findProperty("sowVersionName") ?: "0.2.0").toString()
+def sowWebCacheBust = (project.findProperty("sowWebCacheBust") ?: sowVersionCode.toString()).toString()
+def sowSourceSha = (project.findProperty("sowSourceSha") ?: "unknown").toString()
+def sowSourceUrl = (project.findProperty("sowSourceUrl") ?: "unknown").toString()
+def revenueCatPublicKey = (project.findProperty("revenueCatAndroidPublicKey") ?: "").toString()
+def playGamesAppId = (project.findProperty("sowPlayGamesAppId") ?: System.getenv("SOW_PLAY_GAMES_APP_ID") ?: "").toString()
+def playGamesWebClientId = (project.findProperty("sowPlayGamesWebClientId") ?: System.getenv("SOW_PLAY_GAMES_WEB_CLIENT_ID") ?: "").toString()
+def playGamesAuthUrl = (project.findProperty("sowPlayGamesAuthUrl") ?: System.getenv("SOW_PLAY_GAMES_AUTH_URL") ?: "https://shacklesofwar.com/api").toString()
+def escapedRevenueCatPublicKey = revenueCatPublicKey.replace("\\", "\\\\").replace('"', '\\"')
+def escapedPlayGamesWebClientId = playGamesWebClientId.replace("\\", "\\\\").replace('"', '\\"')
+def escapedPlayGamesAuthUrl = playGamesAuthUrl.replace("\\", "\\\\").replace('"', '\\"')
+def escapedSowSourceSha = sowSourceSha.replace("\\", "\\\\").replace('"', '\\"')
+def escapedSowSourceUrl = sowSourceUrl.replace("\\", "\\\\").replace('"', '\\"')
+def sowGeneratedResDir = project.findProperty("sowGeneratedResDir")
+if (sowGeneratedResDir == null || !file(sowGeneratedResDir).isDirectory()) {
+    throw new GradleException("sowGeneratedResDir is required; use ./sow a to stage optimized app icons")
+}
+
+android {
+    namespace = 'com.shacklesofwar'
+    compileSdk 36
+
+    sourceSets {
+        main {
+            res.srcDirs = [file(sowGeneratedResDir)]
+        }
+    }
+
+    defaultConfig {
+        applicationId "com.shacklesofwar"
+        minSdk 24
+        targetSdk 36
+        versionCode sowVersionCode
+        versionName sowVersionName
+        buildConfigField "String", "REVENUECAT_ANDROID_PUBLIC_KEY", "\"${escapedRevenueCatPublicKey}\""
+        buildConfigField "String", "PLAY_GAMES_WEB_CLIENT_ID", "\"${escapedPlayGamesWebClientId}\""
+        buildConfigField "String", "PLAY_GAMES_AUTH_URL", "\"${escapedPlayGamesAuthUrl}\""
+        buildConfigField "String", "SOW_SOURCE_SHA", "\"${escapedSowSourceSha}\""
+        buildConfigField "String", "SOW_SOURCE_URL", "\"${escapedSowSourceUrl}\""
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        
+        manifestPlaceholders = [
+            hostName: "shacklesofwar.com",
+            defaultUrl: "https://shacklesofwar.com/play/?sow_platform=android&sow_build=${sowWebCacheBust}&sow_source_sha=${escapedSowSourceSha}",
+            sourceUrl: escapedSowSourceUrl,
+            launcherName: "Shackles of War",
+            enableNotification: "false",
+            playGamesAppId: playGamesAppId
+        ]
+    }
+
+    signingConfigs {
+        release {
+            if (keystoreProperties['storeFile']) {
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keystoreProperties['storeFile']) {
+                signingConfig = signingConfigs.release
+            }
+        }
+        debug {
+            applicationIdSuffix ".debug"
+            debuggable true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.3'
+    implementation 'androidx.browser:browser:1.10.0'
+    implementation 'com.google.android.gms:play-services-games-v2:22.0.0'
+    implementation 'com.google.android.gms:play-services-oss-licenses:17.5.2'
+    implementation 'com.revenuecat.purchases:purchases:10.19.1'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.11.0'
+}

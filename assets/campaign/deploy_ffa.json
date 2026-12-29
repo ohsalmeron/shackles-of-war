@@ -1,0 +1,10 @@
+{
+  "_comment": "World-map FFA after the hero mulligan. No scripted factions: settings.bound_factions gives the rival and ally roles to the real heroes nearest the player's landing. player_spawn is unused (manual deployment).",
+  "map": "world",
+  "player_spawn": [
+    353,
+    317
+  ],
+  "player_color": "#f0902a",
+  "factions": []
+}

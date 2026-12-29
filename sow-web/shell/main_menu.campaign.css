@@ -1,0 +1,1284 @@
+/* Campaign domain: episode selector and campaign responsive layout. */
+
+.sow-campaign {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  gap: 12px;
+  overflow: hidden;
+  align-items: stretch;
+}
+
+.sow-campaign__intro {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  width: 100%;
+  flex: 0 0 auto;
+  min-height: 0;
+  padding: 4px 0;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+.sow-campaign__intro :is(.sow-campaign__back-btn, .sow-menu__secondary) {
+  width: auto !important;
+  min-height: 36px;
+  height: 36px;
+  margin: 0 !important;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  font-size: 11px;
+}
+
+.sow-campaign__header-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.sow-campaign__intro .sow-menu__eyebrow {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+}
+
+.sow-campaign__intro h1 {
+  margin: 0;
+  max-width: 100%;
+  font-size: clamp(20px, 2.2vw, 30px);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  white-space: nowrap;
+  word-break: normal;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.7);
+  color: #fff;
+}
+
+/* Saga navigation rail: tabs for All Chronicles, Boudica, Lady Six Sky, and 40+ future sagas */
+.sow-campaign__sagas-nav {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+
+.sow-campaign__sagas-rail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 2px 4px;
+}
+
+.sow-campaign__sagas-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.sow-campaign__saga-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--sow-tactical-surface-border);
+  border-radius: 17px;
+  background: var(--sow-tactical-surface-compact-bg);
+  color: #c5ced8;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.sow-campaign__saga-tab:hover {
+  background: color-mix(in srgb, var(--sow-tactical-accent) 12%, transparent);
+  border-color: var(--sow-tactical-surface-accent-border);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.sow-campaign__saga-tab.is-active {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sow-tactical-accent) 22%, transparent) 0%,
+    rgba(14, 15, 20, 0.94) 100%
+  );
+  border-color: var(--sow-tactical-accent);
+  color: var(--sow-tactical-accent-bright);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--sow-tactical-accent) 25%, transparent);
+}
+
+.sow-campaign__saga-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid currentColor;
+}
+
+.sow-campaign__saga-count {
+  font-size: 9px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Main workspace: 2-column split on desktop & landscape, stacked on mobile vertical */
+.sow-campaign__workspace {
+  display: grid;
+  grid-template-columns: minmax(360px, 440px) minmax(0, 1fr);
+  gap: 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* =====================================================================
+   FEATURED COMMAND SHOWCASE: Selected Episode Hero Art Backdrop & CTA
+   ===================================================================== */
+.sow-campaign__featured {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--sow-tactical-surface-accent-border);
+  border-radius: var(--sow-tactical-surface-radius-compact);
+  background: var(--sow-tactical-panel-base);
+  box-shadow:
+    var(--sow-tactical-card-shadow),
+    0 0 24px color-mix(in srgb, var(--sow-tactical-accent) 10%, transparent);
+  isolation: isolate;
+}
+
+.sow-campaign__hero-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sow-campaign__hero-picture,
+.sow-campaign__hero-picture--outgoing,
+.sow-campaign__hero-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  display: block;
+}
+
+.sow-campaign__hero-picture {
+  z-index: 1;
+}
+
+.sow-campaign__hero-picture--outgoing {
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: sow-campaign-hero-out 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sow-campaign__hero-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 24%,
+    color-mix(in srgb, var(--sow-tactical-accent-bright) 34%, transparent) 48%,
+    rgba(255, 255, 255, 0.24) 52%,
+    transparent 74%
+  );
+}
+
+.sow-campaign__featured.is-hero-cutting .sow-campaign__hero-backdrop::after {
+  will-change: transform, opacity;
+  animation: sow-campaign-cut-sheen 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sow-campaign__featured.is-hero-cutting .sow-campaign__hero-picture {
+  will-change: clip-path, transform, opacity;
+  animation: sow-campaign-blade-next 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sow-campaign__featured.is-hero-cutting[data-cut-dir="prev"] .sow-campaign__hero-picture {
+  animation-name: sow-campaign-blade-prev;
+}
+
+@keyframes sow-campaign-hero-out {
+  from {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+  to {
+    opacity: 0;
+    transform: scale3d(1.03, 1.03, 1);
+  }
+}
+
+@keyframes sow-campaign-blade-next {
+  from {
+    opacity: 0.72;
+    clip-path: polygon(0 0, 12% 0, 0 100%, 0 100%);
+    transform: translate3d(14px, 0, 0) scale3d(1.045, 1.045, 1);
+  }
+  to {
+    opacity: 1;
+    clip-path: polygon(0 0, 120% 0, 108% 100%, -12% 100%);
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes sow-campaign-blade-prev {
+  from {
+    opacity: 0.72;
+    clip-path: polygon(88% 0, 100% 0, 100% 100%, 100% 100%);
+    transform: translate3d(-14px, 0, 0) scale3d(1.045, 1.045, 1);
+  }
+  to {
+    opacity: 1;
+    clip-path: polygon(-20% 0, 100% 0, 100% 100%, -8% 100%);
+    transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
+  }
+}
+
+@keyframes sow-campaign-cut-sheen {
+  0% {
+    opacity: 0;
+    transform: translate3d(-65%, 0, 0);
+  }
+  34% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(65%, 0, 0);
+  }
+}
+
+.sow-campaign__featured-subtitle.is-copy-entering {
+  will-change: transform, opacity;
+  animation: sow-campaign-subtitle-rise 260ms cubic-bezier(0.16, 1, 0.3, 1) 70ms both;
+}
+
+@keyframes sow-campaign-subtitle-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.sow-campaign__hero-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(9, 10, 13, 0.15) 0%,
+      rgba(9, 10, 13, 0.45) 45%,
+      rgba(9, 10, 13, 0.92) 80%,
+      rgba(9, 10, 13, 0.98) 100%
+    ),
+    radial-gradient(ellipse at 50% 10%, color-mix(in srgb, var(--sow-tactical-accent) 14%, transparent), transparent 60%);
+  content: "";
+}
+
+.sow-campaign__hero-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.sow-campaign__featured-content {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100%;
+  padding: 22px;
+  gap: 12px;
+}
+
+.sow-campaign__featured-badges {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sow-campaign__chapter-tag {
+  color: var(--sow-gold);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.sow-campaign__featured-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sow-campaign__featured-title {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(24px, 2.6vw, 36px);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  text-shadow: 0 4px 16px rgba(0, 0, 0, 0.9);
+}
+
+.sow-campaign__featured-subtitle {
+  margin: 0;
+  color: #c2cbd5;
+  font-size: clamp(12px, 1.1vw, 14px);
+  line-height: 1.35;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+
+.sow-campaign__featured-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.sow-campaign__meta-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--sow-tactical-panel-base);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(8px);
+}
+
+.sow-campaign__advisor-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--sow-gold);
+  object-fit: cover;
+}
+
+.sow-campaign__map-thumb-wrap {
+  position: relative;
+  display: block;
+  width: 38px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sow-campaign__map-thumb {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sow-campaign__map-thumb--outgoing {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  animation: sow-campaign-hero-out 260ms ease-out both;
+}
+
+.sow-campaign__meta-label {
+  display: block;
+  font-size: 8px;
+  text-transform: uppercase;
+  color: #94a3b8;
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+
+.sow-campaign__meta-item strong {
+  display: block;
+  font-size: 11px;
+  color: #fff;
+  line-height: 1.2;
+}
+
+.sow-campaign__featured-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.sow-campaign__action-play {
+  flex: 1 1 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 24px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-radius: var(--sow-tactical-surface-radius-compact);
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    filter 160ms ease;
+}
+
+.sow-campaign__action-play:not(:disabled):hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 24px color-mix(in srgb, var(--sow-tactical-accent) 45%, transparent),
+    0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.sow-campaign__action-play i {
+  font-style: normal;
+  font-size: 14px;
+}
+
+/* =====================================================================
+   BATTLEFIELD / ROSTER PANEL: Grid of Episodes & Saga Header
+   ===================================================================== */
+.sow-campaign__battlefield {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 14px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.sow-campaign__heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sow-campaign__heading h2 {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(22px, 2.4vw, 32px);
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.sow-campaign__heading .sow-menu__primary {
+  width: auto;
+  min-width: 170px;
+}
+
+.sow-campaign__episodes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.sow-campaign__episodes.is-tab-entering {
+  will-change: transform, opacity;
+  animation: sow-tab-body-enter 240ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.sow-campaign__episodes.is-tab-entering .sow-campaign__episode:nth-child(-n+6) {
+  animation: sow-tab-rise-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.sow-campaign__episodes.is-tab-entering .sow-campaign__episode:nth-child(2) {
+  animation-delay: 22ms;
+}
+.sow-campaign__episodes.is-tab-entering .sow-campaign__episode:nth-child(3) {
+  animation-delay: 44ms;
+}
+.sow-campaign__episodes.is-tab-entering .sow-campaign__episode:nth-child(4) {
+  animation-delay: 66ms;
+}
+.sow-campaign__episodes.is-tab-entering .sow-campaign__episode:nth-child(5) {
+  animation-delay: 88ms;
+}
+.sow-campaign__episodes.is-tab-entering .sow-campaign__episode:nth-child(6) {
+  animation-delay: 110ms;
+}
+
+:root[data-sow-gpu-tier="low"] .sow-campaign__episodes.is-tab-entering .sow-campaign__episode {
+  animation: none !important;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .sow-campaign__episodes.is-tab-entering .sow-campaign__episode {
+    animation: none !important;
+  }
+}
+
+/* =====================================================================
+   EPISODE CARDS: Interactive Stage Selectors
+   ===================================================================== */
+.sow-campaign__episode {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 170px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--sow-tactical-surface-border);
+  border-top-color: var(--sow-tactical-surface-accent-border);
+  border-radius: var(--sow-tactical-surface-radius-compact);
+  background: var(--sow-tactical-surface-card-bg);
+  box-shadow: var(--sow-tactical-card-shadow);
+  cursor: pointer;
+  text-align: start;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease,
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.sow-campaign__episode-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 24% 50%, #4a4840, #15191a 78%);
+}
+
+.sow-campaign__episode-art::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    linear-gradient(90deg, #090d10f5 0%, #0b1112e8 38%, #0b1112a8 72%, #0b111258 100%),
+    linear-gradient(0deg, #090d10b8, transparent 66%);
+  content: "";
+}
+
+.sow-campaign__episode-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition:
+    filter 180ms ease,
+    transform 240ms ease;
+}
+
+.sow-campaign__map-art {
+  filter: saturate(0.68) brightness(0.58) contrast(1.08);
+  transition:
+    filter 180ms ease,
+    transform 240ms ease;
+}
+
+.sow-campaign__episode-art .sow-campaign__leader-art {
+  inset: 50% auto auto 24px;
+  width: 78px;
+  height: 78px;
+  transform: translateY(-50%);
+  object-position: 50% 24%;
+  border: 1px solid var(--sow-tactical-accent-bright);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 4px #0b1010c7,
+    0 0 0 5px color-mix(in srgb, var(--sow-tactical-accent) 34%, transparent),
+    0 10px 24px #000a;
+  z-index: 2;
+}
+
+.sow-campaign__episode-copy {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  margin-left: 118px;
+  padding: 16px 16px 14px 0;
+}
+
+.sow-campaign__episode:hover,
+.sow-campaign__episode:focus-within {
+  transform: translateY(-2px);
+  border-color: var(--sow-tactical-surface-accent-border);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+}
+
+.sow-campaign__episode:hover .sow-campaign__episode-art img,
+.sow-campaign__episode:focus-within .sow-campaign__episode-art img {
+  filter: saturate(0.86) brightness(0.64) contrast(1.06);
+  transform: scale(1.035);
+}
+
+.sow-campaign__episode:hover .sow-campaign__episode-art .sow-campaign__leader-art,
+.sow-campaign__episode:focus-within .sow-campaign__episode-art .sow-campaign__leader-art {
+  filter: saturate(1) contrast(1.04);
+  transform: translateY(-50%) scale(1.035);
+}
+
+/* Card Selection State (Point #1) */
+.sow-campaign__episode.is-selected {
+  border-color: var(--sow-gold);
+  background: var(--sow-tactical-surface-card-bg);
+  box-shadow:
+    0 0 0 1px var(--sow-gold),
+    0 0 20px color-mix(in srgb, var(--sow-tactical-accent) 28%, transparent),
+    0 16px 40px rgba(0, 0, 0, 0.6);
+}
+
+.sow-campaign__episode.is-selected::after {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--sow-gold);
+  border-radius: inherit;
+  pointer-events: none;
+  content: "";
+  box-shadow: inset 0 0 16px color-mix(in srgb, var(--sow-tactical-accent) 16%, transparent);
+  z-index: 5;
+}
+
+.sow-campaign__episode.is-next {
+  border-color: var(--sow-tactical-surface-accent-border);
+  background: var(--sow-tactical-surface-card-bg);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--sow-tactical-accent) 10%, transparent),
+    0 14px 38px #0005;
+}
+
+.sow-campaign__episode.is-next::before {
+  position: absolute;
+  z-index: 4;
+  inset: 14px auto 14px 0;
+  width: 3px;
+  background: linear-gradient(180deg, transparent, var(--sow-tactical-accent-bright) 24%, var(--sow-tactical-accent-bright) 76%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--sow-tactical-accent-bright) 60%, transparent);
+  content: "";
+  pointer-events: none;
+  animation: sow-campaign-pulse 2.2s infinite ease-in-out;
+}
+
+@keyframes sow-campaign-pulse {
+  0%, 100% {
+    opacity: 0.6;
+    box-shadow: 0 0 10px color-mix(in srgb, var(--sow-tactical-accent-bright) 40%, transparent);
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 22px color-mix(in srgb, var(--sow-tactical-accent-bright) 90%, transparent);
+  }
+}
+
+.sow-campaign__episode.is-complete {
+  border-color: var(--sow-tactical-surface-accent-border-soft);
+}
+
+.sow-campaign__episode.is-locked {
+  background: var(--sow-tactical-surface-card-bg);
+  opacity: 0.85;
+}
+
+.sow-campaign__episode.is-locked .sow-campaign__episode-art img {
+  filter: grayscale(0.72) saturate(0.55) brightness(0.7);
+}
+
+.sow-campaign__episode-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 5px;
+  color: var(--sow-tactical-accent-bright);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.sow-campaign__episode-status::before {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 10px currentColor;
+  content: "";
+}
+
+.sow-campaign__episode-status.is-complete,
+.sow-campaign__episode.is-complete .sow-campaign__episode-status {
+  color: #4ade80;
+}
+
+.sow-campaign__episode-status.is-complete::before,
+.sow-campaign__episode.is-complete .sow-campaign__episode-status::before {
+  box-shadow: 0 0 8px #4ade80;
+}
+
+.sow-campaign__episode-status.is-locked,
+.sow-campaign__episode.is-locked .sow-campaign__episode-status {
+  color: #909795;
+}
+
+.sow-campaign__episode-status.is-locked::before,
+.sow-campaign__episode.is-locked .sow-campaign__episode-status::before {
+  background: transparent;
+  box-shadow: none;
+}
+
+.sow-campaign__episode h2 {
+  margin: 0 0 4px;
+  color: #f4f0e7;
+  font-size: clamp(16px, 1.4vw, 20px);
+  font-weight: 760;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.sow-campaign__episode p {
+  min-height: 0;
+  margin: 0;
+  color: var(--sow-muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.sow-campaign__play {
+  width: fit-content;
+  min-width: min(150px, 100%);
+  padding-block: 7px;
+  font-size: 10px;
+}
+
+.sow-campaign__episode-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.sow-campaign__episode-actions .sow-campaign__play {
+  width: fit-content;
+  min-width: min(140px, 100%);
+  margin: 0;
+}
+
+.sow-campaign__play:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.sow-campaign__complete {
+  align-self: center;
+  color: var(--sow-gold);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+}
+
+/* =====================================================================
+   RESPONSIVE DESIGN: MOBILE VERTICAL (Point #3)
+   ===================================================================== */
+@media (max-width: 680px), (orientation: portrait) {
+  #sow-menu [data-screen-panel="campaign"].sow-menu__main {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+  }
+
+  #sow-menu [data-screen-panel="campaign"] .sow-campaign__intro {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 6px 2px 2px;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .sow-campaign__intro h1 {
+    max-width: none;
+    font-size: clamp(16px, 4.8vw, 22px);
+    line-height: 1;
+    white-space: nowrap;
+    word-break: normal;
+    overflow-wrap: normal;
+  }
+
+  .sow-campaign__intro :is(.sow-campaign__back-btn, .sow-menu__secondary) {
+    margin: 0 !important;
+    min-height: 34px;
+    height: 34px;
+    padding-inline: 12px;
+    font-size: 10px;
+  }
+
+  .sow-campaign__workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: visible;
+  }
+
+  .sow-campaign__featured {
+    flex: 0 0 clamp(240px, 38dvh, 320px);
+    min-height: 0;
+    height: auto;
+  }
+
+  .sow-campaign__featured-content {
+    padding: 16px;
+    gap: 8px;
+  }
+
+  .sow-campaign__featured-title {
+    font-size: clamp(20px, 5.5vw, 26px);
+  }
+
+  .sow-campaign__featured-subtitle {
+    font-size: 11px;
+  }
+
+  .sow-campaign__action-play {
+    min-height: 44px;
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  #sow-menu [data-screen-panel="campaign"] .sow-campaign__battlefield {
+    flex: 1 1 auto;
+    padding: 0 2px 14px;
+    overflow: visible;
+  }
+
+  .sow-campaign__heading {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sow-campaign__heading .sow-menu__primary {
+    width: 100%;
+  }
+
+  .sow-campaign__episodes {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .sow-campaign__episode {
+    min-height: 150px;
+  }
+
+  .sow-campaign__episode-art .sow-campaign__leader-art {
+    inset: 50% auto auto 16px;
+    width: 64px;
+    height: 64px;
+  }
+
+  .sow-campaign__episode-copy {
+    margin-left: 94px;
+    padding: 12px 12px 12px 0;
+  }
+
+  .sow-campaign__episode h2 {
+    font-size: clamp(15px, 4.2vw, 18px);
+  }
+
+  .sow-campaign__play {
+    min-height: 38px;
+    min-width: min(150px, 100%);
+  }
+
+  .sow-campaign__episode-actions {
+    gap: 6px;
+  }
+
+  .sow-campaign__episode-actions .sow-campaign__play {
+    min-height: 38px;
+    min-width: min(150px, 100%);
+  }
+}
+
+/* =====================================================================
+   RESPONSIVE DESIGN: MOBILE COMPACT HORIZONTAL (Point #3)
+   ===================================================================== */
+@media (orientation: landscape) and (max-height: 560px),
+       (orientation: landscape) and (max-height: 680px) {
+  .sow-campaign {
+    gap: 6px;
+  }
+
+  .sow-campaign__featured {
+    border-radius: var(--sow-tactical-surface-radius-compact);
+  }
+
+  .sow-campaign__intro {
+    gap: 8px;
+    padding: 2px 0;
+  }
+
+  .sow-campaign__intro h1 {
+    font-size: clamp(14px, 2.5vh, 18px);
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .sow-campaign__intro :is(.sow-campaign__back-btn, .sow-menu__secondary) {
+    min-height: 28px;
+    height: 28px;
+    padding-inline: 10px;
+    font-size: 10px;
+  }
+
+  .sow-campaign__sagas-rail {
+    padding: 0 0 2px;
+  }
+
+  .sow-campaign__saga-tab {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 9px;
+  }
+
+  .sow-campaign__saga-avatar {
+    width: 16px;
+    height: 16px;
+  }
+
+  .sow-campaign__workspace {
+    grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.15fr);
+    gap: 10px;
+  }
+
+  .sow-campaign__featured-content {
+    padding: 12px 14px;
+    gap: 6px;
+  }
+
+  .sow-campaign__chapter-tag {
+    font-size: 9px;
+  }
+
+  .sow-campaign__featured-title {
+    font-size: clamp(16px, 3.2vh, 22px);
+  }
+
+  .sow-campaign__featured-subtitle {
+    font-size: clamp(9.5px, 1.5vh, 11.5px);
+    line-height: 1.35;
+  }
+
+  .sow-campaign__featured-meta {
+    display: none;
+  }
+
+  .sow-campaign__featured-actions {
+    margin-top: 2px;
+    gap: 6px;
+  }
+
+  .sow-campaign__action-play {
+    min-height: clamp(32px, 4.8vh, 38px);
+    padding: 5px 14px;
+    font-size: clamp(10px, 1.6vh, 12px);
+  }
+
+  .sow-campaign__heading h2 {
+    font-size: clamp(16px, 2.8vh, 22px);
+  }
+
+  .sow-campaign__heading .sow-menu__primary {
+    min-width: 130px;
+    min-height: 34px;
+    font-size: 10px;
+    padding: 6px 12px;
+  }
+
+  .sow-campaign__episodes {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .sow-campaign__episode {
+    min-height: 116px;
+  }
+
+  .sow-campaign__episode-art .sow-campaign__leader-art {
+    inset: 50% auto auto 14px;
+    width: 52px;
+    height: 52px;
+  }
+
+  .sow-campaign__episode-copy {
+    margin-left: 78px;
+    padding: 8px 10px 8px 0;
+  }
+
+  .sow-campaign__episode h2 {
+    font-size: 14px;
+    margin-bottom: 2px;
+  }
+
+  .sow-campaign__episode p {
+    font-size: 9px;
+  }
+
+  .sow-campaign__play {
+    padding-block: 5px;
+    min-height: 32px;
+    font-size: 9px;
+  }
+
+  .sow-campaign__episode-actions {
+    padding-top: 4px;
+  }
+
+  .sow-campaign__episode-actions .sow-campaign__play {
+    min-height: 32px;
+  }
+}
+
+/* Tablet landscape & medium horizontal */
+@media (min-width: 681px) and (max-width: 900px) and (orientation: landscape) {
+  .sow-campaign__workspace {
+    grid-template-columns: minmax(280px, 0.9fr) minmax(0, 1.1fr);
+    gap: 12px;
+  }
+
+  .sow-campaign__featured-content {
+    padding: 16px;
+  }
+
+  .sow-campaign__featured-title {
+    font-size: clamp(18px, 2.5vw, 24px);
+  }
+
+  .sow-campaign__episodes {
+    grid-template-columns: 1fr;
+  }
+}
+
+:root[data-sow-gpu-tier="low"] .sow-campaign__featured.is-hero-cutting .sow-campaign__hero-picture {
+  animation: sow-campaign-hero-low-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:root[data-sow-gpu-tier="low"] .sow-campaign__featured.is-hero-cutting .sow-campaign__hero-backdrop::after {
+  animation: none !important;
+  opacity: 0 !important;
+}
+
+@keyframes sow-campaign-hero-low-in {
+  from {
+    opacity: 0;
+    transform: scale3d(1.02, 1.02, 1);
+  }
+  to {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+/* Reduced motion support */
+#sow-menu[data-reduced-motion="true"] .sow-campaign__hero-picture,
+#sow-menu[data-reduced-motion="true"] .sow-campaign__hero-picture--outgoing,
+#sow-menu[data-reduced-motion="true"] .sow-campaign__hero-backdrop::after,
+#sow-menu[data-reduced-motion="true"] .sow-campaign__featured-subtitle.is-copy-entering,
+#sow-menu[data-reduced-motion="true"] .sow-campaign__episodes.is-tab-entering,
+#sow-menu[data-reduced-motion="true"] .sow-campaign__episodes.is-tab-entering .sow-campaign__episode {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sow-campaign__hero-picture,
+  .sow-campaign__hero-picture--outgoing,
+  .sow-campaign__hero-backdrop::after,
+  .sow-campaign__featured-subtitle.is-copy-entering,
+  .sow-campaign__hero-img,
+  .sow-campaign__episodes.is-tab-entering,
+  .sow-campaign__episode,
+  .sow-campaign__episode-art img,
+  .sow-campaign__episode.is-next::before,
+  .sow-campaign__action-play {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.sow-campaign__supercharger {
+  padding: 11px 13px;
+  border: 1px solid var(--sow-tactical-surface-accent-border-soft);
+  border-top-color: var(--sow-tactical-surface-accent-border);
+  border-radius: var(--sow-tactical-surface-radius-compact);
+  background: var(--sow-tactical-surface-card-bg);
+  box-shadow: var(--sow-tactical-surface-highlight), 0 8px 22px rgb(0 0 0 / 34%);
+}
+
+.sow-supercharger__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 9px;
+}
+
+.sow-supercharger__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--sow-gold-bright);
+}
+
+.sow-supercharger__icon {
+  flex: 0 0 auto;
+  color: var(--sow-gold);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--sow-gold) 45%, transparent));
+}
+
+.sow-supercharger__count {
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--sow-control-muted);
+}
+
+.sow-supercharger__tiers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sow-supercharger__tier {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: var(--sow-tactical-surface-radius-tight);
+  border: 1px solid var(--sow-tactical-surface-border);
+  background: var(--sow-tactical-surface-subcard-bg);
+  color: var(--sow-control-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sow-supercharger__tier > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sow-supercharger__tier.is-active {
+  border-color: var(--sow-tactical-surface-accent-border);
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--sow-tactical-accent) 18%, transparent),
+      transparent 75%
+    ),
+    var(--sow-tactical-surface-subcard-bg);
+  color: #fff6de;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 10%),
+    0 0 14px color-mix(in srgb, var(--sow-tactical-accent) 22%, transparent);
+}
+
+.sow-supercharger__tier b {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
+}
+
+.sow-supercharger__tier.is-active b {
+  background: var(--sow-button-primary-bg);
+  color: #0b0c10;
+}
+
+@media (orientation: landscape) and (max-height: 620px) {
+  .sow-campaign__supercharger {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .sow-supercharger__head {
+    margin-bottom: 6px;
+  }
+}
+
+@media (orientation: portrait) {
+  .sow-supercharger__tiers {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+}

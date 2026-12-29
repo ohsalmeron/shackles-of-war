@@ -1,0 +1,36 @@
+[package]
+name = "sow-map"
+version = "0.1.0"
+edition = "2024"
+description = "Shackles of War Map Generator"
+license = "AGPL-3.0-only"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[features]
+default = ["generator", "osm"]
+generator = ["dep:image"]
+osm = [
+    "generator",
+    "dep:ehttp",
+    "dep:reqwest",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:sha2",
+    "dep:hex",
+]
+
+[dependencies]
+sow-core = { workspace = true }
+log = { workspace = true }
+crossbeam-channel = { workspace = true }
+
+image = { workspace = true, optional = true }
+ehttp = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+hex = { workspace = true, optional = true }

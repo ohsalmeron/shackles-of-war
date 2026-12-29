@@ -1,0 +1,5401 @@
+/* Menu-shell specific viewport container & store styles.
+ * Shared Profile, Achievements Codex, and Leaderboard styles live canonically in sow-profile.css. */
+#sow-menu[data-screen="profile"] .sow-menu__backdrop {
+  position: fixed;
+  background-image:
+    linear-gradient(90deg, rgba(9, 10, 13, 0.97) 0%, rgba(9, 10, 13, 0.84) 48%, rgba(9, 10, 13, 0.74) 100%),
+    linear-gradient(0deg, rgba(9, 10, 13, 0.95) 0%, rgba(9, 10, 13, 0.44) 68%, rgba(9, 10, 13, 0.72) 100%);
+  background-color: #090a0d;
+}
+
+#sow-menu[data-screen="profile"] .sow-menu__backdrop::after {
+  background:
+    linear-gradient(90deg, rgba(9, 10, 13, 0.24), transparent 58%),
+    linear-gradient(0deg, rgba(9, 10, 13, 0.45), transparent 55%);
+}
+
+#sow-menu [data-screen-panel="profile"].sow-profile__main {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 2px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--sow-tactical-accent) 42%, transparent) transparent;
+}
+
+#sow-menu [data-screen-panel="profile"].sow-profile__main::-webkit-scrollbar {
+  width: 5px;
+}
+
+#sow-menu [data-screen-panel="profile"].sow-profile__main::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#sow-menu [data-screen-panel="profile"].sow-profile__main::-webkit-scrollbar-thumb {
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sow-tactical-accent) 38%, rgba(255, 255, 255, 0.14));
+}
+
+@media (hover: none) and (pointer: coarse) {
+  #sow-menu [data-screen-panel="profile"].sow-profile__main {
+    padding: 0 0 12px;
+    scrollbar-width: none;
+  }
+
+  #sow-menu [data-screen-panel="profile"].sow-profile__main::-webkit-scrollbar {
+    display: none;
+    width: 0;
+  }
+}
+
+
+#sow-menu[data-screen="store"] .sow-menu__backdrop {
+  background-image:
+    linear-gradient(90deg, rgba(9, 10, 13, 0.98), rgba(9, 10, 13, 0.86) 42%, rgba(9, 10, 13, 0.72)),
+    linear-gradient(0deg, rgba(9, 10, 13, 0.96), rgba(9, 10, 13, 0.42) 70%, rgba(9, 10, 13, 0.78)),
+    var(--sow-hero);
+}
+
+/* One page: the offers, then the tab bar and everything for sale. The panel is the only scroller. */
+#sow-menu [data-screen-panel="store"].sow-menu__main.sow-menu__main--store {
+  container: sow-store / size;
+  display: block;
+  min-height: 0;
+  padding: 0 4px;
+}
+
+#sow-menu [data-screen-panel="store"] .sow-menu__store-slot {
+  width: 100%;
+  min-height: 0;
+  margin: 0 auto;
+}
+
+.sow-store__currency-icon {
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.sow-store__section {
+  margin-top: var(--sow-store-space);
+}
+
+.sow-store__section:first-child {
+  margin-top: 0;
+}
+
+.sow-store__section-head {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sow-store__section-head h2 {
+  margin: 0;
+  color: #fff8e8;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.sow-store__section-head span {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: #b6c1d1;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sow-store__buy-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.sow-store__buy {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 8px;
+  overflow: hidden;
+  border: 1px solid var(--sow-button-dark-border);
+  border-radius: var(--sow-button-radius);
+  background: var(--sow-button-dark-bg);
+  box-shadow: var(--sow-button-dark-shadow),
+    inset 0 -1px 0 rgb(0 0 0 / 50%);
+  color: var(--sow-button-dark-text);
+  font-size: 9px;
+  font-weight: var(--sow-button-weight);
+  letter-spacing: var(--sow-button-tracking);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.sow-store__buy.sow-store__buy--on-sale {
+  flex-wrap: wrap;
+  align-content: center;
+  row-gap: 2px;
+  column-gap: 4px;
+  padding: 4px 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sow-store__buy.sow-store__buy--on-sale .sow-store__list-price {
+  flex: 0 0 100%;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.sow-store__buy .sow-store__currency-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.sow-store__buy[data-currency] {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.sow-store__currency-amount--insufficient {
+  color: #eda29d;
+}
+
+.sow-store__buy:hover:not(:disabled),
+.sow-store__buy--primary {
+  border-color: var(--sow-button-primary-border);
+  background: var(--sow-button-primary-bg);
+  box-shadow: var(--sow-button-primary-shadow);
+  color: var(--sow-button-primary-text);
+}
+
+.sow-store__buy--equipped {
+  border-color: color-mix(in srgb, var(--sow-tactical-accent) 40%, #14161b);
+  background: color-mix(in srgb, var(--sow-tactical-accent) 9%, rgb(5 7 10 / 78%));
+  color: var(--sow-tactical-accent-bright);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 70%),
+    0 1px 0 rgb(255 255 255 / 5%);
+}
+
+.sow-store__buy--equipped:hover:not(:disabled) {
+  border-color: rgb(222 133 129 / 55%);
+  background: linear-gradient(180deg, rgb(74 27 27 / 90%), rgb(33 13 14 / 94%));
+  box-shadow: var(--sow-button-dark-shadow);
+  color: #fecaca;
+}
+
+.sow-store__buy:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* A price out of reach stays readable, and the tap goes to the card under it. */
+#sow-menu .sow-store__buy--insufficient:disabled {
+  opacity: 1;
+  pointer-events: none;
+}
+
+.sow-menu__modal.sow-skin-picker {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  width: min(100%, 960px);
+  height: min(84dvh, 760px);
+  max-height: min(90dvh, 760px);
+  overflow: hidden;
+}
+
+.sow-skin-picker .sow-menu__modal-head {
+  flex: 0 0 auto;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--sow-tactical-surface-border);
+}
+
+.sow-skin-picker__content {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--sow-tactical-surface-border);
+  border-radius: 9px;
+  background: var(--sow-tactical-surface-subcard-bg);
+}
+
+.sow-skin-picker__backpanel {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background:
+    radial-gradient(
+      ellipse at 50% 0%,
+      color-mix(in srgb, var(--sow-tactical-accent) 10%, transparent),
+      transparent 72%
+    ),
+    linear-gradient(180deg, rgb(9 12 18 / 24%), rgb(5 7 11 / 72%));
+  pointer-events: none;
+}
+
+.sow-skin-picker__backpanel::after {
+  position: absolute;
+  inset: 0;
+  background: var(--sow-skin-pattern) 0 0 / var(--sow-skin-pattern-size) repeat;
+  opacity: var(--sow-skin-pattern-opacity);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 62%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 62%, transparent 100%);
+  content: "";
+}
+
+.sow-skin-picker__scroll {
+  container: sow-store / size;
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 12px;
+  --sow-store-space: 16px;
+}
+
+.sow-skin-picker__scroll:focus-visible {
+  outline: var(--sow-tactical-focus-outline);
+  outline-offset: -3px;
+}
+
+.sow-skin-picker .sow-store__card-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+}
+
+#sow-menu [data-skin-card="ember_vein"] { --sow-card-accent: #ff7a45; }
+#sow-menu [data-skin-card="storm_grid"] { --sow-card-accent: #3cc7d9; }
+#sow-menu [data-skin-card="royal_lattice"] { --sow-card-accent: #d9a441; }
+#sow-menu [data-skin-card="tidal_crest"] { --sow-card-accent: #4d9eff; }
+#sow-menu [data-skin-card="hex_bastion"] { --sow-card-accent: #b48cff; }
+#sow-menu [data-skin-card="shield_wall"] { --sow-card-accent: #a3b4cc; }
+#sow-menu [data-skin-card="war_banner"] { --sow-card-accent: #e0525c; }
+#sow-menu [data-skin-card="dragon_scale"] { --sow-card-accent: #34d399; }
+#sow-menu [data-skin-card="imperial_vanguard"] { --sow-card-accent: #d9a441; }
+#sow-menu [data-skin-card="war_ravens"] { --sow-card-accent: #dd8a50; }
+#sow-menu [data-skin-card="moon_rabbit"] { --sow-card-accent: #9d9cdd; }
+#sow-menu [data-skin-card="heraldic_lions"] { --sow-card-accent: #ca9253; }
+#sow-menu [data-skin-card="elephant"] { --sow-card-accent: #8caab6; }
+#sow-menu [data-skin-card="wolf"] { --sow-card-accent: #72a2db; }
+#sow-menu [data-skin-card="tiger"] { --sow-card-accent: #ff710b; }
+#sow-menu [data-skin-card="jaguar"] { --sow-card-accent: #52ba9b; }
+#sow-menu [data-skin-card="spider"] { --sow-card-accent: #ba87d4; }
+#sow-menu [data-skin-card="octopus"] { --sow-card-accent: #6366f1; }
+#sow-menu [data-skin-card="shark"] { --sow-card-accent: #657d91; }
+#sow-menu [data-skin-card="butterfly"] { --sow-card-accent: #fb7185; }
+#sow-menu [data-skin-card="hummingbird"] { --sow-card-accent: #14b8a6; }
+#sow-menu [data-skin-card="stag"] { --sow-card-accent: #b87333; }
+#sow-menu [data-skin-card="chameleon"] { --sow-card-accent: #84cc16; }
+#sow-menu [data-skin-card="boar"] { --sow-card-accent: #c75c3c; }
+#sow-menu [data-skin-card="serpent"] { --sow-card-accent: #9ca32c; }
+#sow-menu [data-skin-card="death_march"] { --sow-card-accent: #dc2626; }
+#sow-menu [data-skin-card="golden_empire"] { --sow-card-accent: #ffb800; }
+#sow-menu [data-skin-card="spartan"] { --sow-card-accent: #c5232c; }
+#sow-menu [data-skin-card="black_eclipse"] { --sow-card-accent: #9333ea; }
+#sow-menu [data-skin-card="sakura"] { --sow-card-accent: #ff82b2; }
+#sow-menu [data-skin-card="ronin"] { --sow-card-accent: #f04422; }
+#sow-menu [data-skin-card="royal_flush"] { --sow-card-accent: #00b878; }
+#sow-menu [data-skin-card="toxic"] { --sow-card-accent: #a3e635; }
+#sow-menu [data-skin-card="frostborn"] { --sow-card-accent: #67e8f9; }
+#sow-menu [data-skin-card="all_seeing"] { --sow-card-accent: #a855f7; }
+#sow-menu [data-skin-card="black_flag"] { --sow-card-accent: #cbd5e1; }
+#sow-menu [data-skin-card="sweetheart"] { --sow-card-accent: #f43f8f; }
+
+/* PREVIEW: a small panel. The menu around it wears the skin too, so the dim is light. */
+#sow-menu [data-menu-overlay="skin-preview"] {
+  background: rgb(4 5 8 / 30%);
+}
+
+/* The canvas is cut to the stage, so the panel must not move under it. */
+#sow-menu [data-menu-overlay="skin-preview"].is-entering .sow-skin-preview {
+  animation: none;
+}
+
+.sow-menu__modal.sow-skin-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(100%, 440px);
+  padding: 16px;
+  overflow: hidden;
+}
+
+.sow-skin-preview .sow-menu__modal-head {
+  margin: 0;
+}
+
+.sow-skin-preview h2 {
+  font-size: 20px;
+}
+
+.sow-skin-preview .sow-menu__modal-head p {
+  margin: 2px 0 0;
+  color: var(--sow-muted);
+  font-size: 12px;
+}
+
+.sow-skin-preview__stage {
+  flex: 0 1 300px;
+  min-height: 120px;
+  border-radius: 8px;
+  background: #0a0a0f;
+  box-shadow: 0 0 0 1px var(--sow-tactical-accent);
+  /* The land wears the skin's own colour here (main_menu.shell.ts reads it); a match uses the hero's. */
+  color: var(--sow-card-accent);
+}
+
+/* These patterns are drawn in the skin's colour, so the land under them is darker. */
+.sow-skin-preview__stage:is([data-skin-card="storm_grid"], [data-skin-card="royal_lattice"], [data-skin-card="tidal_crest"], [data-skin-card="hex_bastion"], [data-skin-card="shield_wall"], [data-skin-card="dragon_scale"], [data-skin-card="imperial_vanguard"]) {
+  color: color-mix(in srgb, var(--sow-card-accent) 70%, #000);
+}
+
+.sow-skin-preview__actions > .sow-store__buy {
+  width: 100%;
+}
+
+.sow-skin-preview__actions .sow-store__buy {
+  font-size: 13px;
+}
+
+.sow-skin-preview__actions .sow-store__buy-row > :only-child {
+  grid-column: 1 / -1;
+}
+
+#blade.is-skin-preview {
+  position: relative;
+  z-index: 101;
+}
+
+.sow-store__skin-requirement {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 3px;
+  margin: 0;
+  color: #d8d1c1;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.sow-store__skin-requirement strong {
+  color: var(--sow-gold-bright);
+  font-size: 12px;
+}
+
+.sow-store__skin-requirement + .sow-store__buy {
+  grid-column: 1 / -1;
+}
+
+/* The emblem of a skin just earned (its size is set by .sow-skin-unlock__showcase). */
+.sow-store__skin-art {
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 10%);
+  background: linear-gradient(180deg, #07080b, #12151b);
+}
+
+.sow-store__skin-art img {
+  display: block;
+}
+
+.sow-store__list-price {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.75;
+}
+
+.sow-store__list-price .sow-store__currency-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* The tab bar is pinned at the bottom under the offers and at the top over the catalogue. */
+#sow-menu [data-screen-panel="store"] .sow-store__tabs {
+  position: sticky;
+  top: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  height: var(--sow-store-bar);
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #1c212c, #10131a);
+  box-shadow: 0 0 14px rgb(0 0 0 / 55%);
+  font-size: 14px;
+  line-height: 1.1;
+}
+
+.sow-store__offers + .sow-store__tabs {
+  margin-top: 20px;
+}
+
+.sow-store__tab {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 3px 8px 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: #dfe5ee;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  appearance: none;
+  touch-action: manipulation;
+}
+
+.sow-store__tab + .sow-store__tab {
+  border-inline-start: 1px solid rgb(255 255 255 / 12%);
+}
+
+.sow-store__tab:hover {
+  background: rgb(255 255 255 / 4%);
+  color: #fff;
+}
+
+.is-in-catalog .sow-store__tab.is-active {
+  border-bottom-color: var(--sow-gold);
+  background: color-mix(in srgb, var(--sow-gold) 12%, transparent);
+  color: var(--sow-gold-bright);
+}
+
+.sow-store__tab-badge {
+  color: #a3b0c2;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* At least one screen tall, so even a short list leaves the bar at the top. */
+#sow-menu [data-screen-panel="store"] .sow-store__tabpanel {
+  min-height: calc(100cqh - var(--sow-store-bar));
+  margin: 0;
+  padding: 10px 0 14px;
+}
+
+.sow-store__tabpanel.is-tab-entering {
+  will-change: transform, opacity;
+  animation: sow-tab-body-enter 230ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.sow-store__chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  overflow-x: auto;
+  font-size: 13px;
+  scrollbar-width: none;
+}
+
+.sow-store__chips::-webkit-scrollbar {
+  display: none;
+}
+
+.sow-store__chip {
+  flex: none;
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 22px;
+  background: #141821;
+  color: #dfe5ee;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sow-store__chip.is-active {
+  border-color: var(--sow-gold);
+  background: var(--sow-gold);
+  color: #0d0e12;
+}
+
+.sow-store__chips .sow-store__link {
+  flex: none;
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.sow-store__card-grid,
+.sow-store__weekly,
+.sow-store__weekly-side,
+.sow-store__bundle-grid {
+  display: grid;
+  gap: var(--sow-card-gap);
+}
+
+.sow-store__card-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sow-store__weekly {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+}
+
+.sow-store__weekly-side {
+  align-content: space-between;
+}
+
+.sow-store__bundle-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* Hero and skin card: picture, words, prices. The open button's ::after spans
+   the card, so a tap anywhere outside a price shows the item. */
+.sow-store__card,
+.sow-store__banner,
+.sow-store__bundle-face {
+  --sow-card-accent: var(--sow-tactical-accent);
+}
+
+:is(.sow-store__card, .sow-store__banner, .sow-store__bundle-face)[data-rarity="common"] { --sow-card-accent: #a3b4cc; }
+:is(.sow-store__card, .sow-store__banner, .sow-store__bundle-face)[data-rarity="rare"] { --sow-card-accent: #38bdf8; }
+:is(.sow-store__card, .sow-store__banner, .sow-store__bundle-face)[data-rarity="epic"] { --sow-card-accent: #c084fc; }
+:is(.sow-store__card, .sow-store__banner, .sow-store__bundle-face)[data-rarity="legendary"] { --sow-card-accent: #fbbf24; }
+
+.sow-store__card {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto;
+  min-width: 0;
+  height: var(--sow-card-height);
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid color-mix(in srgb, var(--sow-card-accent) 32%, #1a1c22);
+  border-radius: 12px;
+  background: radial-gradient(
+      90% 150% at 0% 0%,
+      color-mix(in srgb, var(--sow-card-accent) 26%, transparent),
+      transparent 62%
+    ),
+    linear-gradient(180deg, #181b22, #0c0e12);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%),
+    inset 0 -1px 0 rgb(0 0 0 / 55%),
+    0 6px 16px rgb(0 0 0 / 42%);
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+html[dir="rtl"] .sow-store__card {
+  background: radial-gradient(
+      90% 150% at 100% 0%,
+      color-mix(in srgb, var(--sow-card-accent) 26%, transparent),
+      transparent 62%
+    ),
+    linear-gradient(180deg, #181b22, #0c0e12);
+}
+
+.sow-store__card.is-equipped {
+  border-color: var(--sow-gold);
+}
+
+.sow-store__card--skin.is-equipping {
+  animation: sow-skin-equip-card 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes sow-skin-equip-card {
+  50% {
+    transform: scale(1.025);
+    filter: brightness(1.2);
+  }
+}
+
+/* Sheen that sweeps across on hover. */
+.sow-store__card::after {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.1) 48%,
+    rgba(255, 255, 255, 0.02) 56%,
+    transparent 66%
+  );
+  opacity: 0;
+  transform: translateX(-100%);
+  content: "";
+  pointer-events: none;
+}
+
+.sow-store__card-open {
+  display: grid;
+  grid-template-columns: var(--sow-card-height) minmax(0, 1fr);
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  padding-inline-end: 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  letter-spacing: normal;
+  text-align: start;
+  cursor: pointer;
+  appearance: none;
+}
+
+.sow-store__card-open::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  content: "";
+}
+
+#sow-menu .sow-store__card-open:focus-visible {
+  outline: none;
+}
+
+#sow-menu .sow-store__card-open:focus-visible::after {
+  outline: var(--sow-tactical-focus-outline);
+  outline-offset: -3px;
+  border-radius: 12px;
+}
+
+.sow-store__card-art {
+  display: block;
+  height: var(--sow-card-height);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 70%, transparent 100%);
+}
+
+html[dir="rtl"] .sow-store__card-art {
+  -webkit-mask-image: linear-gradient(270deg, #000 70%, transparent 100%);
+  mask-image: linear-gradient(270deg, #000 70%, transparent 100%);
+}
+
+.sow-store__card-art img,
+.sow-store__bundle-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* A skin emblem sits on a plate of its own colour. */
+.sow-store__card--skin .sow-store__card-art,
+.sow-store__bundle-face.is-skin {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(
+    circle at 42% 36%,
+    color-mix(in srgb, var(--sow-card-accent) 72%, #fff),
+    var(--sow-card-accent) 58%,
+    color-mix(in srgb, var(--sow-card-accent) 62%, #000)
+  );
+}
+
+.sow-store__card--skin .sow-store__card-art img,
+.sow-store__bundle-face.is-skin img {
+  width: 74%;
+  height: 74%;
+  border-radius: 0;
+  background: none;
+  object-fit: contain;
+}
+
+/* Emblems drawn in a light colour need a dark plate. */
+:is([data-skin-card="war_ravens"], [data-skin-card="moon_rabbit"], [data-skin-card="heraldic_lions"]):is(.sow-store__bundle-face, .sow-store__card) .sow-store__card-art,
+:is([data-skin-card="war_ravens"], [data-skin-card="moon_rabbit"], [data-skin-card="heraldic_lions"]).sow-store__bundle-face {
+  background: radial-gradient(circle at 42% 36%, color-mix(in srgb, var(--sow-card-accent) 42%, #14100d), #14100d 78%);
+}
+
+/* Patterns with their own background fill the plate; the zoom hides their round corners. */
+:is([data-skin-card="ember_vein"], [data-skin-card="storm_grid"], [data-skin-card="royal_lattice"], [data-skin-card="tidal_crest"], [data-skin-card="hex_bastion"], [data-skin-card="shield_wall"], [data-skin-card="war_banner"], [data-skin-card="dragon_scale"], [data-skin-card="imperial_vanguard"]) .sow-store__card-art img,
+:is([data-skin-card="ember_vein"], [data-skin-card="storm_grid"], [data-skin-card="royal_lattice"], [data-skin-card="tidal_crest"], [data-skin-card="hex_bastion"], [data-skin-card="shield_wall"], [data-skin-card="war_banner"], [data-skin-card="dragon_scale"], [data-skin-card="imperial_vanguard"]).sow-store__bundle-face img {
+  width: 116%;
+  height: 116%;
+  object-fit: cover;
+}
+
+.sow-store__card-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sow-store__card-label {
+  color: color-mix(in srgb, var(--sow-card-accent) 72%, #fff);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.sow-store__card-name {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #fff8e8;
+  font-size: var(--sow-card-name);
+  font-weight: 900;
+  line-height: 1.08;
+  overflow-wrap: break-word;
+  text-shadow: 0 2px 8px rgb(0 0 0 / 55%);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.sow-store__card-note {
+  max-width: 100%;
+  overflow: hidden;
+  color: #a3b0c2;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sow-store__card-note.is-good {
+  color: #6ee7a0;
+  font-weight: 700;
+}
+
+.sow-store__card-note.is-preview {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  padding: 3px 9px 3px 7px;
+  border: 1px solid color-mix(in srgb, var(--sow-card-accent) 42%, rgb(255 255 255 / 14%));
+  border-radius: 999px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sow-card-accent) 18%, #20242e),
+    color-mix(in srgb, var(--sow-card-accent) 8%, #101218)
+  );
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 2px 6px rgb(0 0 0 / 38%);
+  color: #f4eee1;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    transform 120ms ease;
+}
+
+.sow-store__card-note.is-preview > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sow-store__card-note.is-preview svg {
+  flex: none;
+  display: block;
+  width: 13px;
+  height: 13px;
+  color: color-mix(in srgb, var(--sow-card-accent) 76%, #fff);
+  transition: color 150ms ease;
+}
+
+.sow-store__card-open:hover .sow-store__card-note.is-preview,
+.sow-store__card-open:focus-visible .sow-store__card-note.is-preview {
+  border-color: color-mix(in srgb, var(--sow-card-accent) 78%, #fff);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sow-card-accent) 34%, #20242e),
+    color-mix(in srgb, var(--sow-card-accent) 16%, #101218)
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 22%),
+    0 3px 10px color-mix(in srgb, var(--sow-card-accent) 28%, rgb(0 0 0 / 48%));
+  color: #fff;
+}
+
+.sow-store__card-open:hover .sow-store__card-note.is-preview svg,
+.sow-store__card-open:focus-visible .sow-store__card-note.is-preview svg {
+  color: #fff;
+}
+
+.sow-store__card-open:active .sow-store__card-note.is-preview {
+  transform: translateY(1px);
+}
+
+/* The column lets taps through to the card; only live buttons catch them. */
+.sow-store__card-buy {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  width: var(--sow-card-buy);
+  grid-auto-rows: minmax(0, 1fr);
+  gap: var(--sow-card-buy-gap);
+  padding: var(--sow-card-buy-pad);
+  border-inline-start: 1px solid rgb(255 255 255 / 8%);
+  background: linear-gradient(180deg, rgb(4 6 9 / 46%), rgb(4 6 9 / 28%));
+  font-size: var(--sow-card-price);
+  line-height: 1.1;
+  pointer-events: none;
+}
+
+.sow-store__card-buy .sow-store__buy-row {
+  display: contents;
+}
+
+/* How an earned skin is unlocked is told in its PREVIEW; here there is only room for the button. */
+.sow-store__card-buy .sow-store__skin-requirement {
+  display: none;
+}
+
+.sow-store__card-buy .sow-store__buy {
+  width: 100%;
+  min-height: 0;
+  padding: 1px 6px;
+  row-gap: 0;
+}
+
+.sow-store__card-buy .sow-store__buy:only-child,
+.sow-store__skin-requirement + .sow-store__buy {
+  align-self: center;
+  min-height: 44px;
+}
+
+/* One word per line has to fit: "Achievements", "AUSGERÜSTET". */
+.sow-store__card-buy .sow-store__buy:not([data-currency]) {
+  flex-wrap: wrap;
+  padding-inline: 4px;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.sow-store__card-buy:has(.sow-store__buy:not([data-currency])) {
+  font-size: 11px;
+}
+
+.sow-store__owned {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  place-self: center;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #8fd957, #4f9a2a);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 60%);
+  color: #0d1a06;
+  font-size: 17px;
+  font-style: normal;
+  font-weight: 900;
+}
+
+.sow-store__discount {
+  position: absolute;
+  top: 8px;
+  inset-inline-start: 8px;
+  z-index: 2;
+  padding: 4px 8px;
+  border: 1px solid rgb(255 190 180 / 32%);
+  border-radius: 6px;
+  background: linear-gradient(180deg, #c9443f, #8f2320);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 22%),
+    0 3px 8px rgb(0 0 0 / 45%);
+  color: #fff;
+  direction: ltr;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* Hero of the week. The art never mirrors: every hero stands on the right of it. */
+.sow-store__banner {
+  position: relative;
+  min-width: 0;
+  min-height: var(--sow-banner-height);
+  overflow: hidden;
+  isolation: isolate;
+  direction: ltr;
+  border: 1px solid color-mix(in srgb, var(--sow-card-accent) 55%, #1a1c22);
+  border-radius: 14px;
+  background: #14100d;
+  box-shadow: 0 10px 26px rgb(0 0 0 / 50%);
+}
+
+.sow-store__banner-art {
+  position: absolute;
+  top: -8px;
+  right: calc(var(--sow-banner-shift) * -1);
+  z-index: -2;
+  width: max(var(--sow-banner-art), calc(100% + var(--sow-banner-shift)));
+  max-width: none;
+  height: auto;
+}
+
+.sow-store__banner::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgb(8 9 12 / 93%), rgb(8 9 12 / 74%) 34%, transparent 66%),
+    linear-gradient(0deg, rgb(8 9 12 / 82%), transparent 46%);
+  content: "";
+}
+
+.sow-store__banner-open {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: var(--sow-banner-pad);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  letter-spacing: normal;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+}
+
+#sow-menu [data-screen-panel="store"] .sow-store__banner-open:focus-visible {
+  outline-offset: -3px;
+}
+
+.sow-store__banner-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sow-store__banner-top .sow-store__discount {
+  position: static;
+  padding: 5px 9px;
+  font-size: 20px;
+}
+
+.sow-store__banner .sow-store__card-name {
+  max-width: 58%;
+  font-size: var(--sow-banner-name);
+  line-height: 1.02;
+}
+
+.sow-store__banner .sow-store__card-note {
+  max-width: 50%;
+  font-size: 13px;
+}
+
+.sow-store__banner .sow-store__card-note:not(.is-good) {
+  color: #dbe2ec;
+}
+
+html[dir="rtl"] .sow-store__banner :is(.sow-store__card-name, .sow-store__card-note) {
+  direction: rtl;
+  text-align: right;
+}
+
+.sow-store__banner-buy {
+  position: absolute;
+  bottom: var(--sow-banner-pad);
+  left: var(--sow-banner-pad);
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+  font-size: var(--sow-banner-price);
+  line-height: 1.1;
+  pointer-events: none;
+}
+
+.sow-store__banner-buy .sow-store__buy {
+  height: var(--sow-banner-button);
+  flex-wrap: nowrap;
+  padding: 0 14px;
+}
+
+.sow-store__banner-buy .sow-store__buy .sow-store__list-price {
+  flex: none;
+  font-size: 13px;
+}
+
+.sow-store__banner-buy .sow-store__buy .sow-store__currency-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.sow-store__buy--primary .sow-store__list-price {
+  color: #4a2b02;
+}
+
+/* Bundle: three pictures cut on the slant with a gold line between them. */
+.sow-store__bundle-card {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid color-mix(in srgb, var(--sow-gold) 34%, transparent);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #1b1e27, #0c0e12);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 42%);
+}
+
+.sow-store__bundle-wall {
+  display: flex;
+  height: var(--sow-wall-height);
+  flex: none;
+  direction: ltr;
+  background: var(--sow-gold);
+}
+
+.sow-store__bundle-face {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: #14100d;
+  clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+  cursor: pointer;
+  appearance: none;
+}
+
+.sow-store__bundle-face + .sow-store__bundle-face {
+  margin-left: -14px;
+}
+
+.sow-store__bundle-face:first-child {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%);
+}
+
+.sow-store__bundle-face:last-child {
+  clip-path: polygon(16px 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.sow-store__bundle-face:not(.is-skin) img {
+  object-position: 50% 30%;
+}
+
+.sow-store__bundle-face > span {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 16px 10px 6px;
+  background: linear-gradient(0deg, rgb(6 7 10 / 90%), transparent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.sow-store__bundle-face.is-owned img {
+  filter: grayscale(1) brightness(0.65);
+}
+
+.sow-store__bundle-face .sow-store__owned {
+  position: absolute;
+  top: 8px;
+  right: 20px;
+  width: 20px;
+  height: 20px;
+  font-size: 12px;
+}
+
+#sow-menu [data-screen-panel="store"] .sow-store__bundle-face:focus-visible {
+  outline-offset: -4px;
+}
+
+.sow-store__bundle-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+
+.sow-store__bundle-body h3 {
+  flex: 1;
+  margin: 0;
+  color: #fff8e8;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.12;
+  overflow-wrap: break-word;
+}
+
+.sow-store__bundle-body .sow-store__buy-row {
+  gap: 8px;
+  font-size: var(--sow-card-price);
+  line-height: 1.1;
+}
+
+.sow-store__bundle-body .sow-store__buy {
+  height: 48px;
+}
+
+.sow-store__bundle-prorated {
+  align-self: flex-start;
+  padding: 2px 7px;
+  border: 1px solid rgb(127 208 68 / 30%);
+  border-radius: 4px;
+  background: rgb(127 208 68 / 11%);
+  color: #b4e07f;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.sow-store__bundle-complete {
+  display: grid;
+  min-height: 48px;
+  place-items: center;
+  border: 1px solid rgb(127 208 68 / 26%);
+  border-radius: var(--sow-button-radius);
+  background: rgb(127 208 68 / 9%);
+  color: #b4e07f;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+@media (hover: hover) {
+  .sow-store__card:hover {
+    border-color: color-mix(in srgb, var(--sow-card-accent) 54%, #22252d);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%),
+      inset 0 -1px 0 rgb(0 0 0 / 55%),
+      0 12px 24px rgb(0 0 0 / 52%);
+    transform: translateY(-3px);
+  }
+
+  .sow-store__card:hover .sow-store__card-art img,
+  .sow-store__bundle-face:hover img {
+    transform: scale(1.07);
+  }
+
+  .sow-store__card:hover::after {
+    opacity: 1;
+    transform: translateX(100%);
+    transition:
+      transform 760ms cubic-bezier(0.16, 1, 0.3, 1),
+      opacity 200ms ease;
+  }
+}
+
+.sow-store__card:has(.sow-store__card-open:active) {
+  transform: translateY(0) scale(0.99);
+}
+
+:root[data-sow-gpu-tier="low"] .sow-store__card,
+:root[data-sow-gpu-tier="low"] .sow-store__card-art img,
+:root[data-sow-gpu-tier="low"] .sow-store__bundle-face img,
+#sow-menu[data-reduced-motion="true"] .sow-store__card,
+#sow-menu[data-reduced-motion="true"] .sow-store__card-art img,
+#sow-menu[data-reduced-motion="true"] .sow-store__bundle-face img {
+  transform: none !important;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+:root[data-sow-gpu-tier="low"] .sow-store__card::after,
+#sow-menu[data-reduced-motion="true"] .sow-store__card::after {
+  display: none;
+}
+
+#sow-menu[data-reduced-motion="true"] .sow-store__tabpanel.is-tab-entering {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sow-store__card,
+  .sow-store__card-art img,
+  .sow-store__bundle-face img {
+    transform: none !important;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+
+  .sow-store__card::after {
+    display: none;
+  }
+
+  .sow-store__tabpanel.is-tab-entering {
+    animation: none !important;
+  }
+}
+
+/* Sizes follow the room the store has, not the screen: the menu around it varies. */
+.sow-menu__store-slot,
+.sow-skin-picker__scroll .sow-store__card-grid {
+  --sow-store-bar: 52px;
+  --sow-store-space: 18px;
+  --sow-card-height: 112px;
+  --sow-card-buy: 112px;
+  --sow-card-buy-gap: 6px;
+  --sow-card-buy-pad: 8px;
+  --sow-card-gap: 10px;
+  --sow-card-name: 18px;
+  --sow-card-price: 15px;
+  --sow-banner-height: 190px;
+  --sow-banner-name: 26px;
+  --sow-banner-pad: 12px;
+  --sow-banner-price: 18px;
+  --sow-banner-button: 46px;
+  --sow-banner-art: 620px;
+  --sow-banner-shift: 68px;
+  --sow-wall-height: 110px;
+}
+
+/* Phones on their side. */
+@container sow-store (max-height: 500px) {
+  .sow-menu__store-slot,
+  .sow-skin-picker__scroll .sow-store__card-grid {
+    --sow-store-bar: 42px;
+    --sow-store-space: 8px;
+    --sow-card-height: 90px;
+    --sow-card-buy: 108px;
+    --sow-card-gap: 8px;
+    --sow-card-name: 16px;
+    --sow-banner-height: 188px;
+    --sow-banner-art: 640px;
+    --sow-banner-shift: 80px;
+    --sow-wall-height: 84px;
+  }
+}
+
+/* Computers. */
+@container sow-store (min-width: 1000px) and (min-height: 501px) {
+  .sow-menu__store-slot {
+    --sow-store-space: 20px;
+    --sow-card-height: 136px;
+    --sow-card-buy: 132px;
+    --sow-card-buy-gap: 8px;
+    --sow-card-buy-pad: 12px;
+    --sow-card-gap: 12px;
+    --sow-card-name: 23px;
+    --sow-card-price: 17px;
+    --sow-banner-height: 284px;
+    --sow-banner-name: 42px;
+    --sow-banner-pad: 22px;
+    --sow-banner-price: 22px;
+    --sow-banner-button: 54px;
+    --sow-banner-art: 800px;
+    --sow-banner-shift: 12px;
+    --sow-wall-height: 130px;
+  }
+}
+
+/* Upright phones: everything in one column. */
+@container sow-store (max-width: 640px) {
+  .sow-store__card-grid,
+  .sow-store__weekly,
+  .sow-store__bundle-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sow-store__chips {
+    font-size: 12px;
+  }
+
+  .sow-store__chip {
+    padding: 0 10px;
+  }
+}
+
+@container sow-store (max-width: 340px) {
+  .sow-menu__store-slot,
+  .sow-skin-picker__scroll .sow-store__card-grid {
+    --sow-card-height: 96px;
+    --sow-card-buy: 96px;
+    --sow-card-name: 15px;
+    --sow-card-price: 14px;
+  }
+
+  .sow-store__card-note.is-preview {
+    padding: 2px 7px;
+    font-size: 10px;
+  }
+
+  .sow-store__card-note.is-preview svg {
+    display: none;
+  }
+}
+
+#sow-menu [data-screen-panel="store"] button:focus-visible,
+#sow-menu [data-screen-panel="store"] a:focus-visible {
+  outline: var(--sow-tactical-focus-outline);
+  outline-offset: var(--sow-tactical-focus-offset);
+}
+
+/* Bundle pictures in the purchase confirmation. */
+.sow-store__bundle-portraits {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 12px;
+}
+
+.sow-store__bundle-portrait {
+  display: grid;
+  width: 78px;
+  height: 78px;
+  place-items: center;
+  margin-left: -16px;
+  overflow: hidden;
+  border: 2px solid color-mix(in srgb, var(--sow-tactical-accent) 46%, #3a3e48);
+  border-radius: 50%;
+  background: #0d0e13;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 65%),
+    0 4px 9px rgb(0 0 0 / 50%);
+}
+
+.sow-store__bundle-portrait:first-child {
+  z-index: 3;
+  margin-left: 0;
+}
+
+.sow-store__bundle-portrait:nth-child(2) {
+  z-index: 2;
+}
+
+.sow-store__bundle-portrait.is-skin {
+  border-radius: 10px;
+}
+
+.sow-store__bundle-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sow-store__bundle-portrait.is-skin img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.sow-store__deal-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sow-store__deal-cadence {
+  color: var(--sow-gold-bright);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.sow-store__deal-timer {
+  color: var(--sow-muted);
+  font-size: 9px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sow-store__buy--on-sale,
+.sow-store__buy--deal {
+  border-color: var(--sow-tactical-surface-accent-border);
+}
+
+.sow-store__link,
+.sow-store__close {
+  border: 0;
+  background: transparent;
+  color: var(--sow-gold-bright);
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: var(--sow-button-weight);
+  letter-spacing: var(--sow-button-tracking);
+}
+
+.sow-store__close {
+  padding: 4px 8px;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.sow-store__promos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.sow-store__promos button {
+  display: grid;
+  gap: 4px;
+  min-height: 92px;
+  padding: 16px;
+  border: 1px solid var(--sow-button-dark-border);
+  border-radius: var(--sow-button-radius);
+  background: var(--sow-button-dark-bg);
+  box-shadow: var(--sow-button-dark-shadow),
+    inset 0 -1px 0 rgb(0 0 0 / 50%);
+  color: var(--sow-button-dark-text);
+  font-weight: var(--sow-button-weight);
+  cursor: pointer;
+  text-align: start;
+  transition:
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.sow-store__promos button:hover {
+  border-color: var(--sow-gold);
+  transform: translateY(-2px);
+}
+.sow-store__promos strong {
+  font-size: 13px;
+  letter-spacing: 0.12em;
+}
+.sow-store__promos span {
+  color: var(--sow-muted);
+  font-size: 11px;
+}
+.sow-store__promos b {
+  color: var(--sow-gold-bright);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+
+.sow-store__checkout {
+  margin-top: 18px;
+  padding: 14px;
+  border: 1px solid rgb(255 255 255 / 8%);
+  border-radius: var(--sow-tactical-surface-radius-compact);
+  background: radial-gradient(
+      460px 200px at 0% 0%,
+      color-mix(in srgb, var(--sow-tactical-accent) 12%, transparent),
+      transparent 74%
+    ),
+    linear-gradient(180deg, #15181e, #0b0c10);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%),
+    inset 0 -1px 0 rgb(0 0 0 / 55%);
+}
+
+.sow-store__checkout-host {
+  min-height: 120px;
+  margin-top: 10px;
+  color: var(--sow-muted);
+}
+.sow-store__checkout-host iframe {
+  width: 100%;
+  min-height: 480px;
+  border: 0;
+}
+
+.sow-heroes__purchase-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  width: 100%;
+}
+
+.sow-heroes__purchase-actions > span {
+  flex-basis: 100%;
+  color: var(--sow-muted);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.sow-heroes__purchase-actions .sow-store__buy {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* The dossier ends with the prices, always in view. */
+.sow-hero-info > .sow-heroes__purchase-actions {
+  flex: none;
+  margin: 0;
+  padding: 10px 22px;
+  border-top: 1px solid var(--sow-tactical-surface-border);
+  background: var(--sow-tactical-panel-base);
+  font-size: 16px;
+}
+
+.sow-hero-info > .sow-heroes__purchase-actions .sow-store__buy {
+  min-height: 48px;
+}
+
+.sow-heroes__actions {
+  display: block;
+  min-width: 0;
+}
+
+@media (max-width: 520px) {
+  .sow-store__promos {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px), (orientation: portrait) {
+
+  #sow-menu [data-screen-panel="store"].sow-menu__main.sow-menu__main--store {
+    padding-inline: 0;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px),
+       (orientation: landscape) and (max-height: 680px) {
+  .sow-menu__modal.sow-skin-picker {
+    max-height: 92dvh;
+    padding: 14px 16px;
+  }
+
+  .sow-menu__modal.sow-skin-picker .sow-menu__modal-head {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+  }
+
+  .sow-menu__modal.sow-skin-picker .sow-menu__modal-head h2 {
+    font-size: 18px;
+  }
+}
+
+#sow-menu[data-screen="heroes"] .sow-menu__backdrop {
+  background-image:
+    linear-gradient(90deg, rgba(9, 10, 13, 0.98), rgba(9, 10, 13, 0.84) 42%, rgba(9, 10, 13, 0.68)),
+    linear-gradient(0deg, rgba(9, 10, 13, 0.96), rgba(9, 10, 13, 0.4) 70%, rgba(9, 10, 13, 0.78)),
+    var(--sow-hero);
+}
+
+#sow-menu [data-screen-panel="heroes"].sow-menu__main.sow-menu__main--heroes {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 4px 8px;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-menu__heroes-slot {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  margin: 0 auto;
+}
+
+/* The panel shape below decides which leader art file the heroes screen shows:
+   the tall column takes *_mobile.webp (portrait art), the compact-layout band
+   takes *_desktop.webp (landscape art). Owner decision, the
+   file names are backwards on purpose — see heroesFeaturedArt() in
+   main_menu.heroes.ts and AGENTS.md -> "Heroes featured art". */
+.sow-heroes__workspace {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(320px, 0.8fr) minmax(0, 1.2fr);
+  gap: 16px;
+  min-height: 0;
+  padding-top: 14px;
+  overflow: hidden;
+}
+
+.sow-heroes__featured {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+  justify-content: end;
+  overflow: hidden;
+  container-type: size;
+  /* The skill's icon, title and body all derive from one body size, so their hierarchy holds at every width. */
+  --skill-body: 14px;
+  --skill-title: calc(var(--skill-body) * 1.5);
+  --skill-icon: calc(var(--skill-body) * 4.5);
+  border: 1px solid var(--sow-tactical-surface-accent-border);
+  border-radius: var(--sow-tactical-surface-radius-compact);
+  background: var(--sow-tactical-panel-base);
+  box-shadow:
+    var(--sow-tactical-card-shadow),
+    0 0 22px color-mix(in srgb, var(--sow-control-accent) 12%, transparent);
+}
+
+.sow-heroes__featured::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background-image: var(--sow-hero-featured-placeholder);
+  background-position: center 24%;
+  background-size: cover;
+  filter: blur(12px) brightness(0.46) saturate(0.86);
+  opacity: 0;
+  transform: scale(1.06);
+  transition: opacity 180ms ease;
+  content: "";
+  pointer-events: none;
+}
+
+.sow-heroes__featured.is-loading::before,
+.sow-heroes__featured.is-unavailable::before {
+  opacity: 0.72;
+}
+
+.sow-heroes__featured.is-locked::before {
+  filter: grayscale(1) blur(12px) brightness(0.46);
+}
+
+.sow-heroes__featured picture,
+.sow-heroes__featured picture img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sow-heroes__featured[data-rarity="common"] {
+  --sow-hero-rarity-accent: #e2e8f0;
+}
+.sow-heroes__featured[data-rarity="rare"] {
+  --sow-hero-rarity-accent: #38bdf8;
+}
+.sow-heroes__featured[data-rarity="epic"] {
+  --sow-hero-rarity-accent: #c084fc;
+}
+.sow-heroes__featured[data-rarity="legendary"] {
+  --sow-hero-rarity-accent: #fbbf24;
+}
+
+.sow-heroes__featured picture {
+  z-index: 1;
+  transform: scale(1);
+  transition:
+    opacity 0.22s cubic-bezier(0.2, 0.8, 0.3, 1),
+    transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.sow-heroes__art-outgoing {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: sow-hero-art-out 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sow-heroes__art-outgoing img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 24%;
+  display: block;
+}
+
+@keyframes sow-hero-art-out {
+  from {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+  to {
+    opacity: 0;
+    transform: scale3d(1.03, 1.03, 1);
+  }
+}
+
+.sow-heroes__featured picture img {
+  object-fit: cover;
+  object-position: center 24%;
+}
+
+.sow-heroes__featured.is-locked picture img,
+.sow-heroes__featured.is-locked .showcase-portrait,
+.sow-heroes__card.is-locked .sow-heroes__card-art {
+  filter: grayscale(1);
+  opacity: 0.52;
+}
+
+.sow-heroes__featured.is-loading picture,
+.sow-heroes__featured.is-unavailable picture {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+.sow-heroes__featured::after {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  content: "";
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--sow-control-accent) 10%, transparent), transparent 55%),
+    linear-gradient(
+      180deg,
+      rgba(5, 7, 10, 0.08) 20%,
+      rgba(5, 7, 10, 0.22) 42%,
+      rgba(5, 7, 10, 0.96) 100%
+    );
+  pointer-events: none;
+}
+
+.sow-heroes__featured .showcase-loader {
+  z-index: 3;
+}
+
+.sow-heroes__featured-copy {
+  position: relative;
+  z-index: 4;
+  padding: 24px;
+  transition:
+    opacity 0.2s ease-out,
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+
+.sow-heroes__featured.is-transitioning .sow-heroes__featured-copy {
+  opacity: 0.35;
+  transform: translateY(6px);
+}
+
+@keyframes sow-hero-enter-next {
+  from {
+    opacity: 0.72;
+    clip-path: polygon(0 0, 14% 0, 0 100%, 0 100%);
+    transform: scale3d(1.04, 1.04, 1) translate3d(20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: polygon(0 0, 120% 0, 108% 100%, -12% 100%);
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sow-hero-enter-prev {
+  from {
+    opacity: 0.72;
+    clip-path: polygon(86% 0, 100% 0, 100% 100%, 100% 100%);
+    transform: scale3d(1.04, 1.04, 1) translate3d(-20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: polygon(-20% 0, 100% 0, 100% 100%, -8% 100%);
+    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sow-hero-copy-enter {
+  from {
+    opacity: 0.35;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.sow-heroes__featured.is-animating-enter-next picture:not(.sow-heroes__art-outgoing) {
+  will-change: clip-path, transform, opacity;
+  animation: sow-hero-enter-next 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.sow-heroes__featured.is-animating-enter-prev picture:not(.sow-heroes__art-outgoing) {
+  will-change: clip-path, transform, opacity;
+  animation: sow-hero-enter-prev 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.sow-heroes__featured.is-copy-entering .sow-heroes__featured-copy {
+  animation: sow-hero-copy-enter 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.sow-heroes__featured.is-motion-reduced picture,
+.sow-heroes__featured.is-motion-reduced .sow-heroes__art-outgoing,
+.sow-heroes__featured.is-motion-reduced .sow-heroes__featured-copy {
+  transition: none;
+  animation: none !important;
+}
+
+[data-heroes-roster].is-roster-refreshing .sow-heroes__card:nth-child(-n+8),
+[data-heroes-roster].is-roster-refreshing .sow-heroes__empty {
+  animation: sow-tab-rise-enter 240ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+[data-heroes-roster].is-roster-refreshing .sow-heroes__card:nth-child(2) { animation-delay: 20ms; }
+[data-heroes-roster].is-roster-refreshing .sow-heroes__card:nth-child(3) { animation-delay: 40ms; }
+[data-heroes-roster].is-roster-refreshing .sow-heroes__card:nth-child(4) { animation-delay: 60ms; }
+[data-heroes-roster].is-roster-refreshing .sow-heroes__card:nth-child(5) { animation-delay: 80ms; }
+[data-heroes-roster].is-roster-refreshing .sow-heroes__card:nth-child(6) { animation-delay: 100ms; }
+[data-heroes-roster].is-roster-refreshing .sow-heroes__card:nth-child(7) { animation-delay: 120ms; }
+[data-heroes-roster].is-roster-refreshing .sow-heroes__card:nth-child(8) { animation-delay: 140ms; }
+
+:root[data-sow-gpu-tier="low"] .sow-heroes__featured.is-animating-enter-next picture:not(.sow-heroes__art-outgoing),
+:root[data-sow-gpu-tier="low"] .sow-heroes__featured.is-animating-enter-prev picture:not(.sow-heroes__art-outgoing) {
+  animation: sow-hero-copy-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:root[data-sow-gpu-tier="low"] [data-heroes-roster].is-roster-refreshing {
+  animation: sow-tab-rise-enter 200ms ease-out both;
+}
+
+:root[data-sow-gpu-tier="low"] [data-heroes-roster].is-roster-refreshing .sow-heroes__card {
+  animation: none !important;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .sow-heroes__featured.is-animating-enter-next picture:not(.sow-heroes__art-outgoing),
+  .sow-heroes__featured.is-animating-enter-prev picture:not(.sow-heroes__art-outgoing) {
+    animation: sow-hero-copy-enter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  [data-heroes-roster].is-roster-refreshing {
+    animation: sow-tab-rise-enter 200ms ease-out both;
+  }
+  [data-heroes-roster].is-roster-refreshing .sow-heroes__card {
+    animation: none !important;
+  }
+}
+
+#sow-menu[data-reduced-motion="true"] [data-heroes-roster].is-roster-refreshing,
+#sow-menu[data-reduced-motion="true"] [data-heroes-roster].is-roster-refreshing .sow-heroes__card,
+#sow-menu[data-reduced-motion="true"] .sow-heroes__art-outgoing {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-heroes-roster].is-roster-refreshing,
+  [data-heroes-roster].is-roster-refreshing .sow-heroes__card,
+  .sow-heroes__art-outgoing {
+    animation: none !important;
+  }
+}
+
+.sow-heroes__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.sow-heroes__rotation,
+.sow-heroes__rarity-tag,
+.sow-heroes__star-tag {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: fit-content;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--sow-tactical-surface-accent-border);
+  border-radius: var(--sow-tactical-surface-radius-tight);
+  background: var(--sow-tactical-surface-compact-bg);
+  box-shadow: var(--sow-tactical-surface-highlight);
+  color: var(--sow-gold-bright);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sow-heroes__star-tag {
+  flex-direction: row;
+  align-items: center;
+  gap: 3px;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--sow-tactical-accent-bright) 82%, transparent);
+  border-color: var(--sow-tactical-surface-accent-border-soft);
+  background: var(--sow-tactical-panel-base);
+}
+
+button.sow-heroes__star-tag,
+button.sow-heroes__rarity-tag {
+  appearance: none;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 140ms ease, filter 140ms ease, background 140ms ease;
+}
+
+button.sow-heroes__star-tag:hover,
+button.sow-heroes__star-tag:focus-visible,
+button.sow-heroes__rarity-tag:hover,
+button.sow-heroes__rarity-tag:focus-visible {
+  border-color: var(--sow-tactical-accent);
+  filter: brightness(1.1);
+}
+
+.sow-heroes__star-tag.is-started {
+  color: var(--sow-gold-bright);
+  border-color: var(--sow-tactical-surface-accent-border);
+  background: color-mix(in srgb, var(--sow-tactical-accent) 14%, var(--sow-tactical-panel-base));
+}
+
+.sow-heroes__star-tag.is-complete {
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.52);
+  background: rgba(10, 28, 22, 0.84);
+}
+
+.sow-heroes__rarity-tag[data-rarity="common"] {
+  color: #f1f5f9;
+  border-color: rgba(241, 245, 249, 0.35);
+}
+
+.sow-heroes__rarity-tag[data-rarity="rare"] {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.sow-heroes__rarity-tag[data-rarity="epic"] {
+  color: #c084fc;
+  border-color: rgba(192, 132, 252, 0.45);
+}
+
+.sow-heroes__rarity-tag[data-rarity="legendary"] {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.5);
+}
+
+.sow-heroes__tags[hidden],
+.sow-heroes__star-tag[hidden],
+.sow-heroes__rarity-tag[hidden],
+.sow-heroes__rotation[hidden],
+.sow-heroes__perk[hidden] {
+  display: none;
+}
+
+.sow-heroes__featured-copy h2 {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(28px, 4vw, 48px);
+  line-height: 0.95;
+  text-wrap: balance;
+}
+
+.sow-heroes__historical-name {
+  display: block;
+  margin: 4px 0 0;
+  color: var(--sow-muted);
+  font-size: 11px;
+  font-style: italic;
+  line-height: 1.2;
+}
+
+.sow-heroes__civilization {
+  margin: 7px 0 0;
+  color: var(--sow-gold-bright);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sow-heroes__perk {
+  flex: 1 1 auto;
+  max-width: 38rem;
+  margin: 0;
+  color: rgba(245, 241, 232, 0.78);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sow-heroes__perk-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 18px;
+}
+
+.sow-heroes__ability-icon {
+  display: block;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+}
+
+.sow-heroes__perk-row .sow-heroes__ability-icon[hidden] {
+  display: none;
+}
+
+.sow-hero-briefing {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(10px, 1.6vw, 22px);
+  min-width: 0;
+}
+
+.sow-hero-briefing--random,
+.sow-hero-briefing--modal {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sow-hero-briefing__identity {
+  min-width: 0;
+}
+
+.sow-hero-briefing__civilization {
+  display: block;
+  margin: 0 0 6px;
+  color: var(--sow-gold-bright);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.sow-hero-briefing__name {
+  margin: 0;
+  color: #fff;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+
+.sow-hero-briefing__ability {
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  gap: 10px;
+}
+
+.sow-hero-briefing__icon-slot {
+  position: relative;
+  display: grid;
+  flex: 0 0 54px;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  overflow: hidden;
+  border: 1px solid var(--sow-tactical-surface-accent-border-soft);
+  border-radius: var(--sow-tactical-surface-radius-tight);
+  background: var(--sow-tactical-surface-subcard-bg);
+  box-shadow:
+    var(--sow-tactical-surface-highlight),
+    0 0 12px color-mix(in srgb, var(--sow-control-accent) 10%, transparent);
+}
+
+.sow-hero-briefing__icon-slot .showcase-loader {
+  width: 30px;
+  height: 30px;
+  max-width: 100%;
+  aspect-ratio: 1;
+}
+
+.sow-hero-briefing__icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.sow-hero-briefing__ability-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sow-hero-briefing__ability-name {
+  margin: 0 0 3px;
+  color: var(--sow-tactical-accent-bright);
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.sow-hero-briefing__description {
+  margin: 0;
+  color: rgba(245, 241, 232, 0.86);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.sow-hero-briefing__random-copy {
+  min-width: 0;
+  color: rgba(245, 241, 232, 0.86);
+}
+
+/* Heroes skill: a large icon, a title clearly above its body text, and tokens set per breakpoint below. */
+.sow-heroes__featured .sow-hero-briefing__icon-slot {
+  flex-basis: var(--skill-icon);
+  width: var(--skill-icon);
+  height: var(--skill-icon);
+}
+
+.sow-heroes__featured.is-loading .sow-hero-briefing--selection .sow-hero-briefing__icon {
+  opacity: 0;
+}
+
+.sow-heroes__featured .sow-hero-briefing__ability-name {
+  font-size: var(--skill-title);
+  line-height: 1.1;
+}
+
+.sow-heroes__featured .sow-hero-briefing__description {
+  font-size: var(--skill-body);
+  line-height: 1.45;
+}
+
+.sow-menu__leader-copy .sow-hero-briefing {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  text-align: end;
+}
+
+.sow-menu__leader-copy .sow-hero-briefing__name {
+  margin: 6px 0 0;
+  font-size: clamp(28px, 4vw, 58px);
+  text-align: end;
+  text-transform: uppercase;
+}
+
+.sow-menu__leader-copy .sow-hero-briefing__civilization {
+  text-align: end;
+}
+
+/* The home briefing floats over hero art; shadows preserve legibility without adding a card. */
+.sow-menu__leader-copy .sow-hero-briefing__name,
+.sow-menu__leader-copy .sow-hero-briefing__civilization,
+.sow-menu__leader-copy .sow-hero-briefing__ability-name,
+.sow-menu__leader-copy .sow-hero-briefing__description {
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.92);
+}
+
+.sow-menu__leader-copy .sow-hero-briefing__ability {
+  margin-top: 4px;
+}
+
+.sow-menu__leader-copy .sow-hero-briefing__icon-slot {
+  flex-basis: 72px;
+  width: 72px;
+  height: 72px;
+  border-radius: var(--sow-tactical-surface-radius-tight);
+  border: 1px solid var(--sow-tactical-surface-accent-border-soft);
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.6),
+    0 0 12px color-mix(in srgb, var(--sow-tactical-accent) 18%, transparent);
+}
+
+.sow-menu__leader-copy .sow-hero-briefing__ability-name {
+  font-size: clamp(16px, 1.8vw, 20px);
+  line-height: 1.1;
+}
+
+@media (orientation: landscape) {
+  .sow-menu__leader-copy .sow-hero-briefing__ability {
+    flex-direction: row-reverse;
+  }
+}
+
+.sow-menu__leader-copy .sow-hero-briefing__description {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+}
+
+.sow-hero-info__foot .sow-hero-briefing--modal {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sow-heroes__confirm {
+  min-height: 44px;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-controls {
+  position: absolute;
+  top: 10px;
+  inset-inline-start: 10px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-controls > * {
+  pointer-events: auto;
+}
+
+.sow-heroes__info {
+  display: grid;
+  position: static;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 22px;
+  font-style: normal;
+  font-weight: 700;
+  text-transform: none;
+}
+
+.sow-heroes__info[hidden] {
+  display: none;
+}
+
+.sow-hero-info {
+  position: relative;
+  width: min(100%, 460px);
+  height: min(92dvh, 740px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.sow-hero-info__art {
+  position: absolute;
+  inset: 0;
+  background-position: center 20%;
+  background-size: cover;
+}
+
+.sow-hero-info__art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 38%, transparent 0 34%, rgba(5, 7, 10, 0.52) 100%),
+    linear-gradient(
+      180deg,
+      rgba(5, 7, 10, 0.42) 0%,
+      rgba(5, 7, 10, 0.1) 34%,
+      rgba(5, 7, 10, 0.18) 58%,
+      rgba(5, 7, 10, 0.96) 100%
+    );
+  pointer-events: none;
+}
+
+.sow-hero-info__art .sow-menu__icon-button {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  inset-inline-end: 10px;
+}
+
+.sow-hero-info__foot {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  padding: 20px;
+}
+
+.sow-hero-info__foot h2 {
+  margin: 0;
+  color: #fff;
+  font-size: 24px;
+  text-transform: uppercase;
+}
+
+.sow-hero-info__foot .sow-heroes__perk {
+  display: block;
+}
+
+.sow-hero-info__foot .sow-heroes__perk-row {
+  margin: 8px 0 0;
+}
+
+.sow-heroes__roster {
+  min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: 4px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sow-heroes__section-head {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.sow-heroes__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sow-heroes__card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  min-width: 0;
+  min-height: 92px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--sow-tactical-surface-border);
+  border-radius: var(--sow-tactical-surface-radius-compact);
+  background: var(--sow-tactical-surface-card-bg);
+  color: #fff;
+  text-align: start;
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 92px;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+.sow-heroes__card:hover:not(.is-selected),
+.sow-heroes__card:focus-visible:not(.is-selected) {
+  border-color: var(--sow-tactical-surface-accent-border);
+  background: var(--sow-tactical-surface-compact-bg);
+  box-shadow:
+    var(--sow-tactical-surface-compact-shadow),
+    0 0 14px color-mix(in srgb, var(--sow-control-accent) 12%, transparent);
+  transform: translateY(-1px);
+}
+
+.sow-heroes__card:focus-visible {
+  outline: var(--sow-tactical-focus-outline);
+  outline-offset: var(--sow-tactical-focus-offset);
+}
+
+.sow-heroes__card.is-selected {
+  border-color: var(--sow-control-accent-bright);
+  background:
+    linear-gradient(105deg, color-mix(in srgb, var(--sow-control-accent) 16%, transparent), transparent 72%),
+    var(--sow-tactical-surface-card-bg);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--sow-control-accent) 22%, transparent),
+    0 0 18px color-mix(in srgb, var(--sow-control-accent) 14%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 8%);
+}
+
+.sow-heroes__card.is-locked {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.sow-heroes__card-art {
+  width: 68px;
+  height: 68px;
+  flex: 0 0 auto;
+  border: 1px solid var(--sow-tactical-surface-accent-border-soft);
+  border-radius: var(--sow-tactical-surface-radius-tight);
+  background: var(--sow-tactical-surface-subcard-bg);
+  background-position: center;
+  background-size: cover;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.sow-heroes__card.is-selected .sow-heroes__card-art {
+  border-color: var(--sow-control-accent-bright);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--sow-control-accent) 24%, transparent);
+}
+
+.sow-heroes__card-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.sow-heroes__card-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sow-heroes__card-copy strong,
+.sow-heroes__card-copy small,
+.sow-heroes__card-copy em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sow-heroes__card-copy strong {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.sow-heroes__card-copy small {
+  color: var(--sow-gold-bright);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sow-heroes__card-copy em {
+  display: -webkit-box;
+  color: var(--sow-muted);
+  font-size: 10px;
+  font-style: normal;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.sow-heroes__card-copy em.sow-heroes__rarity,
+.sow-heroes__card-copy em[data-rarity] {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.sow-heroes__rarity--common,
+.sow-heroes__card-copy em[data-rarity="common"] {
+  color: #f1f5f9;
+}
+
+.sow-heroes__rarity--rare,
+.sow-heroes__card-copy em[data-rarity="rare"] {
+  color: #38bdf8;
+}
+
+.sow-heroes__rarity--epic,
+.sow-heroes__card-copy em[data-rarity="epic"] {
+  color: #c084fc;
+}
+
+.sow-heroes__rarity--legendary,
+.sow-heroes__card-copy em[data-rarity="legendary"] {
+  color: #fbbf24;
+}
+
+@media (min-width: 681px) and (max-width: 900px) and (min-height: 601px) and (orientation: landscape) {
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 2px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured {
+    flex: 0 0 clamp(220px, 34dvh, 280px);
+    height: auto;
+    --skill-body: 12px;
+    --skill-icon: 52px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__roster {
+    flex: 1 1 auto;
+  }
+
+  .sow-heroes__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px), (orientation: portrait) {
+
+  #sow-menu [data-screen-panel="heroes"].sow-menu__main.sow-menu__main--heroes {
+    padding-inline: 0;
+  }
+
+  .sow-heroes__workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 2px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured {
+    min-height: 0;
+    flex: 0 0 clamp(260px, 44dvh, 360px);
+    height: auto;
+    --skill-body: 13px;
+    --skill-icon: 56px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__roster {
+    flex: 1 1 auto;
+  }
+
+  .sow-heroes__featured-copy {
+    padding: 18px;
+  }
+
+  .sow-hero-briefing {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+  }
+
+  .sow-hero-briefing__civilization {
+    margin-bottom: 4px;
+  }
+  .sow-hero-briefing__name {
+    font-size: clamp(20px, 6vw, 30px);
+  }
+  .sow-hero-briefing__ability {
+    gap: 8px;
+  }
+  .sow-hero-briefing__icon-slot {
+    flex-basis: 48px;
+    width: 48px;
+    height: 48px;
+  }
+  .sow-hero-briefing__description {
+    font-size: 12px;
+  }
+
+  #sow-menu [data-screen-panel="home"] .sow-menu__leader-copy .sow-hero-briefing__civilization {
+    margin-bottom: 2px;
+    font-size: 9px;
+  }
+
+  #sow-menu [data-screen-panel="home"] .sow-menu__leader-copy .sow-hero-briefing__name {
+    margin-top: 3px;
+    font-size: clamp(18px, 4.5vw, 22px);
+  }
+
+  #sow-menu [data-screen-panel="home"] .sow-menu__leader-copy .sow-hero-briefing__ability {
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  #sow-menu [data-screen-panel="home"] .sow-menu__leader-copy .sow-hero-briefing__icon-slot {
+    flex-basis: 56px;
+    width: 56px;
+    height: 56px;
+  }
+
+  #sow-menu [data-screen-panel="home"] .sow-menu__leader-copy .sow-hero-briefing__description {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  .sow-heroes__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 340px) {
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured {
+    --skill-body: 12px;
+    --skill-icon: 48px;
+  }
+
+  .sow-heroes__featured-copy {
+    padding: 10px 12px;
+  }
+}
+
+@media (orientation: portrait) {
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured {
+    flex: 0 0 auto;
+    min-height: min-content;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    container-type: inline-size;
+    justify-content: space-between;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured picture {
+    inset-block-end: auto;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured picture img {
+    object-fit: contain;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-controls {
+    position: relative;
+    top: auto;
+    inset-inline-start: auto;
+    margin: 10px 10px 0;
+  }
+}
+
+.sow-heroes__filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.sow-heroes__search,
+.sow-filter-region,
+.sow-heroes__rarity-filter,
+.sow-heroes__status-filter,
+.sow-heroes__sort {
+  display: block;
+  min-width: 0;
+}
+
+.sow-heroes__search {
+  position: relative;
+  flex: 1 1 160px;
+}
+
+.sow-heroes__search-icon {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: 12px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  color: var(--sow-muted);
+  pointer-events: none;
+}
+
+.sow-heroes__search-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sow-filter-region,
+.sow-heroes__rarity-filter,
+.sow-heroes__status-filter,
+.sow-heroes__sort {
+  flex: 0 1 116px;
+  width: 116px;
+  min-width: 94px;
+}
+
+.sow-filter-region.is-filtered .sow-control-dropdown__trigger,
+.sow-heroes__rarity-filter.is-filtered .sow-control-dropdown__trigger,
+.sow-heroes__status-filter.is-filtered .sow-control-dropdown__trigger {
+  border-color: var(--sow-control-accent);
+  color: var(--sow-gold-bright);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.25);
+}
+
+.sow-filter-region.is-filtered .sow-control-dropdown__icon,
+.sow-heroes__rarity-filter.is-filtered .sow-control-dropdown__icon,
+.sow-heroes__status-filter.is-filtered .sow-control-dropdown__icon {
+  color: var(--sow-gold-bright);
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-skins {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-skins:empty {
+  display: none;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-heroes__skins {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.sow-heroes__search input {
+  display: block;
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 11px 0 35px;
+  border: 1px solid var(--sow-tactical-track-border);
+  border-radius: var(--sow-tactical-track-radius);
+  outline: 0;
+  background: var(--sow-tactical-track-bg);
+  box-shadow: var(--sow-tactical-track-shadow);
+  color: #f5f1e8;
+  font-size: 13px;
+}
+
+.sow-heroes__search input::placeholder {
+  color: var(--sow-muted);
+}
+
+.sow-heroes__search input:focus-visible {
+  outline: var(--sow-tactical-focus-outline);
+  outline-offset: var(--sow-tactical-focus-offset);
+}
+
+.sow-heroes__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-heroes__section-head {
+  position: sticky;
+  z-index: 2;
+  top: 4px;
+  margin-bottom: 10px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--sow-tactical-surface-border);
+  background: var(--sow-tactical-surface-card-bg);
+}
+
+.sow-heroes__empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 28px 12px;
+  border: 1px dashed var(--sow-line);
+  border-radius: 7px;
+  color: var(--sow-muted);
+  text-align: center;
+}
+
+/* Icon-only filter bar: one row with the search (phones, and landscape phones too). */
+@media (max-width: 680px), (orientation: portrait), (orientation: landscape) and (max-height: 600px) {
+  .sow-heroes__filters {
+    gap: 0;
+    border: 1px solid var(--sow-tactical-track-border);
+    border-radius: var(--sow-tactical-track-radius);
+    background: var(--sow-tactical-track-bg);
+    box-shadow: var(--sow-tactical-track-shadow);
+    --sow-dropdown-min-width: 224px;
+  }
+
+  .sow-heroes__search input {
+    padding-block: 0;
+    padding-inline: 35px 6px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .sow-heroes__filters > .sow-control-dropdown {
+    flex: 0 0 clamp(30px, 9vw, 40px);
+    width: auto;
+    min-width: 0;
+  }
+
+  .sow-heroes__filters .sow-control-dropdown__trigger {
+    justify-content: center;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .sow-heroes__filters .sow-control-dropdown__trigger[aria-expanded="true"],
+  .sow-heroes__filters .sow-control-dropdown__trigger:hover {
+    background: var(--sow-button-dark-bg);
+  }
+
+  .sow-heroes__filters [data-dropdown-label],
+  .sow-heroes__filters .sow-control-dropdown__chevron {
+    display: none;
+  }
+}
+
+@media (max-width: 680px) {
+
+  #sow-menu [data-screen-panel="heroes"].sow-menu__main.sow-menu__main--heroes {
+    padding-inline: 0;
+  }
+
+  .sow-heroes__featured-copy {
+    padding: 14px 16px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-copy h2 {
+    font-size: clamp(18px, 6vw, 24px);
+    overflow-wrap: break-word;
+  }
+
+  .sow-heroes__confirm {
+    width: 100%;
+  }
+
+  /* Mobile heroes actions: buys, skins and confirm flow in dynamic rows. */
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 10px 0 0;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__actions [data-hero-purchase],
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__actions .sow-heroes__purchase-actions {
+    display: contents;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__actions .sow-heroes__confirm {
+    width: auto;
+    flex: 1 1 140px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-copy h2 {
+    text-transform: uppercase;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__roster {
+    padding-inline-end: 0;
+  }
+
+  .sow-heroes__grid {
+    gap: 8px;
+  }
+
+  .sow-heroes__card {
+    min-height: 78px;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .sow-heroes__card-art {
+    width: 54px;
+    height: 54px;
+  }
+
+  .sow-heroes__card-copy em {
+    font-size: 9px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px),
+       (orientation: landscape) and (max-height: 680px) {
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__workspace {
+    gap: 10px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured {
+    --skill-body: 12px;
+    --skill-icon: 48px;
+  }
+  .sow-heroes__featured-copy {
+    padding: 14px;
+  }
+  .sow-hero-briefing {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+    gap: 8px;
+  }
+  .sow-hero-briefing__civilization {
+    margin-bottom: 3px;
+    font-size: 9px;
+  }
+  .sow-hero-briefing__name {
+    font-size: clamp(17px, 3vh, 25px);
+  }
+  .sow-hero-briefing__ability {
+    gap: 7px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-copy .sow-hero-briefing__name {
+    font-size: clamp(17px, 3vh, 22px);
+  }
+  .sow-menu__leader-copy .sow-hero-briefing__name {
+    font-size: clamp(17px, 3vh, 22px);
+  }
+  .sow-menu__leader-copy .sow-hero-briefing__civilization {
+    font-size: 9px;
+  }
+  .sow-menu__leader-copy .sow-hero-briefing__ability {
+    margin-top: 0;
+    gap: 6px;
+  }
+  .sow-menu__leader-copy .sow-hero-briefing__icon-slot {
+    flex-basis: 42px;
+    width: 42px;
+    height: 42px;
+    border-radius: 6px;
+  }
+  .sow-menu__leader-copy .sow-hero-briefing__ability-name {
+    font-size: 12px;
+    line-height: 1.1;
+  }
+  .sow-menu__leader-copy .sow-hero-briefing__description {
+    display: none;
+  }
+
+  /* Compact featured hero card scaling & button compactness */
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__tags {
+    margin: 0 0 6px;
+    gap: 5px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__rotation,
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__rarity-tag,
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__star-tag {
+    padding: 4px 7px;
+    font-size: 8.5px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-copy .sow-hero-briefing__civilization {
+    margin-bottom: 2px;
+    font-size: clamp(8px, 1.2vh, 9px);
+    letter-spacing: 0.1em;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured .sow-hero-briefing__icon-slot {
+    flex-basis: clamp(34px, 5.5vh, 46px);
+    width: clamp(34px, 5.5vh, 46px);
+    height: clamp(34px, 5.5vh, 46px);
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured .sow-hero-briefing__ability-name {
+    font-size: clamp(12px, 2vh, 15px);
+    line-height: 1.1;
+    margin-bottom: 2px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured .sow-hero-briefing__description {
+    font-size: clamp(10.5px, 1.5vh, 12px);
+    line-height: 1.35;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__actions {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: clamp(6px, 1.2vh, 10px) 0 0;
+    width: 100%;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__purchase-actions {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin: 0;
+    width: 100%;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__purchase-actions .sow-store__buy {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: clamp(30px, 4.5vh, 38px);
+    padding: 4px 6px;
+    font-size: clamp(8px, 1.2vh, 9.5px);
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__purchase-actions .sow-store__buy .sow-store__currency-icon {
+    width: 14px;
+    height: 14px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__actions .sow-heroes__confirm {
+    width: 100%;
+    min-height: clamp(34px, 4.8vh, 40px);
+    padding: 5px 10px;
+    font-size: clamp(11px, 1.4vh, 12px);
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__skins {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 9.5px;
+  }
+}
+
+@media (min-width: 681px) and (orientation: landscape) {
+  /* Widescreen landscape bounds are unified in main_menu.layout.css */
+}
+
+/* ==========================================================================
+   AAA Hero Dossier Modal (Overview, Biography Codex, Masteries & Achievements)
+   Split-pane Grid on Desktop & Low-Height Landscape; Portrait stack on Mobile.
+   ========================================================================== */
+.sow-hero-info.sow-hero-info--dossier {
+  --sow-dossier-rarity: var(--sow-tactical-accent);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  width: min(520px, 96vw);
+  height: min(90dvh, 780px);
+  max-height: 90dvh;
+  padding: 0;
+  background: var(--sow-tactical-surface-card-bg);
+  border: 1px solid color-mix(in srgb, var(--sow-dossier-rarity) 30%, var(--sow-tactical-surface-border));
+  border-top-color: color-mix(in srgb, var(--sow-dossier-rarity) 58%, rgba(255, 248, 220, 0.25));
+  border-radius: var(--sow-tactical-surface-radius, 12px);
+  box-shadow:
+    0 28px 84px rgba(0, 0, 0, 0.82),
+    0 0 0 1px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 248, 220, 0.14);
+  overflow: hidden;
+}
+
+.sow-hero-info.sow-hero-info--dossier::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 6%,
+    color-mix(in srgb, var(--sow-dossier-rarity) 78%, #fff) 50%,
+    transparent 94%
+  );
+  opacity: 0.78;
+}
+
+.sow-hero-info--dossier[data-rarity="common"] { --sow-dossier-rarity: #9fb2c9; }
+.sow-hero-info--dossier[data-rarity="rare"] { --sow-dossier-rarity: #38bdf8; }
+.sow-hero-info--dossier[data-rarity="epic"] { --sow-dossier-rarity: #c084fc; }
+.sow-hero-info--dossier[data-rarity="legendary"] { --sow-dossier-rarity: #fbbf24; }
+
+/* Mastery rank metallic accent tokens */
+.sow-hero-info--dossier [data-rank="unproven"] { --sow-rank-accent: #94a3b8; }
+.sow-hero-info--dossier [data-rank="initiate"] { --sow-rank-accent: #cd8c52; }
+.sow-hero-info--dossier [data-rank="veteran"] { --sow-rank-accent: #cbd5e1; }
+.sow-hero-info--dossier [data-rank="centurion"] { --sow-rank-accent: #f5c542; }
+.sow-hero-info--dossier [data-rank="conqueror"] { --sow-rank-accent: #c084fc; }
+.sow-hero-info--dossier [data-rank="immortal"] { --sow-rank-accent: #fde047; }
+
+.sow-hero-info__banner {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  aspect-ratio: 16 / 9;
+  min-height: 156px;
+  max-height: 29dvh;
+  padding: 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--sow-tactical-surface-border);
+}
+
+.sow-hero-info__art-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.sow-hero-info__art-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 72% 18%;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Portrait 16:9 banner: left-only scenic vignette keeps the hero on the right crisp and unobstructed. */
+.sow-hero-info--dossier .sow-hero-info__art::after {
+  background:
+    linear-gradient(
+      90deg,
+      rgba(7, 9, 13, 0.94) 0%,
+      rgba(7, 9, 13, 0.76) 34%,
+      rgba(7, 9, 13, 0.18) 56%,
+      transparent 72%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--sow-dossier-rarity) 14%, transparent) 0%,
+      transparent 28%,
+      transparent 76%,
+      rgba(9, 10, 14, 0.94) 100%
+    );
+}
+
+.sow-hero-info__identity {
+  position: relative;
+  z-index: 3;
+  grid-column: 1;
+  grid-row: 1;
+  align-self: end;
+  justify-self: left;
+  max-width: 60%;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  pointer-events: auto;
+}
+
+.sow-hero-info__identity .sow-heroes__tags {
+  align-self: flex-start;
+  margin: 0 0 4px;
+}
+
+.sow-hero-info__identity-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sow-hero-info__identity h2 {
+  margin: 0;
+  font-family: var(--font-display, serif);
+  font-size: clamp(1.22rem, 4.4vw, 1.56rem);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #fff8ea;
+  text-transform: uppercase;
+  line-height: 1.06;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+.sow-hero-info__origin {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--sow-dossier-rarity) 82%, #f5f1e8);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+
+.sow-hero-info__close {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  z-index: 5;
+  flex-shrink: 0;
+}
+
+/* Recessed non-scrolling 3-tab segmented track */
+.sow-hero-info__tabs {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  align-items: stretch;
+  width: auto;
+  justify-self: stretch;
+  margin: 10px 14px 0;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 10px;
+  background: var(--sow-tactical-track-bg);
+  border: 1px solid var(--sow-tactical-track-border);
+  box-shadow: var(--sow-tactical-track-shadow);
+  overflow: visible;
+}
+
+.sow-hero-info__tab {
+  appearance: none;
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  font-family: inherit;
+  font-size: clamp(0.72rem, 2.6vw, 0.82rem);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--sow-control-muted, rgba(235, 231, 220, 0.65));
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sow-hero-info__tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sow-hero-info__tab:hover {
+  color: #fff8ea;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.sow-hero-info__tab.is-active {
+  color: var(--sow-tactical-accent-bright, #fde047);
+  border-color: color-mix(in srgb, var(--sow-tactical-accent) 65%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--sow-tactical-accent) 26%, #171a22),
+    color-mix(in srgb, var(--sow-tactical-accent) 10%, #0e1016)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 3px 10px rgba(0, 0, 0, 0.4);
+}
+
+.sow-hero-info__body {
+  position: relative;
+  grid-column: 1;
+  grid-row: 3;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+  padding: 14px 16px 20px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sow-hero-info--dossier.is-random .sow-hero-info__body {
+  grid-row: 2 / 4;
+}
+
+.sow-hero-info--dossier > .sow-heroes__purchase-actions {
+  grid-column: 1;
+  grid-row: 4;
+  padding: 10px 16px;
+}
+
+#sow-menu [data-menu-overlay="hero-info"].is-entering .sow-hero-info__art {
+  will-change: transform;
+  animation: sow-hero-dossier-zoom 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+#sow-menu [data-menu-overlay="hero-info"].is-entering .sow-hero-info__identity {
+  animation: sow-tab-rise-enter 280ms cubic-bezier(0.16, 1, 0.3, 1) 45ms backwards;
+}
+
+#sow-menu [data-menu-overlay="hero-info"].is-entering .sow-hero-info__body {
+  animation: sow-tab-rise-enter 280ms cubic-bezier(0.16, 1, 0.3, 1) 85ms backwards;
+}
+
+.sow-hero-info__body.is-tab-entering {
+  will-change: transform, opacity;
+  animation: sow-tab-body-enter 230ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes sow-hero-dossier-zoom {
+  from {
+    transform: scale3d(1.09, 1.09, 1);
+  }
+  to {
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes sow-bio-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+:root[data-sow-gpu-tier="low"] #sow-menu [data-menu-overlay="hero-info"].is-entering :is(.sow-hero-info__art, .sow-hero-info__identity, .sow-hero-info__body),
+:root[data-sow-gpu-tier="low"] .sow-hero-info__bio-skeleton span {
+  animation: none !important;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  #sow-menu [data-menu-overlay="hero-info"].is-entering :is(.sow-hero-info__art, .sow-hero-info__identity, .sow-hero-info__body) {
+    animation: none !important;
+  }
+}
+
+#sow-menu[data-reduced-motion="true"] .sow-hero-info__body.is-tab-entering,
+#sow-menu[data-reduced-motion="true"] .sow-hero-info__bio-skeleton span {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #sow-menu [data-menu-overlay="hero-info"].is-entering :is(.sow-hero-info__art, .sow-hero-info__identity, .sow-hero-info__body),
+  .sow-hero-info__body.is-tab-entering,
+  .sow-hero-info__bio-skeleton span {
+    animation: none !important;
+  }
+}
+
+/* Desktop & Wide Tablet — Uncropped 9:16 Left Portrait Rail + Right-Pane Identity */
+@media (min-width: 720px) and (min-height: 681px) {
+  .sow-hero-info.sow-hero-info--dossier {
+    --sow-dossier-h: min(640px, 86dvh);
+    grid-template-columns: clamp(220px, calc(var(--sow-dossier-h) * 0.5625), 320px) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    width: min(900px, 94vw);
+    height: var(--sow-dossier-h);
+    max-height: 86dvh;
+  }
+
+  .sow-hero-info.sow-hero-info--dossier.has-purchase {
+    grid-template-columns: clamp(200px, calc((var(--sow-dossier-h) - 68px) * 0.5625), 305px) minmax(0, 1fr);
+  }
+
+  .sow-hero-info__banner {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    aspect-ratio: auto;
+    min-height: 0;
+    max-height: none;
+    height: 100%;
+    border-bottom: 0;
+    border-inline-end: 1px solid var(--sow-tactical-surface-border);
+  }
+
+  .sow-hero-info--dossier.has-purchase .sow-hero-info__banner {
+    grid-row: 1 / 4;
+  }
+
+  .sow-hero-info__art-img {
+    object-position: center 14%;
+  }
+
+  .sow-hero-info--dossier .sow-hero-info__art::after {
+    background:
+      radial-gradient(85% 42% at 50% 0%, color-mix(in srgb, var(--sow-dossier-rarity) 18%, transparent), transparent 68%),
+      linear-gradient(180deg, rgba(6, 9, 14, 0.16) 0%, transparent 18%, transparent 86%, rgba(9, 10, 14, 0.45) 100%);
+  }
+
+  .sow-hero-info__identity {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: stretch;
+    justify-self: stretch;
+    max-width: none;
+    padding: 14px 56px 10px 18px;
+    border-bottom: 1px solid var(--sow-tactical-surface-border);
+    background: var(--sow-tactical-panel-wash);
+  }
+
+  .sow-hero-info__identity h2 {
+    font-size: clamp(1.3rem, 2.2vw, 1.62rem);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+  }
+
+  .sow-hero-info__close {
+    top: 12px;
+    inset-inline-end: 12px;
+  }
+
+  .sow-hero-info__tabs {
+    grid-column: 2;
+    grid-row: 2;
+    margin: 10px 18px 0;
+  }
+
+  .sow-hero-info__body {
+    grid-column: 2;
+    grid-row: 3 / -1;
+    padding: 14px 18px 20px;
+  }
+
+  .sow-hero-info--dossier.is-random .sow-hero-info__body {
+    grid-row: 2 / -1;
+  }
+
+  .sow-hero-info--dossier > .sow-heroes__purchase-actions {
+    grid-column: 1;
+    grid-row: 4;
+    border-inline-end: 1px solid var(--sow-tactical-surface-border);
+    padding: 10px 12px;
+  }
+}
+
+/* ── Tab 1: Overview ──────────────────────────────────────────────────────── */
+.sow-hero-info__overview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sow-hero-info__overview .sow-hero-briefing__name,
+.sow-hero-info__overview .sow-hero-briefing__civilization,
+.sow-hero-info__overview .sow-hero-briefing__identity {
+  display: none;
+}
+
+.sow-hero-info__ability-card {
+  padding: 12px 14px;
+  border-radius: var(--sow-tactical-surface-radius-compact, 10px);
+  border: 1px solid color-mix(in srgb, var(--sow-dossier-rarity) 30%, var(--sow-tactical-surface-border));
+  border-inline-start: 3px solid var(--sow-dossier-rarity);
+  background:
+    radial-gradient(
+      65% 160% at 0% 50%,
+      color-mix(in srgb, var(--sow-dossier-rarity) 14%, transparent),
+      transparent 72%
+    ),
+    var(--sow-tactical-surface-subcard-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 14px rgba(0, 0, 0, 0.36);
+}
+
+.sow-hero-info__ability-card .sow-hero-briefing__icon-slot {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  border-color: color-mix(in srgb, var(--sow-dossier-rarity) 44%, transparent);
+}
+
+.sow-hero-info__ability-card .sow-hero-briefing__ability-name {
+  font-size: 0.94rem;
+  color: #fff8ea;
+}
+
+.sow-hero-info__ability-card .sow-hero-briefing__description {
+  font-size: 0.8rem;
+  color: rgba(235, 231, 220, 0.82);
+  line-height: 1.42;
+}
+
+.sow-hero-info__career {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sow-hero-info__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sow-hero-info__section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sow-hero-info__section-icon {
+  display: block;
+  width: 15px;
+  height: 15px;
+  color: var(--sow-tactical-accent-bright);
+  flex-shrink: 0;
+}
+
+.sow-hero-info__career h3 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #e6dfd0;
+}
+
+.sow-hero-info__rank-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--sow-rank-accent, #94a3b8) 52%, transparent);
+  background: color-mix(in srgb, var(--sow-rank-accent, #94a3b8) 12%, var(--sow-tactical-track-bg));
+  color: var(--sow-rank-accent, #cbd5e1);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, filter 140ms ease;
+}
+
+.sow-hero-info__rank-chip:hover {
+  filter: brightness(1.12);
+}
+
+.sow-hero-info__rank-chip b {
+  color: #fff8ea;
+  font-variant-numeric: tabular-nums;
+  padding-inline-start: 4px;
+  border-inline-start: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.sow-hero-info__rank-chip-icon {
+  display: block;
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+/* 3×2 Tactical Stat Bento Grid */
+.sow-hero-info__stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+@container (max-width: 280px) {
+  .sow-hero-info__stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.sow-hero-info__stat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 11px;
+  background: var(--sow-tactical-surface-subcard-bg);
+  border: 1px solid var(--sow-tactical-surface-border);
+  border-radius: 9px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 2px 6px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.sow-hero-info__stat-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.sow-hero-info__stat-icon {
+  display: block;
+  width: 13px;
+  height: 13px;
+  color: color-mix(in srgb, var(--sow-tactical-accent) 82%, #cbd5e1);
+  flex-shrink: 0;
+}
+
+.sow-hero-info__stat-head span {
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: rgba(235, 231, 220, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sow-hero-info__stat strong {
+  font-size: 1.15rem;
+  font-weight: 900;
+  line-height: 1.05;
+  color: #fff8ea;
+  font-variant-numeric: tabular-nums;
+}
+
+.sow-hero-info__stat.is-rate strong {
+  color: var(--sow-tactical-accent-bright);
+}
+
+.sow-hero-info__stat.is-xp strong {
+  color: #93c5fd;
+}
+
+.sow-hero-info__stat.is-xp .sow-hero-info__stat-icon {
+  color: #60a5fa;
+}
+
+.sow-hero-info__stat-bar {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.sow-hero-info__stat-bar i {
+  display: block;
+  height: 100%;
+  background: var(--sow-fill-construction-gradient, linear-gradient(90deg, #d88310, #fde047));
+}
+
+/* ── Tab 2: Biography Imperial Chronicle Codex ────────────────────────────── */
+.sow-hero-info__bio {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  line-height: 1.62;
+  font-size: 0.87rem;
+  color: #dfd9cc;
+}
+
+.sow-hero-info__bio-masthead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--sow-tactical-accent) 28%, var(--sow-tactical-surface-border));
+  background:
+    radial-gradient(50% 160% at 0% 50%, color-mix(in srgb, var(--sow-tactical-accent) 14%, transparent), transparent 72%),
+    var(--sow-tactical-surface-subcard-bg);
+}
+
+.sow-hero-info__bio-masthead-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--sow-tactical-accent) 42%, transparent);
+  background: var(--sow-tactical-track-bg);
+  color: var(--sow-tactical-accent-bright);
+  flex-shrink: 0;
+}
+
+.sow-hero-info__bio-masthead-glyph {
+  display: block;
+  width: 19px;
+  height: 19px;
+}
+
+.sow-hero-info__bio-masthead-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.sow-hero-info__bio-masthead-copy strong {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #fff8ea;
+  line-height: 1.2;
+}
+
+.sow-hero-info__bio-masthead-copy span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(235, 231, 220, 0.58);
+}
+
+.sow-hero-info__bio-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--sow-tactical-accent) 36%, transparent);
+  background: color-mix(in srgb, var(--sow-tactical-accent) 12%, transparent);
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--sow-tactical-accent-bright);
+  flex-shrink: 0;
+}
+
+.sow-hero-info__bio-highlight,
+.sow-hero-info__bio-intro {
+  padding: 13px 15px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--sow-tactical-accent) 26%, var(--sow-tactical-surface-border));
+  border-inline-start: 3px solid var(--sow-tactical-accent);
+  background:
+    linear-gradient(135deg, rgba(217, 167, 92, 0.09) 0%, rgba(16, 18, 24, 0.55) 72%),
+    var(--sow-tactical-surface-subcard-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.08);
+}
+
+.sow-hero-info__bio-highlight h4 {
+  margin: 0 0 7px;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sow-tactical-accent-bright);
+}
+
+.sow-hero-info__bio p {
+  margin: 0 0 9px;
+  max-width: 64ch;
+}
+
+.sow-hero-info__bio p:last-child {
+  margin-bottom: 0;
+}
+
+.sow-hero-info__bio p.is-lead::first-letter {
+  float: inline-start;
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 2.35em;
+  line-height: 0.86;
+  font-weight: 900;
+  color: var(--sow-tactical-accent-bright);
+  margin-inline-end: 7px;
+  margin-top: 2px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+.sow-hero-info__bio-chapter {
+  padding: 13px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--sow-tactical-surface-border);
+  background: var(--sow-tactical-surface-subcard-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 3px 10px rgba(0, 0, 0, 0.3);
+}
+
+.sow-hero-info__bio-chapter-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  margin-bottom: 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.sow-hero-info__bio-numeral {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--sow-tactical-accent) 44%, transparent);
+  background:
+    radial-gradient(circle at 50% 25%, color-mix(in srgb, var(--sow-tactical-accent) 24%, transparent), transparent 72%),
+    var(--sow-tactical-track-bg);
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 0.74rem;
+  font-weight: 900;
+  color: var(--sow-tactical-accent-bright);
+  flex-shrink: 0;
+}
+
+.sow-hero-info__bio-chapter h4 {
+  margin: 0;
+  font-family: var(--font-display, serif);
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #fff8ea;
+  line-height: 1.25;
+}
+
+.sow-hero-info__bio-evidence {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-inline-start: 2px solid color-mix(in srgb, var(--sow-tactical-accent) 55%, transparent);
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 0.8rem;
+  color: #c8c1b2;
+}
+
+.sow-hero-info__bio-evidence-icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  color: var(--sow-tactical-accent);
+  flex-shrink: 0;
+}
+
+.sow-hero-info__bio-evidence p {
+  margin: 0;
+}
+
+.sow-hero-info__bio-cite {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sow-hero-info__bio-sources {
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--sow-tactical-surface-border);
+  background: rgba(0, 0, 0, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.78rem;
+  color: rgba(235, 231, 220, 0.68);
+}
+
+.sow-hero-info__bio-cite-label {
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: rgba(235, 231, 220, 0.56);
+}
+
+.sow-hero-info__bio-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sow-hero-info__bio-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--sow-tactical-accent) 32%, rgba(255, 255, 255, 0.1));
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--sow-tactical-accent-bright);
+  font-size: 0.73rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: none;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+a.sow-hero-info__bio-chip:hover {
+  background: color-mix(in srgb, var(--sow-tactical-accent) 16%, transparent);
+  border-color: var(--sow-tactical-accent-bright);
+}
+
+.sow-hero-info__bio-chip.is-static {
+  color: rgba(235, 231, 220, 0.78);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.sow-hero-info__bio-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px 16px;
+  text-align: center;
+  color: rgba(235, 231, 220, 0.72);
+  font-size: 0.86rem;
+}
+
+.sow-hero-info__bio-status p {
+  margin: 0;
+}
+
+.sow-hero-info__bio-status-icon {
+  display: block;
+  width: 28px;
+  height: 28px;
+  opacity: 0.7;
+}
+
+.sow-hero-info__bio-status.is-error {
+  color: #f08a8a;
+}
+
+.sow-hero-info__bio-skeleton {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sow-hero-info__bio-skeleton span {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.05) 25%,
+    rgba(255, 255, 255, 0.12) 50%,
+    rgba(255, 255, 255, 0.05) 75%
+  );
+  background-size: 200% 100%;
+  animation: sow-bio-shimmer 1.4s ease-in-out infinite;
+}
+
+.sow-hero-info__bio-skeleton span.is-title {
+  width: 44%;
+  height: 16px;
+}
+
+.sow-hero-info__bio-skeleton span.is-short {
+  width: 72%;
+}
+
+/* Hero Selection Card Achievement Micro-Progress + Featured Hero Strip + Dossier Achievements */
+.sow-heroes__card-ach {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #7e91a8;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sow-heroes__card-ach.is-started {
+  color: var(--sow-tactical-accent);
+}
+
+.sow-heroes__card-ach-bar {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+
+.sow-heroes__card-ach-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--sow-profile-gold-deep) 0%, var(--sow-tactical-accent) 100%);
+}
+
+.sow-heroes__ach-strip {
+  margin-top: 6px;
+}
+
+.sow-heroes__ach-btn {
+  appearance: none;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  border-top-color: rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: #f1f5f9;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.sow-heroes__ach-btn:hover,
+.sow-heroes__ach-btn:focus-visible {
+  border-color: var(--sow-tactical-surface-accent-border);
+  background: var(--sow-tactical-surface-compact-bg);
+}
+
+.sow-heroes__ach-star-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--sow-gold-bright);
+  background: color-mix(in srgb, var(--sow-tactical-accent) 14%, transparent);
+  border: 1px solid var(--sow-tactical-surface-accent-border-soft);
+  white-space: nowrap;
+}
+
+.sow-heroes__ach-star-badge.is-complete {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.48);
+}
+
+.sow-heroes__ach-chains {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sow-heroes__ach-chain {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sow-heroes__ach-chain-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  line-height: 1;
+  color: rgba(226, 232, 240, 0.84);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+.sow-heroes__ach-chain-head span {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sow-heroes__ach-chain-head b {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--sow-gold-bright);
+}
+
+.sow-heroes__ach-segments {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  height: 5px;
+}
+
+.sow-heroes__ach-seg {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.sow-heroes__ach-seg i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--sow-profile-gold-deep) 0%, var(--sow-tactical-accent) 100%);
+}
+
+.sow-heroes__ach-seg.is-done i {
+  background: linear-gradient(90deg, var(--sow-tactical-accent) 0%, var(--sow-tactical-accent-bright) 100%);
+}
+
+.sow-heroes__ach-cta {
+  font-size: 16px;
+  line-height: 1;
+  font-weight: 800;
+  color: var(--sow-gold-bright);
+  padding-inline: 2px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+.sow-hero-info__tab-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: inherit;
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.sow-hero-info__tab.is-active .sow-hero-info__tab-count {
+  background: color-mix(in srgb, var(--sow-tactical-accent) 18%, transparent);
+  border-color: var(--sow-tactical-surface-accent-border-soft);
+  color: var(--sow-tactical-accent-bright);
+}
+
+.sow-hero-info__tab-star {
+  display: block;
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+}
+
+/* Next Milestone Spotlight Card (Overview tab) */
+.sow-hero-info__ach-preview {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--sow-tactical-accent) 34%, var(--sow-tactical-surface-border));
+  background:
+    radial-gradient(55% 160% at 0% 50%, color-mix(in srgb, var(--sow-tactical-accent) 13%, transparent), transparent 72%),
+    var(--sow-tactical-surface-subcard-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 220, 0.1),
+    0 4px 12px rgba(0, 0, 0, 0.36);
+}
+
+.sow-hero-info__ach-preview.is-complete {
+  border-color: rgba(74, 222, 128, 0.4);
+  box-shadow: inset 3px 0 0 rgba(74, 222, 128, 0.65);
+}
+
+.sow-hero-info__ach-preview-medallion {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--sow-tactical-accent) 46%, transparent);
+  background:
+    radial-gradient(circle at 50% 25%, color-mix(in srgb, var(--sow-tactical-accent) 30%, transparent), transparent 72%),
+    var(--sow-tactical-track-bg);
+  color: var(--sow-tactical-accent-bright);
+  flex-shrink: 0;
+}
+
+.sow-hero-info__ach-preview.is-complete .sow-hero-info__ach-preview-medallion {
+  border-color: rgba(74, 222, 128, 0.5);
+  color: #6ee7b7;
+}
+
+.sow-hero-info__ach-preview-glyph {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.sow-hero-info__ach-preview-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sow-hero-info__ach-preview-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sow-hero-info__ach-preview-kicker {
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(235, 231, 220, 0.62);
+}
+
+.sow-hero-info__ach-preview-laurel {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 197, 66, 0.3);
+  background: rgba(245, 197, 66, 0.12);
+  color: var(--sow-tactical-accent-bright);
+  font-size: 0.66rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.sow-hero-info__ach-preview-title {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #fff8ea;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sow-hero-info__milestone-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.sow-hero-info__milestone-track {
+  flex: 1;
+}
+
+.sow-hero-info__milestone-count {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: rgba(235, 231, 220, 0.78);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sow-hero-info__ach-jump {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: var(--sow-button-radius, 7px);
+  border: 1px solid var(--sow-tactical-surface-accent-border-soft);
+  background: var(--sow-button-dark-bg);
+  color: var(--sow-tactical-accent-bright);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, filter 140ms ease, transform 120ms ease;
+}
+
+.sow-hero-info__ach-jump:hover {
+  border-color: var(--sow-tactical-accent-bright);
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.sow-hero-info__jump-arrow {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+
+@container (max-width: 340px) {
+  .sow-hero-info__ach-preview {
+    grid-template-columns: 34px minmax(0, 1fr);
+  }
+  .sow-hero-info__ach-preview-medallion {
+    width: 34px;
+    height: 34px;
+  }
+  .sow-hero-info__ach-jump {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+}
+
+/* ── Tab 3: Masteries & Achievements Showcase ─────────────────────────────── */
+.sow-hero-info__ach {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.sow-hero-info__ach-summary {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 12px 13px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--sow-rank-accent, var(--sow-tactical-accent)) 42%, var(--sow-tactical-surface-border));
+  background:
+    radial-gradient(55% 180% at 0% 50%, color-mix(in srgb, var(--sow-rank-accent, var(--sow-tactical-accent)) 18%, transparent), transparent 72%),
+    var(--sow-tactical-surface-subcard-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 220, 0.12),
+    0 4px 14px rgba(0, 0, 0, 0.38);
+}
+
+.sow-hero-info__rank-crest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--sow-rank-accent, var(--sow-tactical-accent)) 62%, transparent);
+  background:
+    radial-gradient(circle at 50% 24%, color-mix(in srgb, var(--sow-rank-accent, var(--sow-tactical-accent)) 32%, transparent), transparent 72%),
+    var(--sow-tactical-track-bg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 220, 0.24),
+    0 0 14px color-mix(in srgb, var(--sow-rank-accent, var(--sow-tactical-accent)) 22%, transparent);
+  color: var(--sow-rank-accent, var(--sow-tactical-accent-bright));
+  flex-shrink: 0;
+}
+
+.sow-hero-info__rank-crest-svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.6));
+}
+
+.sow-hero-info__ach-overall {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sow-hero-info__ach-overall-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sow-hero-info__ach-overall-head .sow-ach-hero-card__rank {
+  font-size: 0.94rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sow-rank-accent, #fff8ea);
+}
+
+.sow-hero-info__ach-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sow-hero-info__ach-star-pill,
+.sow-hero-info__ach-laurels {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sow-hero-info__ach-star-pill {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff8ea;
+}
+
+.sow-hero-info__star-svg {
+  display: block;
+  width: 11px;
+  height: 11px;
+  color: var(--sow-tactical-accent-bright);
+}
+
+.sow-hero-info__ach-laurels {
+  border: 1px solid rgba(245, 197, 66, 0.34);
+  background: rgba(245, 197, 66, 0.12);
+  color: var(--sow-tactical-accent-bright);
+}
+
+.sow-hero-info__rank-track {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sow-hero-info__rank-pips {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.sow-hero-info__rank-pip {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sow-hero-info__rank-pip.is-reached {
+  background: color-mix(in srgb, var(--sow-rank-accent, #f5c542) 55%, transparent);
+}
+
+.sow-hero-info__rank-pip.is-active {
+  background: var(--sow-rank-accent, #fde047);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--sow-rank-accent, #fde047) 75%, transparent);
+}
+
+.sow-hero-info__ach-controls,
+.sow-hero-info__ach-subcontrols {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sow-hero-info__ach-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sow-hero-info__ach-pill {
+  appearance: none;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #9bb0c5;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sow-hero-info__ach-pill.is-active {
+  border-color: var(--sow-gold-bright);
+  background: color-mix(in srgb, var(--sow-tactical-accent) 16%, transparent);
+  color: var(--sow-gold-bright);
+}
+
+.sow-hero-info__ach-pill-row--sm .sow-hero-info__ach-pill {
+  padding: 4px 8px;
+  font-size: 0.7rem;
+}
+
+.sow-hero-info__ach-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+
+
+
+/* ==========================================================================
+   Heroes Roster Weekly Badge + Compact Native Featured Layout
+   ========================================================================== */
+.sow-heroes__card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+.sow-heroes__card-copy .sow-heroes__card-meta em {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.sow-heroes__card-free {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Native Tactical Compact Featured Panel (zero custom SVG/polygon chrome) */
+#sow-menu [data-screen-panel="heroes"] .sow-heroes__featured picture img {
+  object-position: center 16%;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-heroes__featured::after {
+  background:
+    linear-gradient(
+      0deg,
+      rgba(7, 9, 13, 0.96) 0%,
+      rgba(7, 9, 13, 0.84) 24%,
+      rgba(7, 9, 13, 0.42) 48%,
+      rgba(7, 9, 13, 0.08) 68%,
+      transparent 82%
+    ),
+    linear-gradient(
+      90deg,
+      rgba(7, 9, 13, 0.58) 0%,
+      rgba(7, 9, 13, 0.24) 40%,
+      rgba(7, 9, 13, 0.04) 68%,
+      transparent 88%
+    );
+}
+
+#sow-menu:dir(rtl) [data-screen-panel="heroes"] .sow-heroes__featured::after {
+  background:
+    linear-gradient(
+      0deg,
+      rgba(7, 9, 13, 0.96) 0%,
+      rgba(7, 9, 13, 0.84) 24%,
+      rgba(7, 9, 13, 0.42) 48%,
+      rgba(7, 9, 13, 0.08) 68%,
+      transparent 82%
+    ),
+    linear-gradient(
+      270deg,
+      rgba(7, 9, 13, 0.58) 0%,
+      rgba(7, 9, 13, 0.24) 40%,
+      rgba(7, 9, 13, 0.04) 68%,
+      transparent 88%
+    );
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-copy {
+  padding: 16px 18px 14px;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-heroes__tags:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  margin: 0 0 3px;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-heroes__star-tag,
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-heroes__rarity-tag,
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-heroes__rotation {
+  padding: 3px 7px;
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+  line-height: 1.1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__name {
+  margin: 0;
+  font-size: clamp(20px, 2.3vw, 28px);
+  line-height: 1.03;
+  overflow-wrap: anywhere;
+  text-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.94),
+    0 1px 3px rgba(0, 0, 0, 0.88);
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__civilization {
+  display: block;
+  margin: 1px 0 0;
+  font-size: 10px;
+  line-height: 1.15;
+  text-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.92),
+    0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__ability,
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__random-copy {
+  margin: 0;
+  padding: 0;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__ability {
+  gap: 10px;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__icon-slot {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__ability-name {
+  margin: 0 0 2px;
+  font-size: 13px;
+  line-height: 1.15;
+  text-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.94),
+    0 1px 3px rgba(0, 0, 0, 0.86);
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__description {
+  font-size: 12px;
+  line-height: 1.32;
+  color: rgba(248, 245, 238, 0.92);
+  text-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.94),
+    0 1px 3px rgba(0, 0, 0, 0.88);
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-heroes__ach-strip {
+  margin-top: 6px;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-heroes__ach-btn {
+  padding: 5px 6px;
+  gap: 8px;
+}
+
+#sow-menu [data-screen-panel="heroes"] .sow-heroes__actions {
+  margin-top: 6px;
+}
+
+@media (max-width: 680px), (orientation: portrait) {
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-copy {
+    padding: 10px 12px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection {
+    gap: 6px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__identity {
+    gap: 2px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__name {
+    font-size: clamp(18px, 5vw, 24px);
+    line-height: 1.02;
+    text-transform: uppercase;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__civilization {
+    font-size: 9px;
+    letter-spacing: 0.11em;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__ability,
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__random-copy {
+    gap: 8px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__icon-slot {
+    flex-basis: 38px;
+    width: 38px;
+    height: 38px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__ability-name {
+    font-size: 11.5px;
+    line-height: 1.15;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__description {
+    font-size: 10.5px;
+    line-height: 1.26;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__ach-strip {
+    margin-top: 4px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__ach-btn {
+    padding: 4px 5px;
+    gap: 8px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__actions {
+    margin-top: 5px;
+  }
+}
+
+@media (max-width: 680px) {
+  .sow-heroes__card-free {
+    padding: 1px 6px;
+    font-size: 8.5px;
+    letter-spacing: 0.04em;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 680px) {
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-controls {
+    top: 8px;
+    inset-inline-start: 8px;
+    gap: 5px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__info {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+    font-size: 18px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-copy {
+    padding: 9px 11px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection {
+    gap: 5px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__identity {
+    gap: 1px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__name {
+    font-size: clamp(15px, 2.6vh, 20px);
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__civilization {
+    font-size: 8.5px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__ability,
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__random-copy {
+    gap: 8px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__icon-slot {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__ability-name {
+    margin-bottom: 1px;
+    font-size: 11px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__description {
+    font-size: 10px;
+    line-height: 1.24;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__actions {
+    margin-top: 5px;
+  }
+}
+
+/* Mobile-app-first responsive rules for Achievements Codex now live canonically in sow-profile.css. */
+
+/* Low-height Horizontal Compact Landscape — Uncropped 9:16 Left Portrait Rail + Slim Header */
+@media (orientation: landscape) and (max-height: 680px) {
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__ach-strip {
+    margin-top: 4px;
+  }
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__ach-btn {
+    padding: 4px 5px;
+    gap: 7px;
+  }
+  .sow-hero-info.sow-hero-info--dossier {
+    --sow-dossier-h: min(94dvh, 520px);
+    grid-template-columns: clamp(148px, calc(var(--sow-dossier-h) * 0.5625), 268px) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    width: min(860px, 96vw);
+    height: var(--sow-dossier-h);
+    max-height: 94dvh;
+  }
+  .sow-hero-info.sow-hero-info--dossier.has-purchase {
+    grid-template-columns: clamp(142px, calc((var(--sow-dossier-h) - 52px) * 0.5625), 252px) minmax(0, 1fr);
+  }
+  .sow-hero-info__banner {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    aspect-ratio: auto;
+    min-height: 0;
+    max-height: none;
+    height: 100%;
+    border-bottom: 0;
+    border-inline-end: 1px solid var(--sow-tactical-surface-border);
+  }
+  .sow-hero-info--dossier.has-purchase .sow-hero-info__banner {
+    grid-row: 1 / 4;
+  }
+  .sow-hero-info__art-img {
+    object-position: center 14%;
+  }
+  .sow-hero-info--dossier .sow-hero-info__art::after {
+    background:
+      radial-gradient(85% 42% at 50% 0%, color-mix(in srgb, var(--sow-dossier-rarity) 18%, transparent), transparent 68%),
+      linear-gradient(180deg, rgba(6, 9, 14, 0.16) 0%, transparent 18%, transparent 86%, rgba(9, 10, 14, 0.45) 100%);
+  }
+  .sow-hero-info--dossier > .sow-heroes__purchase-actions {
+    grid-column: 1;
+    grid-row: 4;
+    padding: 7px 9px;
+    border-inline-end: 1px solid var(--sow-tactical-surface-border);
+    font-size: 13px;
+  }
+  .sow-hero-info--dossier > .sow-heroes__purchase-actions .sow-store__buy {
+    min-height: 36px;
+  }
+  .sow-hero-info__identity {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: stretch;
+    justify-self: stretch;
+    max-width: none;
+    padding: 7px 46px 6px 14px;
+    border-bottom: 1px solid var(--sow-tactical-surface-border);
+    background: var(--sow-tactical-panel-wash);
+    gap: 3px;
+  }
+  .sow-hero-info__identity .sow-heroes__tags {
+    margin: 0;
+  }
+  .sow-hero-info__identity-titles {
+    flex-direction: row;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .sow-hero-info__identity h2 {
+    font-size: clamp(1rem, 2.4vw, 1.24rem);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+  }
+  .sow-hero-info__origin {
+    font-size: 0.68rem;
+  }
+  .sow-hero-info__close {
+    top: 7px;
+    inset-inline-end: 8px;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+  }
+  .sow-hero-info__tabs {
+    grid-column: 2;
+    grid-row: 2;
+    margin: 7px 14px 0;
+    padding: 3px;
+    gap: 3px;
+  }
+  .sow-hero-info__tab {
+    padding: 5px 6px;
+    font-size: 0.72rem;
+  }
+  .sow-hero-info__body {
+    grid-column: 2;
+    grid-row: 3 / -1;
+    padding: 10px 14px 14px;
+  }
+  .sow-hero-info--dossier.is-random .sow-hero-info__body {
+    grid-row: 2 / -1;
+  }
+  .sow-hero-info__overview {
+    gap: 9px;
+  }
+  .sow-hero-info__ability-card {
+    padding: 8px 10px;
+  }
+  .sow-hero-info__ability-card .sow-hero-briefing__icon-slot {
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
+  }
+  .sow-hero-info__ability-card .sow-hero-briefing__ability-name {
+    font-size: 0.84rem;
+  }
+  .sow-hero-info__ability-card .sow-hero-briefing__description {
+    font-size: 0.72rem;
+    line-height: 1.3;
+  }
+  .sow-hero-info__stat {
+    padding: 7px 9px;
+    gap: 3px;
+  }
+  .sow-hero-info__stat strong {
+    font-size: 0.98rem;
+  }
+  .sow-hero-info__ach-summary {
+    grid-template-columns: 38px minmax(0, 1fr);
+    padding: 8px 10px;
+    gap: 10px;
+  }
+  .sow-hero-info__rank-crest {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+  }
+  .sow-hero-info__rank-crest-svg {
+    width: 21px;
+    height: 21px;
+  }
+}
+
+/* Portrait hero selection: the buy buttons win over the progress ribbon. */
+@media (orientation: portrait) {
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__ach-strip {
+    display: none;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured {
+    justify-content: flex-end;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-controls {
+    position: absolute;
+    top: 8px;
+    inset-inline-start: 8px;
+    margin: 0;
+    gap: 4px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__info {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    font-size: 17px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__skins {
+    min-height: 28px;
+    padding: 0 9px;
+    font-size: 9.5px;
+    letter-spacing: 0.05em;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-copy {
+    padding: 8px 12px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection {
+    gap: 5px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__purchase-actions .sow-store__buy {
+    min-height: 34px;
+    padding: 5px 6px;
+    font-size: 10px;
+  }
+}
+
+
+/* Hero Dossier Achievements — Recruit Banner & Dual Connected Timeline Paths */
+#sow-menu .sow-hero-ach-recruit {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--sow-tactical-accent) 32%, var(--sow-tactical-surface-border));
+  background: var(--sow-tactical-surface-subcard-bg);
+}
+
+#sow-menu .sow-hero-ach-recruit.is-done {
+  border-color: rgba(74, 222, 128, 0.34);
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.1), transparent 65%), var(--sow-tactical-surface-subcard-bg);
+}
+
+#sow-menu .sow-hero-ach-recruit__icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--sow-tactical-track-bg);
+  border: 1px solid color-mix(in srgb, var(--sow-tactical-accent) 42%, transparent);
+  color: var(--sow-tactical-accent-bright);
+}
+
+#sow-menu .sow-hero-ach-recruit.is-done .sow-hero-ach-recruit__icon {
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #6ee7b7;
+}
+
+#sow-menu .sow-hero-ach-recruit__svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+#sow-menu .sow-hero-ach-recruit__copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+#sow-menu .sow-hero-ach-recruit__copy strong {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #fff8ea;
+  line-height: 1.2;
+}
+
+#sow-menu .sow-hero-ach-recruit__copy span {
+  font-size: 0.7rem;
+  color: rgba(235, 231, 220, 0.6);
+}
+
+#sow-menu .sow-hero-ach-recruit__state {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: rgba(235, 231, 220, 0.78);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#sow-menu .sow-hero-ach-recruit.is-done .sow-hero-ach-recruit__state {
+  color: #6ee7b7;
+}
+
+#sow-menu .sow-hero-ach-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@container (min-width: 480px) {
+  #sow-menu .sow-hero-ach-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+#sow-menu .sow-hero-ach-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--sow-tactical-surface-border);
+  background: rgba(0, 0, 0, 0.2);
+  min-width: 0;
+}
+
+#sow-menu .sow-hero-ach-section__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#sow-menu .sow-hero-ach-section__head-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+#sow-menu .sow-hero-ach-section__icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--sow-tactical-accent) 36%, transparent);
+  background: var(--sow-tactical-track-bg);
+  color: var(--sow-tactical-accent-bright);
+  flex-shrink: 0;
+}
+
+#sow-menu .sow-hero-ach-section__glyph {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+#sow-menu .sow-hero-ach-section__copy {
+  min-width: 0;
+  flex: 1;
+}
+
+#sow-menu .sow-hero-ach-section__head h3 {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #fff8ea;
+  line-height: 1.15;
+}
+
+#sow-menu .sow-hero-ach-section__head p {
+  margin: 1px 0 0;
+  font-size: 0.68rem;
+  color: rgba(235, 231, 220, 0.56);
+  line-height: 1.2;
+}
+
+#sow-menu .sow-hero-ach-section__count {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--sow-tactical-accent-bright);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#sow-menu .sow-hero-ach-section__segs {
+  display: flex;
+  gap: 3px;
+  height: 4px;
+}
+
+#sow-menu .sow-hero-ach-section__seg {
+  flex: 1 1 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+#sow-menu .sow-hero-ach-section__seg i {
+  display: block;
+  height: 100%;
+  background: var(--sow-fill-construction-gradient, linear-gradient(90deg, #d88310, #fde047));
+}
+
+#sow-menu .sow-hero-ach-section__seg.is-done i {
+  background: linear-gradient(90deg, #34d399, #fde047);
+}
+
+#sow-menu .sow-hero-ach-path {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+#sow-menu .sow-hero-ach-path::before {
+  content: "";
+  position: absolute;
+  top: 16px;
+  bottom: 16px;
+  inset-inline-start: 18px;
+  width: 2px;
+  background: linear-gradient(180deg, rgba(245, 197, 66, 0.35), rgba(255, 255, 255, 0.08));
+  pointer-events: none;
+}
+
+#sow-menu .sow-hero-ach-step {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+#sow-menu .sow-hero-ach-step.is-done {
+  opacity: 0.72;
+  border-color: rgba(74, 222, 128, 0.2);
+}
+
+#sow-menu .sow-hero-ach-step.is-current {
+  padding: 9px 8px;
+  background:
+    radial-gradient(60% 160% at 0% 50%, color-mix(in srgb, var(--sow-tactical-accent) 16%, transparent), transparent 72%),
+    var(--sow-tactical-surface-subcard-bg);
+  border-color: color-mix(in srgb, var(--sow-tactical-accent) 55%, transparent);
+  box-shadow:
+    inset 3px 0 0 var(--sow-tactical-accent),
+    0 3px 10px rgba(0, 0, 0, 0.36);
+}
+
+#sow-menu .sow-hero-ach-step.is-upcoming {
+  opacity: 0.54;
+}
+
+#sow-menu .sow-hero-ach-step__marker {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--sow-tactical-panel-base);
+  font-family: var(--font-display, Georgia, serif);
+  font-size: 0.62rem;
+  font-weight: 900;
+  color: rgba(235, 231, 220, 0.65);
+  flex-shrink: 0;
+}
+
+#sow-menu .sow-hero-ach-step.is-done .sow-hero-ach-step__marker {
+  border-color: rgba(74, 222, 128, 0.5);
+  background: #0d2219;
+  color: #6ee7b7;
+}
+
+#sow-menu .sow-hero-ach-step.is-current .sow-hero-ach-step__marker {
+  border-color: var(--sow-tactical-accent-bright);
+  background: #231b0b;
+  color: var(--sow-tactical-accent-bright);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--sow-tactical-accent) 45%, transparent);
+}
+
+#sow-menu .sow-hero-ach-step__svg {
+  display: block;
+  width: 11px;
+  height: 11px;
+}
+
+#sow-menu .sow-hero-ach-step__body {
+  min-width: 0;
+}
+
+#sow-menu .sow-hero-ach-step__top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+#sow-menu .sow-hero-ach-step__top strong {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #fff8ea;
+  line-height: 1.2;
+}
+
+#sow-menu .sow-hero-ach-step__laurels {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--sow-tactical-accent-bright);
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 197, 66, 0.28);
+  background: rgba(245, 197, 66, 0.12);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#sow-menu .sow-hero-ach-step__desc {
+  margin: 3px 0 0;
+  font-size: 0.72rem;
+  color: rgba(235, 231, 220, 0.68);
+  line-height: 1.3;
+}
+
+#sow-menu .sow-hero-ach-step__bar {
+  margin-top: 6px;
+}
+
+#sow-menu .sow-hero-ach-step__meta {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: rgba(235, 231, 220, 0.76);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#sow-menu .sow-hero-ach-step.is-done .sow-hero-ach-step__meta {
+  color: #6ee7b7;
+}
+
+/* Short landscape (phones on their side): the leader card stays a 9:16 column
+   on the left, sized from the available height; the roster takes the rest.
+   The picture <source> in renderHeroes() serves the column art here. */
+@media (orientation: landscape) and (min-width: 681px) and (max-height: 600px) {
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__workspace {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 10px;
+    padding-top: 4px;
+    container-type: size;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured {
+    width: calc(100cqh * 9 / 16);
+    height: 100cqh;
+    --skill-body: 10px;
+    --skill-icon: 34px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-copy {
+    padding: 10px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured-copy h2 {
+    font-size: clamp(14px, 9cqw, 20px);
+    overflow-wrap: break-word;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__roster {
+    min-height: 0;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__section-head {
+    margin-bottom: 6px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__grid {
+    /* Readability floor: the card spends 68px of art + 20px padding + 12px gap before
+       any text, so a 150px track left ~50px for the name, civilization and weekly badge.
+       210px keeps every column wide enough to read; narrow rosters drop to one column. */
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 8px;
+  }
+
+  /* A long civilization ("TIERRAS ALTAS DE ETIOPÍA") still does not fit one line at this
+     width, so it takes a second line instead of being cut to "TIERRA...". */
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__card-copy small {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    line-height: 1.25;
+  }
+}
+
+/* Short landscape: the 9:16 card gets too narrow for its full face, so the skill text and the
+   achievements stay one tap away in the "i" dossier. Keyed to the card's own width, so portrait
+   and full landscape never match. */
+@container (max-width: 190px) {
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__ability .sow-hero-briefing__description,
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured [data-hero-achievement-strip] {
+    display: none;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured .sow-heroes__info {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    min-height: 28px;
+    font-size: 16px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured .sow-heroes__skins {
+    min-height: 28px;
+    padding: 0 8px;
+    font-size: 8.5px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-heroes__featured .sow-heroes__featured-copy {
+    padding: 8px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-heroes__tags > * {
+    padding: 2px 5px;
+    font-size: 7.5px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__name {
+    font-size: 13px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__civilization {
+    font-size: 8px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__ability {
+    gap: 6px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__icon-slot {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
+  }
+
+  #sow-menu [data-screen-panel="heroes"] .sow-hero-briefing--selection .sow-hero-briefing__ability-name {
+    font-size: 10px;
+  }
+}
