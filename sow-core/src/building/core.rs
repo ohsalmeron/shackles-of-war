@@ -498,8 +498,8 @@ impl BaseFalloff {
 
 /// A building held by someone other than its builder, the last player to found or upgrade it.
 /// Its output starts at `CAPTURE_START_SHARE` and climbs back to full over one minute, or at
-/// once when the captor finishes an upgrade (which drops this record). See
-/// `docs/building-yield.md`.
+/// once when the captor finishes an upgrade: its own drops this record, a City's releases it.
+/// See `docs/building-yield.md`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CapturedBuilding {
     pub builder_id: u16,
@@ -508,6 +508,8 @@ pub struct CapturedBuilding {
     /// Construction the previous owner paid for is still running; finishing it proves nothing.
     pub inherited_work: bool,
     pub since_tick: u64,
+    /// Its holder finished a City upgrade, which ends the wait of everything they captured.
+    pub released: bool,
 }
 
 /// Share of its normal output a building pays the moment it is captured.
@@ -519,6 +521,9 @@ const CAPTURE_RECOVERY_BEATS: u64 = 60;
 
 impl CapturedBuilding {
     fn beats(&self, tick: u64) -> u64 {
+        if self.released {
+            return CAPTURE_RECOVERY_BEATS;
+        }
         (tick / CAPTURE_BEAT_TICKS)
             .saturating_sub(self.since_tick / CAPTURE_BEAT_TICKS)
             .min(CAPTURE_RECOVERY_BEATS)

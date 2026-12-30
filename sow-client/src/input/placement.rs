@@ -13,6 +13,7 @@ pub struct PlacementQuery<'a> {
     pub buildings: &'a [sow_core::protocol::BuildingSnapshot],
     pub city_id: Option<u64>,
     pub config: &'a sow_core::game_config::GameConfig,
+    pub fallout_zones: &'a [sow_core::map::FalloutZone],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -319,6 +320,16 @@ fn placement_site_status(
             }
         },
     )?;
+    if !query.fallout_zones.is_empty() {
+        let footprint = sow_core::building::BuildingFootprint::at(query.kind, x, y);
+        for fy in footprint.top..footprint.top + footprint.height as i32 {
+            for fx in footprint.left..footprint.left + footprint.width as i32 {
+                if sow_core::map::fallout_zones_contain(query.fallout_zones, fx as u32, fy as u32) {
+                    return Err(sow_core::building::PlacementError::Irradiated);
+                }
+            }
+        }
+    }
     let cities = sow_core::building::city_anchors_from_snapshots(query.buildings, query.map_w);
     if query.kind == sow_core::game::BuildingKind::City {
         sow_core::building::validate_city_spacing(query.my_id, x, y, &cities)

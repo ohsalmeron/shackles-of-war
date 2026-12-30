@@ -497,6 +497,7 @@ impl SowEngine {
                     }
                 })
                 .collect(),
+            fallout_zones: self.state.map.fallout_zones.clone(),
             resource_transfers: self
                 .state
                 .events

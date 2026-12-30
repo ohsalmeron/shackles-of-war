@@ -1074,6 +1074,8 @@ pub struct SimSnapshot {
     #[serde(default)]
     pub nuke_alerts: Vec<NukeAlert>,
     #[serde(default)]
+    pub fallout_zones: Vec<crate::map::FalloutZone>,
+    #[serde(default)]
     pub resource_transfers: Vec<ResourceTransfer>,
     #[serde(default)]
     pub resource_rejections: Vec<ResourceRejection>,

@@ -108,6 +108,7 @@ impl SowEngine {
         // buildings are maintained sorted by id on insertion.
 
         let mut completed = Vec::new();
+        let mut city_upgraders = Vec::new();
         for (idx, b) in self.buildings.iter_mut().enumerate() {
             if !b.under_construction {
                 continue;
@@ -128,12 +129,17 @@ impl SowEngine {
                 b.under_construction = false;
                 self.building_aggregates_dirty = true;
                 // An upgrade the captor paid for makes the building theirs, at full output.
+                let mut holder_paid = true;
                 if let Some(captured) = self.captured_buildings.get_mut(&b.id) {
                     if captured.inherited_work {
+                        holder_paid = false;
                         captured.inherited_work = self.upgrade_targets.contains_key(&b.id);
                     } else {
                         self.captured_buildings.remove(&b.id);
                     }
+                }
+                if city_upgrade && holder_paid {
+                    city_upgraders.push(b.owner_id);
                 }
                 if b.kind == BuildingKind::Port {
                     self.sea_lanes_dirty = true;
@@ -172,6 +178,15 @@ impl SowEngine {
                     kind: b.kind,
                 });
                 completed.push((idx, *b, city_upgrade));
+            }
+        }
+        // A City upgrade ends the capture penalty of every other building its owner took.
+        if !city_upgraders.is_empty() {
+            for (id, captured) in &mut self.captured_buildings {
+                captured.released |= self
+                    .buildings
+                    .binary_search_by_key(id, |b| b.id)
+                    .is_ok_and(|index| city_upgraders.contains(&self.buildings[index].owner_id));
             }
         }
         if completed

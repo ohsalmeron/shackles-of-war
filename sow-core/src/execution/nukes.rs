@@ -424,6 +424,26 @@ impl SowEngine {
             }
         }
 
+        let (fallout_kind, fallout_ticks) = if inner >= 24 {
+            (
+                crate::map::FALLOUT_KIND_HYDROGEN,
+                crate::map::FALLOUT_DURATION_HYDROGEN_TICKS,
+            )
+        } else {
+            (
+                crate::map::FALLOUT_KIND_ATOM,
+                crate::map::FALLOUT_DURATION_ATOM_TICKS,
+            )
+        };
+        self.state.map.add_fallout_zone(
+            cx,
+            cy,
+            inner,
+            fallout_kind,
+            self.state.tick,
+            fallout_ticks,
+        );
+
         // Apply troop damage
         for (pid, dmg) in &troops_damage {
             if let Some(p) = self.state.player_mut(*pid) {

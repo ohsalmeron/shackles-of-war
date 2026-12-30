@@ -65,12 +65,44 @@ pub enum TileResource {
     Salt = 9,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FalloutZone {
+    pub x: u16,
+    pub y: u16,
+    pub radius: u16,
+    pub kind: u8,
+    pub start_tick: u64,
+    pub end_tick: u64,
+}
+
+pub const FALLOUT_KIND_ATOM: u8 = 1;
+pub const FALLOUT_KIND_HYDROGEN: u8 = 2;
+pub const FALLOUT_DURATION_ATOM_TICKS: u64 = 220;
+pub const FALLOUT_DURATION_HYDROGEN_TICKS: u64 = 320;
+
+#[inline]
+pub fn fallout_zones_contain(zones: &[FalloutZone], x: u32, y: u32) -> bool {
+    let xi = x as i64;
+    let yi = y as i64;
+    for zone in zones {
+        let r = zone.radius as i64;
+        let dx = xi - zone.x as i64;
+        let dy = yi - zone.y as i64;
+        if dx.abs() <= r && dy.abs() <= r && dx * dx + dy * dy <= r * r {
+            return true;
+        }
+    }
+    false
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct GameMap {
     pub width: u32,
     pub height: u32,
     pub terrain: Vec<MapTile>,
     state: Vec<u16>,
+    #[serde(default)]
+    pub fallout_zones: Vec<FalloutZone>,
     #[serde(skip)]
     pub dirty_tiles: Vec<usize>,
     #[serde(skip)]
@@ -87,6 +119,7 @@ impl PartialEq for GameMap {
             && self.height == other.height
             && self.terrain == other.terrain
             && self.state == other.state
+            && self.fallout_zones == other.fallout_zones
             && self.dirty_tiles == other.dirty_tiles
     }
 }
@@ -108,11 +141,57 @@ impl GameMap {
             height,
             terrain: vec![MapTile::from_byte(0b10000000); size],
             state: vec![0; size],
+            fallout_zones: Vec::new(),
             dirty_tiles: Vec::new(),
             ownership_revision: 0,
             neighbor_counts: Vec::new(),
             neighbor_counts_valid: true,
         }
+    }
+
+    pub fn add_fallout_zone(
+        &mut self,
+        x: u32,
+        y: u32,
+        radius: u32,
+        kind: u8,
+        start_tick: u64,
+        duration_ticks: u64,
+    ) {
+        if radius == 0 || duration_ticks == 0 {
+            return;
+        }
+        let end_tick = start_tick.saturating_add(duration_ticks);
+        let x16 = x.min(u16::MAX as u32) as u16;
+        let y16 = y.min(u16::MAX as u32) as u16;
+        let r16 = radius.min(u16::MAX as u32) as u16;
+        if let Some(existing) = self
+            .fallout_zones
+            .iter_mut()
+            .find(|z| z.x == x16 && z.y == y16 && z.radius == r16)
+        {
+            existing.start_tick = start_tick;
+            existing.end_tick = existing.end_tick.max(end_tick);
+            existing.kind = existing.kind.max(kind);
+        } else {
+            self.fallout_zones.push(FalloutZone {
+                x: x16,
+                y: y16,
+                radius: r16,
+                kind,
+                start_tick,
+                end_tick,
+            });
+        }
+    }
+
+    pub fn prune_fallout(&mut self, tick: u64) {
+        self.fallout_zones.retain(|z| tick < z.end_tick);
+    }
+
+    #[inline]
+    pub fn is_irradiated(&self, x: u32, y: u32) -> bool {
+        fallout_zones_contain(&self.fallout_zones, x, y)
     }
 
     /// Read-only packed per-tile state. Ownership writes must use `set_owner_id`

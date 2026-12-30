@@ -168,6 +168,7 @@ pub enum PlacementError {
     TooCloseToCity,
     OutsideCityRange,
     CityDistrictLimit,
+    Irradiated,
 }
 
 impl PlacementError {
@@ -182,6 +183,7 @@ impl PlacementError {
             Self::TooCloseToCity => "hud.build_too_close_to_city",
             Self::OutsideCityRange => "hud.build_outside_city_range",
             Self::CityDistrictLimit => "hud.build_city_district_limit",
+            Self::Irradiated => "hud.build_irradiated",
         }
     }
 }
@@ -591,7 +593,16 @@ pub fn validate_structure_site(
                 footprint.intersects(BuildingFootprint::at(building.kind, building.x, building.y))
             })
         },
-    )
+    )?;
+    let footprint = BuildingFootprint::at(kind, x, y);
+    for fy in footprint.top..footprint.top + footprint.height as i32 {
+        for fx in footprint.left..footprint.left + footprint.width as i32 {
+            if map.is_irradiated(fx as u32, fy as u32) {
+                return Err(PlacementError::Irradiated);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Counts existing non-city districts of `kind` owned by `owner_id` whose owning City is `city`.

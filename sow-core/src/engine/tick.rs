@@ -96,8 +96,10 @@ impl SowEngine {
                             builder_base: b.base_level,
                             inherited_work: false,
                             since_tick: 0,
+                            released: false,
                         },
                     );
+                    captured.released = false;
                     captured.since_tick = self.state.tick;
                     captured.inherited_work = b.under_construction;
                     b.base_level = level;
@@ -301,6 +303,7 @@ impl SowEngine {
         #[cfg(target_arch = "wasm32")]
         self.match_combat_by_pair.clear();
         self.state.tick();
+        self.state.map.prune_fallout(self.state.tick);
 
         macro_rules! measure_phase {
             ($body:expr) => {{
