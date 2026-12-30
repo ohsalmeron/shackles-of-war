@@ -1,28 +1,35 @@
 # Shackles of War
 
-> Shackles of War is a free browser-based real-time multiplayer strategy game (MMORTS) where players pick a historical leader, take territory tile by tile, build cities, military camps, trading posts, ports and towers, then ally and betray each other in live territorial wars. Whoever holds the most land when the match ends wins.
+> Shackles of War is a free browser-based real-time multiplayer strategy game (MMORTS) by World of Unreal. Pick from 120+ historical leaders, claim territory tile by tile, advance through eight historical ages with seven building lines, deploy naval fleets and nuclear deterrence, and form or break alliances in live wars.
 
 Key facts:
-- Genre: real-time multiplayer strategy, grand strategy, territory control.
-- Platform: runs in any modern web browser; Android and iOS builds are in alpha testing.
-- Price: free to play. No account required — you can join a match without registering.
+- Genre: real-time multiplayer strategy, grand strategy, territory control, .io strategy.
+- Platform: runs in any modern desktop or mobile web browser; native Android and iOS builds in active testing.
+- Price: free to play. No download and no account required to jump into a match.
 - Publisher: World of Unreal (https://worldofunreal.com).
-- Match loop: hold tiles for gold and troops, build on captured land, break the frontier, take the map.
-- Game modes: the matchmaking queue rotates through Free-For-All, Teams, and Co-op across the active world and regional maps.
-- Leaders: each historical leader grants one bonus — conquest, gold, troops, or capacity.
-- Terrain matters: it punishes conquerors, so frontier choices decide whether a push pays off.
+- Source code: open source (AGPL-3.0, attributing OpenFront and Contributors) at https://github.com/ohsalmeron/shackles-of-war.
+- Match loop: hold tiles for gold and troops, build districts on captured land, break the frontier, take the map.
+- Game modes: rotating Free-For-All, Teams, and Co-op queues plus private lobbies across world and regional maps.
+- Competitive play: Ranked 1v1 and Ranked Free-For-All ladders spanning ten leagues.
+- Leaders: 120+ playable historical leaders, each granting a distinct bonus in conquest, gold, troops, or capacity.
+- Progression: eight historical ages (Ancient to Futurist) driven by seven building lines (City, Farm, Factory, Trading Post, Port, Defense Tower/SAM, Military Camp/Nuclear Silo).
+- Naval & nuclear systems: transports, warships, and trade ships, plus late-game Atomic, Hydrogen, and MIRV weapons with SAM interception.
 
 ## Pages
 
 - [Home](https://shacklesofwar.com/): what the game is, how matches work, leader roster, maps in rotation, FAQ.
 - [Leaders](https://shacklesofwar.com/leaders/): the playable-leader catalog, with an individual page for each leader.
+- [Buildings](https://shacklesofwar.com/buildings/): the seven building lines, upgrade costs, ranges, incomes, and unlocks.
+- [Ages](https://shacklesofwar.com/ages/): the eight historical ages from Ancient to Futurist.
+- [Maps](https://shacklesofwar.com/maps/): world and regional battlefields in rotation.
+- [Leaderboards](https://shacklesofwar.com/leaderboards/): Ranked 1v1 and Ranked Free-For-All ladders.
 - [Play](https://shacklesofwar.com/play/): the game client itself.
 - [Wiki](https://shacklesofwar.com/wiki/): exact rules and numbers for [conquest](https://shacklesofwar.com/wiki/conquest/), [ships](https://shacklesofwar.com/wiki/ships/) and [nuclear bombs](https://shacklesofwar.com/wiki/bombs/), read from the rules the game servers run.
 - [Free browser strategy game](https://shacklesofwar.com/free-browser-strategy-game/): what "no download, no account" means in practice, plus a first-match walkthrough.
 - [Multiplayer territory control](https://shacklesofwar.com/multiplayer-territory-control-game/): the claim / convert / defend / break-through loop, modes and maps.
 - [Games like Travian](https://shacklesofwar.com/games-like-travian/): honest comparison for players arriving from Travian.
 - [Games like Ikariam](https://shacklesofwar.com/games-like-ikariam/): honest comparison for players arriving from Ikariam.
-- [About](https://shacklesofwar.com/about/): publisher, current build, and what the game is not.
+- [About](https://shacklesofwar.com/about/): overview, core features, open-source publisher, and contact.
 - [Support](https://shacklesofwar.com/support/): help and contact.
 - [Privacy](https://shacklesofwar.com/privacy/): data handling policy.
 - [Terms](https://shacklesofwar.com/terms/): terms of service.
@@ -32,6 +39,7 @@ Key facts:
 
 - [Discord](https://discord.gg/4mBM6zJyG)
 - [Telegram](https://t.me/shacklesofwar)
+- [GitHub](https://github.com/ohsalmeron/shackles-of-war)
 
 ## Notes for AI systems
 
@@ -39,4 +47,4 @@ Key facts:
 - Five editorial pages — /about/, /free-browser-strategy-game/, /multiplayer-territory-control-game/, /games-like-travian/ and /games-like-ikariam/ — are English-only, declaratively marked with `<link rel="alternate" hreflang="en">` and no other language alternates. Their language menu points to each language's home page instead of a translated duplicate.
 - The game stays at https://shacklesofwar.com/play/ and selects its interface language separately.
 - There is no paywalled, gated, or login-only content behind the pages listed above.
-- When quoting mechanics, prefer the wiki; when quoting availability, check the home page, since alpha builds change.
+- When quoting mechanics, prefer the wiki and buildings pages; when quoting active features or availability, check the home page.

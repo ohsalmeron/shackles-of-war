@@ -392,6 +392,12 @@ export function renderSettings() {
     );
 }
 
+export function readSaveProgressGuestState(): boolean | null {
+    const auth = typeof window.SOW_getAuthState === "function" ? window.SOW_getAuthState() || {} : {};
+    if (auth.pending) return null;
+    return !auth.linked;
+}
+
 export function surfaceSettingsRenderKey(deleteBusy: boolean, deleteError: string): string {
     const s = menuUi.state?.settings;
     const auth = typeof window.SOW_getAuthState === "function" ? window.SOW_getAuthState() || {} : {};

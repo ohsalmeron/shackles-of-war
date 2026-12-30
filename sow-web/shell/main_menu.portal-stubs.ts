@@ -69,4 +69,7 @@ export function renderAuthModal() {
 }
 export function requestAuthOtp() {}
 export function verifyAuthOtp() {}
+export function readSaveProgressGuestState(): boolean | null {
+    return null;
+}
 export function resetAuthFlow() {}

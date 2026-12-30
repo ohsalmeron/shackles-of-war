@@ -8,6 +8,7 @@ import { MenuSfx } from "./audio/index.ts";
 import { avatarBackgroundCss } from "./avatar-presentation.ts";
 import { avatarImage, esc, menuUi, portalOffersSignIn, root } from "./main_menu.core.ts";
 import { hideMenuCue, revealMenuTarget, showMenuCue } from "./main_menu.guide-view.ts";
+import { readSaveProgressGuestState } from "./main_menu.surfaces.ts";
 
 type Prompt = "tutorial" | "third";
 type Tour = "open" | "account" | "close";
@@ -47,9 +48,7 @@ function guestState(): boolean | null {
     }
     if (!portalOffersSignIn()) return null;
     if (typeof window.SOW_isAndroidTwa === "function" && window.SOW_isAndroidTwa()) return null;
-    const auth = typeof window.SOW_getAuthState === "function" ? window.SOW_getAuthState() || {} : {};
-    if (auth.pending) return null;
-    return !auth.linked;
+    return readSaveProgressGuestState();
 }
 
 function storageKey(): string | null {

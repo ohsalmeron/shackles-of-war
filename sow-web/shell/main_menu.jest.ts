@@ -42,6 +42,7 @@ export {
     completeExternalPurchase,
     currentExternalPurchaseAttempt,
     isAndroidTwa,
+    readSaveProgressGuestState,
     renderAuthModal,
     requestAuthOtp,
     resetAuthFlow,

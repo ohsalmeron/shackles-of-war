@@ -39,6 +39,7 @@ export {
     openLeaderPurchase,
     openOfferPurchase,
     openSkinPurchase,
+    readSaveProgressGuestState,
     renderAuthModal,
     renderLeaderPurchase,
     renderPurchaseModal,
