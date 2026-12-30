@@ -2,6 +2,8 @@
 
 Workspace rules: `../AGENTS.md`. This file holds only what is specific to this game.
 
+Use **Shackles of War**, `shacklesofwar.com` and the `shackles-of-war` repository. We retired Shadows of War and `shadowsofwar.io` to avoid a potential naming conflict with *Middle-earth: Shadow of War*. Keep the old domain only for redirects and compatibility. The `sow` CLI, crates and database retain their names.
+
 ## Release
 
 - `./sow p` (production) and `./sow ptr` (`ptr.shacklesofwar.com`, same IONOS host) are the only deploy paths for web, backend and relay. `sow-dist/src/prod.rs` and `prod_relay.rs` own stage order and recovery; `site.rs` owns what differs between the two sites. `./sow help` lists the commands.
