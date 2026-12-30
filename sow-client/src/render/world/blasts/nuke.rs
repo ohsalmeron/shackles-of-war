@@ -18,14 +18,14 @@ use std::collections::VecDeque;
 /// Own pool for the detonation layers (docs/nuke-vfx.md § Motor).
 const NUKE_POOL: [usize; 3] = [96, 220, 400];
 /// Under reduced motion the cap stands still and fades out in this long.
-const STILL_CAP_SECS: f32 = 1.5;
+const STILL_CAP_SECS: f32 = 0.9;
 
 /// Mushroom of a bomb, in inner radii: final cap height above the epicentre, ring radius, and
 /// when the cap forms. MIRV warheads have none of their own.
 fn mushroom(bomb: NukeBomb) -> Option<(f32, f32, f32)> {
     match bomb {
-        NukeBomb::Atom => Some((3.0, 0.45, 0.35)),
-        NukeBomb::Hydrogen => Some((3.4, 0.55, 0.45)),
+        NukeBomb::Atom => Some((2.5, 0.45, 0.20)),
+        NukeBomb::Hydrogen => Some((2.9, 0.55, 0.26)),
         NukeBomb::MirvWarhead => None,
     }
 }
@@ -33,7 +33,7 @@ fn mushroom(bomb: NukeBomb) -> Option<(f32, f32, f32)> {
 /// Cap height `t` s after the detonation, in inner radii: it climbs fast and settles. Same
 /// curve as `nuke_cap_height` in blast.wgsl.
 fn cap_height(height: f32, t: f32) -> f32 {
-    height * (0.25 + 0.75 * (1.0 - (-t).exp()))
+    height * (0.25 + 0.75 * (1.0 - (-t * 1.65).exp()))
 }
 
 /// Top of the cap `t` s after the detonation, in inner radii above the epicentre.
@@ -46,9 +46,9 @@ pub(super) fn cap_top(bomb: NukeBomb, t: f32) -> Option<f32> {
 /// `speed` in tiles/s.
 fn ground_layers(bomb: NukeBomb) -> [Layer; 2] {
     let (heat, dust) = match bomb {
-        NukeBomb::Hydrogen => (([1, 1, 1], [0.9, 1.1]), ([14, 26, 44], [0.8, 1.6])),
-        NukeBomb::Atom => (([1, 1, 1], [0.6, 0.8]), ([10, 18, 32], [0.6, 1.2])),
-        NukeBomb::MirvWarhead => (([0, 0, 0], [0.6, 0.8]), ([4, 8, 12], [0.6, 1.2])),
+        NukeBomb::Hydrogen => (([1, 1, 1], [0.55, 0.65]), ([14, 26, 44], [0.45, 0.85])),
+        NukeBomb::Atom => (([1, 1, 1], [0.40, 0.50]), ([10, 18, 32], [0.35, 0.65])),
+        NukeBomb::MirvWarhead => (([0, 0, 0], [0.40, 0.50]), ([4, 8, 12], [0.35, 0.65])),
     };
     [
         Layer {
@@ -73,9 +73,9 @@ fn ground_layers(bomb: NukeBomb) -> [Layer; 2] {
 fn sky_layers(bomb: NukeBomb) -> [Layer; 2] {
     let none = [0, 0, 0];
     let (ash, ash_delay, ash_life) = match bomb {
-        NukeBomb::Hydrogen => ([6, 18, 32], [1.0, 2.5], [1.6, 1.8]),
-        NukeBomb::Atom => ([0, 8, 16], [0.8, 1.6], [1.2, 1.4]),
-        NukeBomb::MirvWarhead => (none, [0.8, 1.6], [1.2, 1.4]),
+        NukeBomb::Hydrogen => ([6, 18, 32], [0.55, 1.2], [0.85, 0.95]),
+        NukeBomb::Atom => ([0, 8, 16], [0.45, 0.85], [0.65, 0.75]),
+        NukeBomb::MirvWarhead => (none, [0.45, 0.85], [0.65, 0.75]),
     };
     [
         Layer {
@@ -93,14 +93,14 @@ fn sky_layers(bomb: NukeBomb) -> [Layer; 2] {
                 none
             },
             delay: [COLLAR_BORN, 0.0],
-            life: [1.0, 0.8],
+            life: [0.55, 0.45],
             speed: [1.0, 0.0],
         },
     ]
 }
 
 /// When the Hydrogen's collar forms. Same as `nuke_offset` in blast.wgsl.
-const COLLAR_BORN: f32 = 0.9;
+const COLLAR_BORN: f32 = 0.52;
 
 /// The Hydrogen's second camera kick, when its wave reaches the outer radius.
 const RUMBLE: ([f32; 2], f32) = ([1.2, 2.4], 0.3);
@@ -108,9 +108,9 @@ const RUMBLE: ([f32; 2], f32) = ([1.2, 2.4], 0.3);
 /// Glowing debris thrown out of the crater, in tiles/s.
 fn debris_layer(bomb: NukeBomb) -> Layer {
     let (count, delay, life, speed) = match bomb {
-        NukeBomb::Hydrogen => ([10, 20, 36], [0.03, 0.17], [0.5, 1.1], [5.0, 8.0]),
-        NukeBomb::Atom => ([8, 16, 28], [0.03, 0.12], [0.4, 0.9], [3.0, 6.0]),
-        NukeBomb::MirvWarhead => ([3, 6, 10], [0.03, 0.12], [0.4, 0.9], [3.0, 6.0]),
+        NukeBomb::Hydrogen => ([10, 20, 36], [0.02, 0.10], [0.30, 0.60], [5.0, 8.0]),
+        NukeBomb::Atom => ([8, 16, 28], [0.02, 0.08], [0.25, 0.50], [3.0, 6.0]),
+        NukeBomb::MirvWarhead => ([3, 6, 10], [0.02, 0.08], [0.25, 0.50], [3.0, 6.0]),
     };
     Layer {
         kind: BLAST_KIND_NUKE_DEBRIS,
@@ -128,9 +128,9 @@ fn nuke_layers(bomb: NukeBomb) -> [Layer; 3] {
     let has_mushroom = bomb != NukeBomb::MirvWarhead;
     let (fire, column, cap) = match bomb {
         NukeBomb::Hydrogen => (
-            ([8, 16, 28], [0.02, 0.28], [0.8, 1.4], [1.5, 1.3]),
-            ([8, 14, 22], [0.3, 0.9], [2.4, 1.8]),
-            ([10, 18, 30], [3.0, 2.0]),
+            ([8, 16, 28], [0.01, 0.16], [0.45, 0.75], [1.5, 1.3]),
+            ([8, 14, 22], [0.16, 0.48], [1.2, 0.9]),
+            ([10, 18, 30], [1.5, 1.0]),
         ),
         _ => (
             (
@@ -139,12 +139,12 @@ fn nuke_layers(bomb: NukeBomb) -> [Layer; 3] {
                 } else {
                     [3, 6, 10]
                 },
-                [0.02, 0.18],
-                [0.5, 1.1],
+                [0.01, 0.10],
+                [0.30, 0.60],
                 [1.2, 1.0],
             ),
-            ([6, 10, 16], [0.25, 0.65], [1.6, 1.6]),
-            ([8, 14, 22], [2.2, 1.4]),
+            ([6, 10, 16], [0.14, 0.36], [0.85, 0.80]),
+            ([8, 14, 22], [1.15, 0.75]),
         ),
     };
     let cap_born = self::mushroom(bomb).map_or(0.0, |(_, _, born)| born);
@@ -373,7 +373,7 @@ const COLD_SPARK_HEAT: f32 = 9.0;
 /// and spills a little past the footprint.
 const RUBBLE_POOL: [usize; 3] = [16, 32, 64];
 const RUIN_DELAY: f32 = 0.4;
-const RUIN_LIFE: [f32; 2] = [6.0, 2.0];
+const RUIN_LIFE: [f32; 2] = [4.0, 1.5];
 const RUIN_SPILL: f32 = 1.35;
 
 /// A building the wave (or a demolition) just brought down.

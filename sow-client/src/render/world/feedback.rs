@@ -31,9 +31,9 @@ const WARSHIP_MOVE_MARKER_DURATION: f32 = 0.56;
 const TRANSPORT_TARGET_FADE_IN_SECS: f32 = 0.2;
 const TRANSPORT_TARGET_FADE_OUT_SECS: f32 = 0.3;
 const TRANSPORT_TARGET_ROTATIONS_PER_SEC: f32 = 1.0;
-const TRANSPORT_TARGET_ETA_FONT_SIZE: f32 = 16.0;
-/// Extra SDF face dilation over the label style so the ETA digits read bold.
-const TRANSPORT_TARGET_ETA_BOLD_DILATE: f32 = 0.6;
+const TRANSPORT_TARGET_ETA_FONT_SIZE: f32 = 24.0;
+/// The face keeps its own weight: dilating it closes the holes of 6, 8 and 9.
+const TRANSPORT_TARGET_ETA_OUTLINE: f32 = 1.6;
 const ATTACK_BADGE_FONT_SIZE: f32 = 13.0;
 const ATTACK_BADGE_UPDATE_SECS: f32 = 0.09;
 /// Attacker avatar diameter as a multiple of the troop icon, so the owner reads at a glance.
@@ -366,7 +366,7 @@ pub(super) fn draw_feedback_card_with_outline(
         center,
         size,
         0.30,
-        [0.035, 0.042, 0.048, alpha * 0.91],
+        [0.0042, 0.0050, 0.0072, alpha * 0.95],
         [color[0], color[1], color[2], alpha * 0.55],
         outline_thickness,
     );
@@ -800,7 +800,7 @@ fn render_transport_targets(
                         .or_insert(TransportTargetMarker {
                             tile_idx,
                             eta_seconds: None,
-                            eta_text: String::new(),
+                            prepared_eta: None,
                             is_warship,
                             is_nuke: false,
                             start_time: now,
@@ -815,10 +815,7 @@ fn render_transport_targets(
                     .eta_seconds
                     .filter(|seconds| seconds.is_finite())
                     .map(|seconds| seconds.ceil().max(1.0) as u32);
-                if marker.eta_seconds != eta_seconds {
-                    marker.eta_seconds = eta_seconds;
-                    marker.eta_text = eta_seconds.map_or_else(String::new, |s| s.to_string());
-                }
+                marker.eta_seconds = eta_seconds;
                 marker.fade_out_at = None;
             }
         }
@@ -844,7 +841,7 @@ fn render_transport_targets(
                         .or_insert(TransportTargetMarker {
                             tile_idx: projectile.dst_tile,
                             eta_seconds: None,
-                            eta_text: String::new(),
+                            prepared_eta: None,
                             is_warship: false,
                             is_nuke: true,
                             start_time: now,
@@ -857,10 +854,7 @@ fn render_transport_targets(
                     .saturating_sub(projectile.path_cursor);
                 let ticks_left = steps_left.div_ceil(usize::from(projectile.steps_per_tick.max(1)));
                 let eta_seconds = Some((ticks_left as f32 * tick_secs).ceil().max(1.0) as u32);
-                if marker.eta_seconds != eta_seconds {
-                    marker.eta_seconds = eta_seconds;
-                    marker.eta_text = eta_seconds.map_or_else(String::new, |s| s.to_string());
-                }
+                marker.eta_seconds = eta_seconds;
                 marker.fade_out_at = None;
             }
         }
@@ -949,26 +943,34 @@ fn render_transport_targets(
         } else {
             text.push_landing_beacon(center_px, 25.0 * sf, rotation, beacon_color);
         }
-        if marker.eta_seconds.is_some() {
-            let font_size = TRANSPORT_TARGET_ETA_FONT_SIZE * sf;
-            let mut style = dev_text_style(dev, sf, [0.0, 0.0, 0.0, alpha]);
-            style.face_dilate += TRANSPORT_TARGET_ETA_BOLD_DILATE * sf;
-            text.push_string(
-                &marker.eta_text,
-                [
-                    center_px[0],
-                    transport_eta_baseline_y(
-                        &text.font_atlas_desc,
-                        &marker.eta_text,
-                        center_px[1],
-                        font_size,
-                    ),
-                ],
-                font_size,
-                [1.0, 1.0, 1.0, alpha],
-                style,
-                (0.5, dev.font_char_spacing.max(0.1)),
-            );
+        if let Some(seconds) = marker.eta_seconds {
+            if marker.prepared_eta.as_ref().map(|eta| eta.0) != Some(seconds) {
+                let digits = seconds.to_string();
+                let spacing = dev.font_char_spacing.max(0.1);
+                let offset = transport_eta_baseline_offset_unit(&text.font_atlas_desc, &digits);
+                let prepared = text.prepare_string(&digits, spacing, 0.5);
+                marker.prepared_eta = Some((seconds, prepared, offset));
+            }
+            if let Some((_, prepared, offset)) = &marker.prepared_eta {
+                let font_size = TRANSPORT_TARGET_ETA_FONT_SIZE * sf;
+                let mut style = dev_text_style(dev, sf, [0.0, 0.0, 0.0, alpha]);
+                style.face_dilate = 0.0;
+                style.outline.thickness = TRANSPORT_TARGET_ETA_OUTLINE * sf;
+                // Orange for a bomb, warm yellow for a boat: both light at the top.
+                let (color, gradient) = if marker.is_nuke {
+                    ([1.0, 1.0, 1.0, alpha], TextGradient::Gold)
+                } else {
+                    ([1.0, 0.80, 0.25, alpha], TextGradient::AutoFromColor)
+                };
+                let _ = text.push_prepared_text_gradient(
+                    prepared,
+                    [center_px[0], center_px[1] + offset * font_size],
+                    font_size,
+                    color,
+                    style,
+                    gradient,
+                );
+            }
         }
         true
     });

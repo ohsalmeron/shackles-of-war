@@ -212,6 +212,30 @@ impl SowApp {
             };
             let orig_camera = (self.input.camera_x, self.input.camera_y);
             let mut map_drawn = false;
+            let post_enabled = draw_world
+                && self.gfx.map_renderer.is_some()
+                && crate::theme::dev_config::DevConfig::with(|dev| {
+                    sow_render::shader_params::number_value(&dev.shader_params, "post.enabled")
+                        > 0.5
+                });
+            let world_target_view = if post_enabled {
+                let surface_format = s.info().format;
+                let pw = configured.width.max(1);
+                let ph = configured.height.max(1);
+                let post_r = self.gfx.post_renderer.get_or_insert_with(|| {
+                    crate::render::gpu::PostProcessRenderer::new(
+                        &render_ctx.context,
+                        surface_format,
+                        pw,
+                        ph,
+                    )
+                });
+                post_r.resize(&render_ctx.context, pw, ph);
+                post_r.prepare_targets(&mut render_ctx.command_encoder);
+                post_r.scene_view()
+            } else {
+                frame.texture_view()
+            };
             if self.gfx.map_renderer.is_some() {
                 // Upload map state on first frame or after each tick (runs during splash for loader step 2).
                 if self.gfx.needs_first_upload {
@@ -486,6 +510,12 @@ impl SowApp {
 
                         let quality = self.ui.app.settings_state.graphics_quality;
                         let map_update_started_at = crate::diag::startup_perf_timer();
+                        let (fallout_tick, fallout_zones) = self
+                            .sim
+                            .current_snapshot
+                            .as_ref()
+                            .map(|s| (s.tick, s.fallout_zones.as_slice()))
+                            .unwrap_or((0, &[]));
                         if let Some(ref mut mr) = self.gfx.map_renderer {
                             mr.update(
                                 &mut render_ctx.command_encoder,
@@ -498,6 +528,8 @@ impl SowApp {
                                 force_fog_upload,
                                 self.input.camera_zoom,
                                 quality.capture_ramp_min_zoom(),
+                                fallout_tick,
+                                fallout_zones,
                             );
                         }
                         if let Some(started_at) = map_update_started_at {
@@ -1094,7 +1126,7 @@ impl SowApp {
                             mr.draw(
                                 &render_ctx.context,
                                 &mut render_ctx.command_encoder,
-                                frame.texture_view(),
+                                world_target_view,
                                 globals,
                                 colors_struct,
                                 skin_styles_struct,
@@ -1203,7 +1235,7 @@ impl SowApp {
                                 }
                                 blast_r.draw_ground(
                                     &mut render_ctx.command_encoder,
-                                    frame.texture_view(),
+                                    world_target_view,
                                     crate::render::gpu::BlastGlobals {
                                         board_y_scale: self.input.board_y_scale(),
                                         ..blast_globals
@@ -1221,19 +1253,21 @@ impl SowApp {
                         // ── GPU-instanced movers (boats, nukes, SAM) ─────────────
                         if dev.vfx_movers || dev.vfx_mover_trails || aim.is_some() {
                             let movers_started_at = crate::diag::startup_perf_timer();
-                            if self.gfx.mover_renderer.is_none() {
+                            if self.gfx.mover_renderer.is_none()
+                                && let Some(images) = crate::render::text_atlases::units()
+                            {
                                 let surface_format = s.info().format;
-                                self.gfx.mover_renderer =
-                                    Some(crate::render::gpu::MoverRenderer::new(
-                                        &render_ctx.context,
-                                        surface_format,
-                                    ));
-                                if let Some(ref mr_mover) = self.gfx.mover_renderer {
-                                    mr_mover.upload_atlas(
-                                        &mut render_ctx.command_encoder,
-                                        &render_ctx.context,
-                                    );
-                                }
+                                let mover_r = crate::render::gpu::MoverRenderer::new(
+                                    &render_ctx.context,
+                                    surface_format,
+                                    &images,
+                                );
+                                mover_r.upload_atlas(
+                                    &mut render_ctx.command_encoder,
+                                    &render_ctx.context,
+                                );
+                                self.gfx.mover_renderer = Some(mover_r);
+                                self.gfx.mover_atlas_uploaded = true;
                             }
                             if let (Some(mover_r), Some(snap)) =
                                 (&mut self.gfx.mover_renderer, &self.sim.current_snapshot)
@@ -1254,6 +1288,11 @@ impl SowApp {
                                     graphics_quality: quality,
                                     reduced_motion: reduced,
                                 };
+                                let forced_era = (dev.vfx_weapon_era as u8)
+                                    .checked_sub(1)
+                                    .filter(|_| dev.vfx_weapon_era as u8 != 9)
+                                    .map(|e| e.min(7));
+                                let engine_ref = self.sim.engine.as_ref();
                                 self.ui.mover_scene.on_snapshot(
                                     snap,
                                     self.sim.map_w,
@@ -1262,6 +1301,26 @@ impl SowApp {
                                     self.sim.my_player_id.unwrap_or(0),
                                     &self.sim.fog_visible,
                                     &dev.shader_params,
+                                    |pid| {
+                                        if let Some(e) = forced_era {
+                                            return e;
+                                        }
+                                        if let Some(era) = engine_ref
+                                            .and_then(|e| e.eras.player(pid))
+                                            .map(|c| c.era() as u8)
+                                        {
+                                            return era;
+                                        }
+                                        snap.buildings
+                                            .iter()
+                                            .filter(|b| {
+                                                b.owner_id == pid
+                                                    && b.kind == sow_core::game::BuildingKind::City
+                                            })
+                                            .map(|b| b.active_level().saturating_sub(1))
+                                            .max()
+                                            .unwrap_or(0)
+                                    },
                                 );
                                 for (fleet_id, tile) in self.ui.mover_scene.take_boat_departures() {
                                     if dev.vfx_blasts
@@ -1330,7 +1389,7 @@ impl SowApp {
                                 };
                                 mover_r.draw(
                                     &mut render_ctx.command_encoder,
-                                    frame.texture_view(),
+                                    world_target_view,
                                     mover_globals,
                                     &render_ctx.context,
                                 );
@@ -1349,7 +1408,7 @@ impl SowApp {
                             let air_started_at = crate::diag::startup_perf_timer();
                             blast_r.draw_air(
                                 &mut render_ctx.command_encoder,
-                                frame.texture_view(),
+                                world_target_view,
                                 blast_globals,
                                 &render_ctx.context,
                             );
@@ -1397,7 +1456,8 @@ impl SowApp {
             self.gfx.render_ctx = Some(render_ctx);
 
             let ui_render_started_at = crate::diag::startup_perf_timer();
-            self.render_frame_ui_and_present(sf, frame, dt);
+            let post_active = post_enabled && map_drawn;
+            self.render_frame_ui_and_present(sf, frame, dt, post_active);
             // Give the baked map and its overview a playable frame before fetching detail.
             if map_drawn
                 && self.ui.app.phase == crate::ClientPhase::Playing

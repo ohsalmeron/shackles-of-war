@@ -327,8 +327,9 @@ impl SowApp {
                     let mut sum_y = 0.0_f32;
                     let mut count = 0_u32;
                     for fleet in snap.fleets.iter().filter(|f| unit_ids.contains(&f.id)) {
-                        sum_x += (fleet.current_tile % map_w) as f32 + 0.5;
-                        sum_y += (fleet.current_tile / map_w) as f32 + 0.5;
+                        let ([x, y], _) = self.ui.mover_scene.fleet_pose(fleet, map_w);
+                        sum_x += x;
+                        sum_y += y;
                         count += 1;
                     }
                     (count > 0).then(|| [sum_x / count as f32, sum_y / count as f32])

@@ -421,6 +421,7 @@ impl SowApp {
                 self.ui.blast_scene.register_dying_ships(
                     &existing.fleets,
                     &snap.players,
+                    &self.ui.mover_scene,
                     self.sim.map_w,
                 );
             }

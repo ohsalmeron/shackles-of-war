@@ -73,13 +73,15 @@ impl SowApp {
                     if let Some(mut old_mover) = self.gfx.mover_renderer.take() {
                         old_mover.destroy(&render_ctx);
                     }
-                    self.gfx.mover_renderer = Some(crate::render::gpu::MoverRenderer::new(
-                        &render_ctx.context,
-                        format,
-                    ));
+                    self.gfx.mover_renderer = super::text_atlases::units().map(|images| {
+                        crate::render::gpu::MoverRenderer::new(&render_ctx.context, format, &images)
+                    });
                     self.gfx.mover_atlas_uploaded = false;
                     if let Some(mut old_text) = self.gfx.text_renderer.take() {
                         old_text.destroy(&render_ctx);
+                    }
+                    if let Some(mut old_post) = self.gfx.post_renderer.take() {
+                        old_post.destroy(&render_ctx);
                     }
                     // Without its atlases yet, the frame loop creates it once they arrive.
                     self.gfx.text_renderer = super::text_atlases::get().map(|atlases| {

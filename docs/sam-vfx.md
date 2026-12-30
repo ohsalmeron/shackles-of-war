@@ -70,7 +70,7 @@ Mismo `BlastInstanceGpu`, de 44 bytes con `lift`: la altura sobre el suelo para 
 | 50 | Humo del estallido | Aire |
 | 51 | Anillo de vapor (solo Hidrógeno) | Aire |
 
-Ocupados hasta 44 (`docs/nuke-vfx.md` y `docs/city-wipe-vfx.md`). Esta ficha usa 45–51 y el siguiente libre queda en 52.
+Ocupados hasta 44 (`docs/nuke-vfx.md` y `docs/city-wipe-vfx.md`). Esta ficha usa 45–51. Lista completa: `docs/attack-themes.md`.
 
 ## Estilo por tier
 

@@ -20,6 +20,7 @@ Es el freno principal al que va ganando. No quitarlo ni suavizarlo sin decisión
 | Lo captura alguien que no es su constructor | Rinde 30% y sube parejo a 100% en 1 minuto (`CAPTURE_START_SHARE`, `CAPTURE_RECOVERY_BEATS`) |
 | Lo vuelve a capturar un tercero | El minuto empieza de cero |
 | Quien lo tiene termina una mejora que él pagó | 100% de inmediato, y pasa a ser su constructor |
+| Quien lo tiene termina una mejora de City que él pagó, en cualquiera de sus ciudades | Todos sus demás edificios capturados pasan a 100% de inmediato (`CapturedBuilding::released`). Su constructor no cambia |
 | Termina una obra que pagó el dueño anterior | No cambia nada |
 | Lo recupera su constructor | Sin déficit, y sus niveles pagados vuelven a contar como pagados |
 
@@ -33,11 +34,11 @@ El avance se cuenta en segundos globales (`tick / 10`), no desde cada captura. T
 
 ## Lo que ve el jugador
 
-Sólo en sus propios edificios, y nunca en Torres, que no pierden nada (`render/world/recovery.rs`, curvas en `render/motion.rs`, `building_power` en `text_glow.wgsl`):
+Sólo en sus propios edificios, y nunca en Torres, que no pierden nada (`render/world/recovery.rs`, curvas en `render/motion.rs`):
 
-- **Entrada:** al capturarlo se sacude y su color se vacía hacia abajo.
-- **Mientras dura:** el color lo llena desde la base hasta lo que rinde ahora (30% a 100%) y el resto queda gris. De lejos, el icono se llena igual. Va dentro del mismo dibujo, sin elementos extra.
-- **Salida:** al llegar a 100% salta y le cruza un brillo, hasta 12 a la vez y sin brillo en gráficos bajos. Si fue por mejora, se llena de golpe con el festejo dorado de siempre.
-- Barra roja con los segundos que faltan, sólo al seleccionarlo o pasarle el mouse (`feedback/upgrades.rs`).
+- **Entrada:** al capturarlo se sacude y le aparece el reloj de arena (`assets/art/icons/clock.webp`) en la esquina de arriba a la derecha.
+- **Mientras dura:** sólo el reloj. El edificio se ve normal, sin barra ni relleno. Al seleccionarlo o pasarle el mouse, los segundos que faltan salen junto al reloj.
+- **De lejos**, cuando los edificios son iconos, el reloj sale una sola vez, en el icono de la City que los cubre. Un edificio sin City que lo cubra conserva el suyo.
+- **Salida:** al llegar a 100% el reloj se va, el edificio salta y le cruza un brillo, hasta 12 a la vez y sin brillo en gráficos bajos. Si fue por su propia mejora, sólo se va el reloj y queda el festejo dorado de siempre.
 - El panel del edificio muestra lo que rinde ahora, y la mejora muestra lo que rendirá sin déficit.
 - Tutorial: interrupción `captured_building` de `deploy_ffa`, una sola vez, con la primera captura.

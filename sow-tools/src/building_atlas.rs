@@ -13,7 +13,8 @@ const BUILDING_CELL_PX: u32 = 256;
 /// A city covers 2x2 tiles (about 190 CSS px of art), and its sheets hold ~470 px per level.
 const CITY_CELL_PX: u32 = 512;
 const CITY_COLUMNS: u32 = 4;
-const UNIT_CELL_PX: u32 = 64;
+/// A ship is one tile long (about 100 CSS px at full zoom); 128px gives crisp era detail.
+const UNIT_CELL_PX: u32 = 128;
 const BADGE_CELL_PX: u32 = 128;
 const GUTTER_PX: u32 = 2;
 const ART_MARGIN_PX: u32 = 2;
@@ -62,18 +63,23 @@ pub const BADGES: [&str; 27] = [
     "lod-sam",
     "lod-silo",
 ];
-/// Map movers, `assets/art/units/<name>.webp`, packed 4x2 in sow-render
-/// `MoverSpriteId` order (embedded in the game, never published).
-const UNITS: [&str; 7] = [
-    "transport-ship",
-    "trade-ship",
-    "warship",
-    "atom-bomb",
-    "sam-missile",
-    "hydrogen-bomb",
-    "mirv",
+/// Map mover atlas row order matching sow-render `MoverSpriteId::row`:
+/// 3 ship classes × 8 eras (24 rows) + 4 projectile rows = 28 rows.
+const SHIP_CLASSES: [&str; 3] = ["transport-ship", "trade-ship", "warship"];
+const SHIP_ERAS: [&str; 8] = [
+    "ancient",
+    "classical",
+    "medieval",
+    "renaissance",
+    "industrial",
+    "atomic",
+    "modern",
+    "future",
 ];
-const UNIT_COLUMNS: u32 = 4;
+const PROJECTILE_UNITS: [&str; 4] = ["atom-bomb", "sam-missile", "hydrogen-bomb", "mirv"];
+const UNIT_ROW_COUNT: u32 = (SHIP_CLASSES.len() * SHIP_ERAS.len() + PROJECTILE_UNITS.len()) as u32;
+/// Pictures in a unit sheet: facing N, NE, E, SE, S, SW, W and NW.
+const UNIT_FACINGS: u32 = 8;
 /// Runtime URLs the pipeline publishes the generated atlases under.
 const BUILDING_ATLAS_URL: &str = "gameplay/buildings/atlas.webp";
 const BADGE_ATLAS_URL: &str = "gameplay/icons/nameplate_status_atlas.webp";
@@ -267,7 +273,7 @@ pub fn pack(args: PackBuildingAtlasArgs) -> Result<(), Box<dyn Error + Send + Sy
         packed.atlas.height(),
         entries.len(),
         BADGES.len(),
-        UNITS.len(),
+        UNIT_ROW_COUNT,
     );
     Ok(())
 }
@@ -277,24 +283,101 @@ fn building_cell_px(kind: BuildingKind) -> u32 {
 }
 
 fn pack_units(args: &PackBuildingAtlasArgs) -> Result<(), Box<dyn Error + Send + Sync>> {
-    let rows = (UNITS.len() as u32).div_ceil(UNIT_COLUMNS);
     let mut grid = ImageBuffer::from_pixel(
-        UNIT_CELL_PX * UNIT_COLUMNS,
-        UNIT_CELL_PX * rows,
+        UNIT_CELL_PX * UNIT_FACINGS,
+        UNIT_CELL_PX * UNIT_ROW_COUNT,
         Rgba([0, 0, 0, 0]),
     );
-    for (index, name) in UNITS.iter().enumerate() {
-        let source = art_source(&args.art_root.join("units"), name)?;
-        let image = image::load_from_memory(&fs::read(&source)?)?.to_rgba8();
-        let index = index as u32;
-        image::imageops::overlay(
-            &mut grid,
-            &pixel_cell(&image, UNIT_CELL_PX)?,
-            i64::from(index % UNIT_COLUMNS * UNIT_CELL_PX),
-            i64::from(index / UNIT_COLUMNS * UNIT_CELL_PX),
-        );
+    let sheet_dir = args.art_root.join("unit-sheets");
+    let mut row = 0u32;
+    for class in SHIP_CLASSES {
+        for era in SHIP_ERAS {
+            let era_stem = format!("{class}-{era}");
+            let source = building_art_source(&sheet_dir, &era_stem)
+                .or_else(|| building_art_source(&sheet_dir, class))
+                .ok_or_else(|| format!("missing unit sheet for {era_stem} (and fallback {class})"))?;
+            let sheet = image::load_from_memory(&fs::read(&source)?)?.to_rgba8();
+            let cells =
+                unit_sheet_cells(&sheet).map_err(|error| format!("{}: {error}", source.display()))?;
+            for (column, cell) in cells.iter().enumerate() {
+                image::imageops::overlay(
+                    &mut grid,
+                    cell,
+                    i64::from(UNIT_CELL_PX) * column as i64,
+                    i64::from(UNIT_CELL_PX) * i64::from(row),
+                );
+            }
+            row += 1;
+        }
+    }
+    for name in PROJECTILE_UNITS {
+        let cells = if name == "sam-missile" {
+            let source = art_source(&args.art_root.join("units"), name)?;
+            let image = image::load_from_memory(&fs::read(&source)?)?.to_rgba8();
+            vec![pixel_cell(&image, UNIT_CELL_PX)?]
+        } else {
+            let source = building_art_source(&sheet_dir, name)
+                .ok_or_else(|| format!("missing unit sheet: {}", sheet_dir.join(name).display()))?;
+            let sheet = image::load_from_memory(&fs::read(&source)?)?.to_rgba8();
+            unit_sheet_cells(&sheet).map_err(|error| format!("{}: {error}", source.display()))?
+        };
+        for (column, cell) in cells.iter().enumerate() {
+            image::imageops::overlay(
+                &mut grid,
+                cell,
+                i64::from(UNIT_CELL_PX) * column as i64,
+                i64::from(UNIT_CELL_PX) * i64::from(row),
+            );
+        }
+        row += 1;
     }
     write_webp_if_changed(&grid, &args.generated_root.join("units-atlas.webp"))
+}
+
+/// Cuts a unit sheet into its facings. The unit turns about the centre of each picture, so all of
+/// them are trimmed and scaled alike: art is never recentred, or it would jump as the unit turns.
+fn unit_sheet_cells(
+    sheet: &RgbaImage,
+) -> Result<Vec<RgbaImage>, Box<dyn Error + Send + Sync>> {
+    let side = sheet.height();
+    if side == 0 || sheet.width() != side * UNIT_FACINGS {
+        return Err(format!(
+            "a unit sheet is one row of {UNIT_FACINGS} square pictures \
+             (N, NE, E, SE, S, SW, W, NW), not {}x{}",
+            sheet.width(),
+            side
+        )
+        .into());
+    }
+    let border = sheet
+        .enumerate_pixels()
+        .filter(|(_, _, pixel)| pixel.0[3] > ART_ALPHA_CUTOFF)
+        .map(|(x, y, _)| {
+            let x = x % side;
+            x.min(side - 1 - x).min(y).min(side - 1 - y)
+        })
+        .min()
+        .ok_or("art source image is fully transparent")?;
+    let art = side - border * 2;
+    let art_px = UNIT_CELL_PX - GUTTER_PX * 2 - ART_MARGIN_PX * 2;
+    let filter = if art < art_px {
+        FilterType::Nearest
+    } else {
+        FilterType::Lanczos3
+    };
+    let inset = i64::from((UNIT_CELL_PX - art_px) / 2);
+    Ok((0..UNIT_FACINGS)
+        .map(|facing| {
+            let picture =
+                image::imageops::crop_imm(sheet, facing * side + border, border, art, art)
+                    .to_image();
+            let picture = image::imageops::resize(&picture, art_px, art_px, filter);
+            let mut cell =
+                ImageBuffer::from_pixel(UNIT_CELL_PX, UNIT_CELL_PX, Rgba([0, 0, 0, 0]));
+            image::imageops::overlay(&mut cell, &picture, inset, inset);
+            cell
+        })
+        .collect())
 }
 
 /// One horizontal strip so the HUD can address a badge with a single CSS

@@ -4,7 +4,7 @@ fn ability_is_visible_to_player(owner_id: u16, affected: &[u16], my_id: u16) -> 
     my_id != 0 && (owner_id == my_id || affected.contains(&my_id))
 }
 
-fn naval_color(snap: &SimSnapshot, owner_id: u16) -> Option<[f32; 3]> {
+fn owner_color(snap: &SimSnapshot, owner_id: u16) -> Option<[f32; 3]> {
     snap.players.iter().find(|p| p.id == owner_id).map(|p| {
         sow_core::player::player_territory_rgb(
             p.player_type,
@@ -49,6 +49,8 @@ impl StreakBatch {
 
 struct Celebration {
     category: StreakCategory,
+    /// The defender, for captures.
+    owner: u16,
     hit: Milestone,
     world: [f32; 2],
     icon: CascadeIcon,
@@ -193,7 +195,6 @@ impl SowApp {
         let mut captured_tiles: BTreeMap<u16, (u32, f32, f32)> = BTreeMap::new();
         let mut naval_sinks = StreakBatch::default();
         let mut nuclear_detonations = StreakBatch::default();
-        let mut building_upgrades = StreakBatch::default();
         let mut captures_by_owner = BTreeMap::<u16, CaptureBatch>::new();
         let mut landing = None;
         let mut mirv_cursor = 0;
@@ -202,6 +203,10 @@ impl SowApp {
         let mut transport_landings = StreakBatch::default();
         let mut best_captured = None;
         let now_instant = Instant::now();
+        let played = self
+            .ui
+            .combat_streaks
+            .clock(self.sim.elapsed_ms(snap.tick));
         let map_w = self.sim.map_w.max(1);
         let vfx_blasts = crate::theme::dev_config::DevConfig::with(|dev| dev.vfx_blasts);
         self.sfx.sync_server_phase(&snap.phase);
@@ -480,7 +485,27 @@ impl SowApp {
                     self.sfx
                         .play_warship_spawned(now_instant, self.spatial_sound_params(x, y));
                 }
-                sow_core::game::GameEvent::NavalShot { owner_id, tile, .. } => {
+                sow_core::game::GameEvent::NavalShot {
+                    owner_id,
+                    source_fleet_id,
+                    tile,
+                    target_tile,
+                    ..
+                } => {
+                    let fog_on = crate::theme::dev_config::DevConfig::with(|dev| dev.fog_of_war);
+                    if vfx_blasts
+                        && !self.ui.app.settings_state.reduced_motion
+                        && ((my_id != 0 && owner_id == my_id) || !fog_on || self.sim.fog_visible.contains(tile))
+                    {
+                        self.ui.mover_scene.warship_muzzle_flash(
+                            Some(source_fleet_id),
+                            tile,
+                            target_tile,
+                            owner_id,
+                            map_w,
+                            now_instant,
+                        );
+                    }
                     if my_id != 0 && owner_id == my_id {
                         let x = tile % map_w;
                         let y = tile / map_w;
@@ -516,8 +541,8 @@ impl SowApp {
                     let ambient = (!involved || !(sunk || captured))
                         && self.show_ambient_naval_impact(snap, owner_id, x, y, now_instant);
                     if sunk && vfx_blasts && (involved || ambient) {
-                        let victim_rgb = naval_color(snap, target_owner)
-                            .or_else(|| naval_color(snap, owner_id))
+                        let victim_rgb = owner_color(snap, target_owner)
+                            .or_else(|| owner_color(snap, owner_id))
                             .unwrap_or(NAVAL_FX_COLOR);
                         self.ui.blast_scene.spawn_entity_death(
                             world[0],
@@ -528,6 +553,15 @@ impl SowApp {
                             3.0,
                             now_instant,
                         );
+                    } else if !sunk
+                        && !captured
+                        && vfx_blasts
+                        && !self.ui.app.settings_state.reduced_motion
+                        && (involved || ambient)
+                    {
+                        self.ui
+                            .blast_scene
+                            .spawn_splash(Splash::ShellHit, world, now_instant);
                     }
                     let new_receipt = if involved && (sunk || captured) {
                         self.show_naval_outcome(
@@ -763,6 +797,16 @@ impl SowApp {
                     level,
                     ..
                 } => {
+                    if vfx_blasts
+                        && let Some(color) = owner_color(snap, new_owner)
+                    {
+                        let world = crate::render::world::overlays::building_world_center(
+                            kind, tile_idx, map_w,
+                        );
+                        self.ui
+                            .blast_scene
+                            .raise_flag(kind, level, tile_idx, world, color, now_instant);
+                    }
                     if my_id == 0 || new_owner != my_id {
                         continue;
                     }
@@ -779,34 +823,6 @@ impl SowApp {
                         capture.prefer(&mut best_captured);
                     } else if self.sim.config.tutorial {
                         capture.prefer(&mut best_captured);
-                    }
-                }
-                sow_core::game::GameEvent::StructureReady { id, tile_idx, .. }
-                | sow_core::game::GameEvent::StructureUpgraded { id, tile_idx, .. } => {
-                    // Buildings are sorted by id. A queued level may already be building
-                    // by the end of the tick, so read its completing level from the prior snapshot.
-                    let instant =
-                        matches!(event, sow_core::game::GameEvent::StructureUpgraded { .. });
-                    let buildings = if instant {
-                        &snap.buildings
-                    } else if let Some(previous) = &self.sim.current_snapshot {
-                        &previous.buildings
-                    } else {
-                        continue;
-                    };
-                    if my_id != 0
-                        && let Ok(index) = buildings.binary_search_by_key(&id, |b| b.id)
-                    {
-                        let b = &buildings[index];
-                        if b.owner_id == my_id && b.level > 1 && b.under_construction != instant {
-                            building_upgrades.record(
-                                [
-                                    (tile_idx % map_w) as f32 + 0.5,
-                                    (tile_idx / map_w) as f32 + 0.5,
-                                ],
-                                CascadeIcon::Status(NameplateStatusSprite::UpgradeSparkle),
-                            );
-                        }
                     }
                 }
                 sow_core::game::GameEvent::NukeDetonated {
@@ -996,10 +1012,11 @@ impl SowApp {
                 owner,
                 batch.count,
                 (!batch.mixed).then_some(capture.kind),
-                now_instant,
+                played,
             ) {
                 Celebration {
                     category,
+                    owner,
                     hit,
                     world: capture.world(map_w),
                     icon: CascadeIcon::Building(capture.kind),
@@ -1013,6 +1030,19 @@ impl SowApp {
                 .consider(&mut winner, &self.ui, now_instant);
             }
         }
+        // An upgrade counts when the player buys it, never when a queue or the Council ends one.
+        let building_upgrades = self.ui.combat_streaks.upgrades_bought.take().map_or_else(
+            StreakBatch::default,
+            |(levels, tile)| StreakBatch {
+                count: levels,
+                world: [
+                    (tile % map_w) as f32 + 0.5,
+                    (tile / map_w) as f32 + 0.5,
+                ],
+                icon: Some(CascadeIcon::Status(NameplateStatusSprite::UpgradeSparkle)),
+                delay_secs: 0.0,
+            },
+        );
         for (category, batch) in [
             (StreakCategory::NuclearDetonation, nuclear_detonations),
             (StreakCategory::TransportLanding, transport_landings),
@@ -1023,10 +1053,11 @@ impl SowApp {
             if let Some(hit) =
                 self.ui
                     .combat_streaks
-                    .record_activity(category, 0, batch.count, now_instant)
+                    .record_activity(category, 0, batch.count, played)
             {
                 Celebration {
                     category,
+                    owner: 0,
                     hit,
                     world: batch.world,
                     icon,
@@ -1040,6 +1071,7 @@ impl SowApp {
         if let Some(c) = winner {
             let staged = self.ui.push_streak_callout(
                 c.category,
+                c.owner,
                 c.hit,
                 c.bonus,
                 c.world,
@@ -1119,7 +1151,7 @@ impl SowApp {
             WorldFeedback::Impact(WorldImpact {
                 tile_x: x,
                 tile_y: y,
-                color: naval_color(snap, owner_id).unwrap_or(NAVAL_FX_COLOR),
+                color: owner_color(snap, owner_id).unwrap_or(NAVAL_FX_COLOR),
                 cue_color: None,
                 start_time: now,
             }),

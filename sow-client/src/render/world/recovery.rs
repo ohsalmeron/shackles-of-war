@@ -3,13 +3,14 @@
 
 use std::collections::HashMap;
 
+use sow_core::building::{CityAnchor, owning_city_for_coord};
 use sow_core::engine::SowEngine;
 use sow_core::game::BuildingKind;
 use web_time::Instant;
 
 use crate::render::motion::{
-    BUILDING_DRAIN_SECS, BUILDING_REFILL_SECS, BuildingPowerMotion, building_drain_motion,
-    building_refill_motion,
+    BUILDING_CAPTURED_SECS, BUILDING_RESTORED_SECS, BuildingCaptureMotion,
+    building_captured_motion, building_restored_motion,
 };
 
 /// A capture older than this when first seen (a reload, a catch-up) skips its entrance.
@@ -17,10 +18,12 @@ const FRESH_TICKS: u64 = 10;
 
 struct Entry {
     since_tick: u64,
-    /// Share of its normal output it pays, `0..=1`.
-    share: f32,
+    /// Seconds until full output.
+    seconds: u32,
+    /// The City whose district it is in; that City's icon wears the clock from afar.
+    city: Option<u64>,
     entered: Option<Instant>,
-    /// Back to full output: when, and whether an upgrade got it there.
+    /// Back to full output: when, and whether its own upgrade got it there.
     left: Option<(Instant, bool)>,
     seen_tick: u64,
 }
@@ -30,11 +33,13 @@ pub(crate) struct CapturedRecovery {
     tick: Option<u64>,
     owner: u16,
     entries: HashMap<u64, Entry>,
+    /// The longest wait among the buildings each City covers.
+    city_seconds: HashMap<u64, u32>,
 }
 
 /// How to paint one recovering building this frame.
 pub(super) struct RecoveryPaint {
-    pub motion: BuildingPowerMotion,
+    pub motion: BuildingCaptureMotion,
     /// Seconds since it recovered by waiting; an upgrade has its own celebration.
     pub restored: Option<f32>,
 }
@@ -75,7 +80,8 @@ impl CapturedRecovery {
             }
             let fresh = || Entry {
                 since_tick: captured.since_tick,
-                share: 1.0,
+                seconds: 0,
+                city: None,
                 entered: (tick.saturating_sub(captured.since_tick) <= FRESH_TICKS).then_some(now),
                 left: None,
                 seen_tick: tick,
@@ -84,7 +90,7 @@ impl CapturedRecovery {
             if entry.since_tick != captured.since_tick {
                 *entry = fresh();
             }
-            entry.share = captured.recovery(tick) as f32;
+            entry.seconds = captured.seconds_left(tick);
             entry.seen_tick = tick;
         }
         self.entries.retain(|&id, entry| {
@@ -98,14 +104,38 @@ impl CapturedRecovery {
             let (left, _) = *entry
                 .left
                 .get_or_insert_with(|| (now, !engine.captured_buildings.contains_key(&id)));
-            now.saturating_duration_since(left).as_secs_f32() < BUILDING_REFILL_SECS
+            now.saturating_duration_since(left).as_secs_f32() < BUILDING_RESTORED_SECS
         });
-    }
 
-    pub(super) fn is_recovering(&self, id: u64) -> bool {
-        self.entries
-            .get(&id)
-            .is_some_and(|entry| entry.left.is_none())
+        self.city_seconds.clear();
+        if self.entries.is_empty() {
+            return;
+        }
+        let width = engine.state.map.width.max(1);
+        let cities: Vec<CityAnchor> = engine
+            .buildings
+            .iter()
+            .filter(|building| building.owner_id == my_id)
+            .filter_map(|building| CityAnchor::from_building(building, width))
+            .collect();
+        for (&id, entry) in &mut self.entries {
+            entry.city = mine(id)
+                .filter(|building| building.kind != BuildingKind::City)
+                .and_then(|building| {
+                    owning_city_for_coord(
+                        my_id,
+                        building.tile_idx % width,
+                        building.tile_idx / width,
+                        &cities,
+                        &engine.state.config,
+                    )
+                })
+                .map(|city| city.id);
+            if let Some(city) = entry.city.filter(|_| entry.left.is_none()) {
+                let longest = self.city_seconds.entry(city).or_default();
+                *longest = (*longest).max(entry.seconds);
+            }
+        }
     }
 
     #[inline]
@@ -122,23 +152,49 @@ impl CapturedRecovery {
         let age = |since: Instant| now.saturating_duration_since(since).as_secs_f32();
         if let Some((left, upgraded)) = entry.left {
             let elapsed = age(left);
-            if reduced_motion || elapsed >= BUILDING_REFILL_SECS {
+            if reduced_motion || elapsed >= BUILDING_RESTORED_SECS {
                 return None;
             }
             return Some(RecoveryPaint {
-                motion: building_refill_motion(elapsed, entry.share, upgraded),
+                motion: building_restored_motion(elapsed, upgraded),
                 restored: (!upgraded).then_some(elapsed),
             });
         }
         let motion = match entry.entered.map(age) {
-            Some(elapsed) if !reduced_motion && elapsed < BUILDING_DRAIN_SECS => {
-                building_drain_motion(elapsed, entry.share)
+            Some(elapsed) if !reduced_motion && elapsed < BUILDING_CAPTURED_SECS => {
+                building_captured_motion(elapsed)
             }
-            _ => BuildingPowerMotion::still(entry.share),
+            _ => BuildingCaptureMotion::REST,
         };
         Some(RecoveryPaint {
             motion,
             restored: None,
         })
+    }
+
+    /// The clock a building wears, as its size (1 at rest) and the seconds left. `from_afar`,
+    /// where buildings are icons, a City wears the only clock for everything it covers.
+    pub(super) fn clock(
+        &self,
+        id: u64,
+        painted: Option<&RecoveryPaint>,
+        from_afar: bool,
+    ) -> Option<(f32, u32)> {
+        if self.entries.is_empty() {
+            return None;
+        }
+        let own = painted
+            .zip(self.entries.get(&id))
+            .filter(|(_, entry)| !from_afar || entry.city.is_none())
+            .map(|(paint, entry)| (paint.motion.clock, entry.seconds));
+        let district = from_afar
+            .then(|| self.city_seconds.get(&id))
+            .flatten()
+            .map(|&seconds| (1.0, seconds));
+        match (own, district) {
+            (Some(own), Some(district)) => Some((1.0, own.1.max(district.1))),
+            (own, district) => own.or(district),
+        }
+        .filter(|(size, _)| *size > 0.01)
     }
 }

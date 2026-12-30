@@ -913,6 +913,74 @@ fn frontier_owner(packed: u32) -> u32 {
 
 // Owner texture bit 27: a tile in this 3x3 neighborhood is still ramping in.
 const CAPTURE_NEAR_BIT: u32 = 1u << 27u;
+// Owner texture bit 28: active radioactive fallout on this land tile.
+const FALLOUT_BIT: u32 = 1u << 28u;
+const FALLOUT_TICK_MASK: u32 = 0x3FFFFFFFu;
+
+fn apply_radioactive_fallout(
+    base: vec3<f32>,
+    cell: vec2<i32>,
+    world_pos: vec2<f32>,
+    pixel_world: f32,
+    owned: bool,
+) -> vec3<f32> {
+    let f = textureLoad(clock_texture, cell, 0);
+    let start_packed = f.z;
+    let start = start_packed & FALLOUT_TICK_MASK;
+    if start == 0u {
+        return base;
+    }
+    let kind = (start_packed >> 30u) & 3u;
+    let dur = max(f32(f.w & 0xFFFFu), 1.0);
+    let r_norm = f32(f.w >> 16u) / 65535.0;
+    let now = flash_now();
+    if now < start {
+        return base;
+    }
+    let progress = clamp(f32(now - start) / dur, 0.0, 1.0);
+    if progress >= 1.0 {
+        return base;
+    }
+    let heat = 1.0 - progress;
+    let hydrogen = kind == 2u;
+    let motion = select(0.0, globals.time, globals.relief_water_time > 0.0);
+
+    // Organic animated broil + per-cell Geiger sparkle (procedural dissolve).
+    let n1 = sin(world_pos.x * 0.42 + motion * 0.9) * cos(world_pos.y * 0.42 - motion * 0.7);
+    let n2 = sin((world_pos.x + world_pos.y) * 0.85 - motion * 1.45) * 0.5
+           + cos((world_pos.x - world_pos.y) * 0.68 + motion * 1.15) * 0.5;
+    let broil = clamp(0.5 + 0.28 * n1 + 0.22 * n2, 0.0, 1.0);
+    let fine = material_hash(vec2<f32>(cell) + vec2<f32>(floor(world_pos * 2.0) * 0.13));
+
+    // Outer rim retreats inward over time with irregular patchy tendrils.
+    let radial = pow(clamp(1.0 - r_norm, 0.0, 1.0), 0.72);
+    let survival = heat * (0.62 + 0.58 * radial) - (1.0 - broil) * 0.26 - fine * 0.12;
+    let mask = smoothstep(0.0, 0.22, survival) * (1.0 - smoothstep(0.84, 1.0, r_norm - heat * 0.12));
+    if mask <= 0.002 {
+        return base;
+    }
+
+    let cell_seed = material_hash(vec2<f32>(cell));
+    let pulse_phase = motion * (3.2 + cell_seed * 4.5) + cell_seed * 31.4;
+    let geiger_raw = max(0.0, sin(pulse_phase) * sin(pulse_phase * 1.73 + 1.1));
+    let geiger = pow(geiger_raw, 4.0) * (0.35 + 0.65 * heat) * (1.0 - smoothstep(0.35, 1.2, pixel_world));
+
+    // Toxic green for Atom / MIRV, electric Cherenkov blue for Hydrogen.
+    let stain_col = select(vec3<f32>(0.08, 0.22, 0.04), vec3<f32>(0.03, 0.12, 0.30), hydrogen);
+    let glow_col = select(vec3<f32>(0.36, 0.92, 0.16), vec3<f32>(0.18, 0.68, 1.00), hydrogen);
+    let spark_col = select(vec3<f32>(0.82, 1.00, 0.42), vec3<f32>(0.68, 0.94, 1.00), hydrogen);
+
+    // Slightly softer stain over reconquered territory so owner borders stay readable.
+    let owned_atten = select(1.0, 0.78, owned);
+    let stain_amt = mask * (0.28 + 0.34 * heat) * owned_atten;
+    let vein = smoothstep(0.42, 0.86, broil) * mask * (0.18 + 0.32 * heat) * owned_atten;
+    var out = mix(base, stain_col, clamp(stain_amt * 0.68, 0.0, 0.62));
+    out = out + glow_col * (vein * 0.48 + mask * 0.09 * heat * owned_atten);
+    out = out + spark_col * (geiger * mask * 0.65 * owned_atten);
+    let rim = smoothstep(0.04, 0.22, survival) * (1.0 - smoothstep(0.22, 0.44, survival));
+    out = out + glow_col * (rim * 0.24 * heat * owned_atten);
+    return out;
+}
 const CAPTURE_RAMP_UNITS: f32 = 256.0;
 // 2^16 minus a little more than CAPTURE_WAVE_MAX_UNITS in map_renderer/gpu.rs.
 const CAPTURE_WAITING_UNITS: f32 = 49152.0;
@@ -1773,11 +1841,6 @@ fn shade_map(in: VertexOutput) -> vec3<f32> {
             base_color = base_color * mix(1.0, heartbeat, flash_val);
         }
 
-        // Pointed-at territory: a gentle lift.
-        if owner_id == u32(globals.dialog_border.z) {
-            base_color = mix(base_color, vec3<f32>(1.0), 0.07);
-        }
-
         // ── Dialog Terms Interior Shimmer (requesting entity glows softly) ──
         if globals.dialog_border.x > 0.0 && owner_id == u32(globals.dialog_border.x) {
             let dialog_time = select(globals.time, globals.preview_time, globals.preview_effect == 7.0);
@@ -1873,7 +1936,7 @@ fn shade_map(in: VertexOutput) -> vec3<f32> {
     }
     let focused = owner_id > 0u && owner_id == u32(globals.dialog_border.z);
     if focused {
-        thickness += 0.12;
+        thickness += 0.20;
     }
 
     var border_owner = owner_id;
@@ -1999,12 +2062,26 @@ fn shade_map(in: VertexOutput) -> vec3<f32> {
                             border_albedo = mix(border_albedo, shimmer, energy_t * globals.shader_params[__MAP_BORDER_CONTESTED_STRENGTH__].x);
                         }
                     }
-                    // Pointed-at territory: its own colour, lit up, with a short flash on entry.
-                    // Below the attack and traitor reds, which must stay readable.
+                    // Pointed-at territory: beveled luminous enamel border with outer seam glint,
+                    // inner contrast bevel and traveling sheen (interior fill untouched). Below attack/traitor reds.
                     if border_owner == u32(globals.dialog_border.z) {
-                        let lit = mix(srgb_to_linear(owner_albedo(border_owner)), vec3<f32>(1.0), 0.35);
-                        let entry = 1.0 - smoothstep_safe(0.0, 0.25, globals.dialog_border.w);
-                        border_albedo = mix(mix(border_albedo, lit, 0.85), vec3<f32>(1.0), entry * 0.7);
+                        let own_lin = srgb_to_linear(owner_albedo(border_owner));
+                        let edge_u = clamp(min_border_dist / max(thickness, 0.001), 0.0, 1.0);
+                        let seam_glint = 1.0 - smoothstep_safe(0.0, 0.22, edge_u);
+                        let core_band = 1.0 - smoothstep_safe(0.18, 0.62, edge_u);
+                        let inner_bevel = smoothstep_safe(0.58, 0.80, edge_u) * (1.0 - smoothstep_safe(0.86, 1.0, edge_u));
+                        let motion = select(0.0, globals.time, globals.relief_water_time > 0.0);
+                        let sheen_wave = pow(sin((world_x * 0.14 - world_y * 0.11) - motion * 2.6) * 0.5 + 0.5, 4.0);
+                        let entry = 1.0 - smoothstep_safe(0.0, 0.22, globals.dialog_border.w);
+                        let enamel = mix(own_lin, vec3<f32>(1.0), 0.44);
+                        let hot_core = mix(own_lin, vec3<f32>(1.0), 0.74);
+                        let outer_rim = mix(own_lin, vec3<f32>(1.0), 0.88);
+                        let dark_rim = own_lin * 0.24;
+                        border_albedo = mix(border_albedo, enamel, 0.92);
+                        border_albedo = mix(border_albedo, hot_core, core_band * (0.72 + 0.28 * sheen_wave));
+                        border_albedo = mix(border_albedo, outer_rim, seam_glint * 0.75);
+                        border_albedo = mix(border_albedo, dark_rim, inner_bevel * 0.72);
+                        border_albedo = mix(border_albedo, vec3<f32>(1.0), clamp(entry * 0.75 + sheen_wave * core_band * 0.30, 0.0, 0.94));
                     }
                     // ── Attack Border Flash (red flash on click) ──
                     if globals.shader_params[__MAP_ATTACK_FLASH_ENABLED__].x > 0.5 && globals.attack_flash_t > 0.0 && border_owner == u32(globals.attack_flash_target) {
@@ -2056,6 +2133,16 @@ fn shade_map(in: VertexOutput) -> vec3<f32> {
             is_shore_edge,
             min_shore_dist,
             shore_thickness
+        );
+    }
+
+    if paint_land && (owner_packed & FALLOUT_BIT) != 0u {
+        base_color = apply_radioactive_fallout(
+            base_color,
+            pixel_coords,
+            in.world,
+            pixel_world,
+            owner_id > 0u,
         );
     }
 

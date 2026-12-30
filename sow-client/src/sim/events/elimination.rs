@@ -27,9 +27,9 @@ impl SowApp {
         wx: f32,
         wy: f32,
         victim_type: sow_core::player::PlayerType,
-        gender: Option<sow_data::geo_entities::Gender>,
         has_gold_reward: bool,
         pre_secs: f32,
+        sim_ms: f64,
         now_instant: web_time::Instant,
     ) {
         let had_rampage = self.ui.combat_streaks.earned_rampage();
@@ -37,9 +37,9 @@ impl SowApp {
             wx,
             wy,
             victim_type,
-            gender,
             has_gold_reward,
             pre_secs,
+            sim_ms,
             now_instant,
         );
         let streak = self.ui.combat_streaks.kill_streak(victim_type);
@@ -206,25 +206,20 @@ impl SowApp {
                 climax_delay,
             );
             if conqueror_id == my_id {
-                let leader_gender = snap
-                    .players
-                    .iter()
-                    .find(|p| p.id == my_id)
-                    .and_then(|me| me.leader.character().gender);
                 if victim.is_some() {
                     self.record_combat_kill_feedback(
                         anim_x,
                         anim_y,
                         victim_type,
-                        leader_gender,
                         reward_data.is_some(),
                         pre_secs,
+                        self.sim.elapsed_ms(snap.tick),
                         now_instant,
                     );
                 }
             }
             if player_id == my_id {
-                self.ui.reset_kill_streaks();
+                self.ui.combat_streaks.end_streaks();
                 // Only the viewer's own defeat kicks the screen; haptics ride the elimination cue.
                 let dpr = (crate::web_canvas::device_pixel_ratio() as f32).max(1.0);
                 self.ui.blast_scene.kick_camera(6.5 * dpr, now_instant);

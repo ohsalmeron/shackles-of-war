@@ -465,6 +465,7 @@ impl SowApp {
             crate::render::world::overlays::warship_at_pointer(
                 snapshot,
                 &self.sim,
+                &self.ui.mover_scene,
                 &self.input,
                 x,
                 y,
@@ -518,10 +519,10 @@ impl SowApp {
             let now = web_time::Instant::now();
             let map_w = self.sim.map_w.max(1);
             for fleet in snapshot.fleets.iter().filter(|f| unit_ids.contains(&f.id)) {
-                let (x, y) = crate::render::world::movers::tile_to_world(fleet.current_tile, map_w);
+                let (hull, _) = self.ui.mover_scene.fleet_pose(fleet, map_w);
                 self.ui
                     .mover_scene
-                    .warship_launch_pulse([x, y], fleet.owner_id, now);
+                    .warship_launch_pulse(hull, fleet.owner_id, now);
             }
         }
         self.send_intent(sow_core::protocol::GameplayIntent::MoveWarships {
@@ -2004,6 +2005,10 @@ impl SowApp {
         }
         if target.owner == target.my_id {
             // Conquest starts outside the border; a tap on your own land only acknowledges.
+            if let Some(snapshot) = self.sim.current_snapshot.as_ref() {
+                let sim_ms = self.sim.elapsed_ms(snapshot.tick);
+                self.ui.combat_streaks.hold_attack_combos(sim_ms);
+            }
             self.sfx.play_tap_idle(web_time::Instant::now());
             return;
         }

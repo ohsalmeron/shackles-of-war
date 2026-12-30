@@ -540,6 +540,7 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
   let devSidebarOpen = false;
   let devToolsSchemaKey = "";
   let devTab = "";
+  let devOnlyDirty = false;
   let devControlIndex: Record<string, HTMLElement> = Object.create(null);
   let devStepTimer = 0;
   let devResetTimer = 0;
@@ -2626,10 +2627,12 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
       "    </button>" +
       '    <div class="sow-hud__dev-menu" id="sow-hud-dev-menu" hidden>' +
       '      <button type="button" data-command="dev_copy_settings">Copiar ajustes JSON</button>' +
+      '      <button type="button" data-command="dev_import_settings">Importar ajustes JSON</button>' +
       '      <button type="button" data-command="dev_vfx_all" data-on="1">All effects on</button>' +
       '      <button type="button" data-command="dev_vfx_all" data-on="0">All effects off</button>' +
       '      <button type="button" data-command="dev_reset_all" id="sow-hud-dev-reset-all">Reset all</button>' +
       "    </div>" +
+      '    <input type="file" id="sow-hud-dev-import-input" accept=".json,application/json" hidden>' +
       "  </div>" +
       '  <div class="sow-hud__dev-category-bar">' +
       '    <label class="sow-hud__dev-category-label" for="sow-hud-dev-category-select">' +
@@ -2653,10 +2656,13 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
       '  <div class="sow-hud__dev-search-bar">' +
       hudIcon("search", "sow-hud__dev-search-icon") +
       '    <input class="sow-hud__dev-search sow-control-search__input" type="search" data-dev-search placeholder="Search" aria-label="Find shader setting">' +
+      '    <button type="button" class="sow-hud__dev-dirty-filter" id="sow-hud-dev-dirty-filter" data-command="dev_toggle_dirty" aria-pressed="false">Modified</button>' +
       "  </div>" +
       '  <div class="sow-hud__sheet-body sow-hud__dev-body">' +
       '    <div class="sow-hud__dev-perf-actions" id="sow-hud-dev-perf-actions" hidden><button type="button" class="sow-hud__dev-perf-open" id="sow-hud-dev-perf-open">Live Profiler (Shift+F3)</button></div>' +
       '    <div class="sow-hud__dev-perf" id="sow-hud-dev-perf" role="group" aria-label="Frame cost switches" hidden></div>' +
+      '    <div class="sow-hud__dev-presets" id="sow-hud-dev-presets" role="group" aria-label="Post-process presets" hidden></div>' +
+      '    <div class="sow-hud__dev-curve" id="sow-hud-dev-curve" hidden></div>' +
       '    <div class="sow-hud__dev-controls" id="sow-hud-dev-controls"></div>' +
       "  </div>" +
       "</aside>" +
@@ -3301,6 +3307,12 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
         const devBody =
           hudRefs!.devSidebar.querySelector<HTMLElement>(".sow-hud__dev-body");
         if (devBody) devBody.scrollTop = 0;
+        return;
+      }
+      if (target instanceof HTMLInputElement && target.id === "sow-hud-dev-import-input") {
+        const file = target.files && target.files[0];
+        target.value = "";
+        if (file) importDevSettingsFile(file);
       }
     });
     hudDevLayer!.addEventListener("pointerdown", function (event) {
@@ -5565,8 +5577,11 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
       let sparklesHtml = "";
       for (let j = 0; j < offsets.length; j++) {
         const [dx, dy, delay] = offsets[j];
+        const starCls = j % 2 === 0 ? " sow-hud__celebration-sparkle--star" : "";
         sparklesHtml +=
-          '<span class="sow-hud__celebration-sparkle" style="--dx:' +
+          '<span class="sow-hud__celebration-sparkle' +
+          starCls +
+          '" style="--dx:' +
           dx +
           "px;--dy:" +
           dy +
@@ -5576,7 +5591,9 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
       }
 
       container.innerHTML =
+        '<span class="sow-hud__celebration-beam"></span>' +
         '<span class="sow-hud__celebration-ring"></span>' +
+        '<span class="sow-hud__celebration-ring sow-hud__celebration-ring--outer"></span>' +
         sparklesHtml +
         '<div class="sow-hud__celebration-badge">' +
         '<span class="sow-hud__celebration-badge-thumb" aria-hidden="true">' +
@@ -5596,7 +5613,7 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
       setTimeout(function () {
         container.remove();
         activeCelebrations.delete(celebrationKey);
-      }, 1200);
+      }, 1300);
     }
   }
 
@@ -7160,6 +7177,385 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
     });
   }
 
+  const DEV_POST_PRESETS: Array<{
+    id: string;
+    label: string;
+    values: Record<string, boolean | number | number[]>;
+  }> = [
+    {
+      id: "off",
+      label: "Off",
+      values: {},
+    },
+    {
+      id: "clean",
+      label: "Clean Polish",
+      values: {
+        "post.enabled": true,
+        "post.tonemap": 0,
+        "post.curve.blacks": -0.04,
+        "post.curve.midtones": 0.02,
+        "post.curve.highlights": 0.04,
+        "post.vibrance": 0.1,
+        "post.sharpen": 0.14,
+        "post.vignette.strength": 0.16,
+        "post.bloom.strength": 0.24,
+        "post.bloom.threshold": 0.72,
+      },
+    },
+    {
+      id: "civ6",
+      label: "Civ VI Painterly",
+      values: {
+        "post.enabled": true,
+        "post.tonemap": 0,
+        "post.lut.preset": 1,
+        "post.lut.strength": 0.55,
+        "post.highlight_rolloff": 0.16,
+        "post.curve.blacks": -0.03,
+        "post.curve.highlights": 0.04,
+        "post.temperature": 0.05,
+        "post.vibrance": 0.12,
+        "post.haze.strength": 0.1,
+        "post.haze.height": 0.42,
+        "post.haze.color": [0.86, 0.9, 0.95, 1],
+        "post.sharpen": 0.12,
+        "post.vignette.strength": 0.2,
+        "post.grain": 0.01,
+        "post.bloom.strength": 0.3,
+        "post.bloom.threshold": 0.68,
+        "post.bloom.radius": 1.7,
+      },
+    },
+    {
+      id: "atlas",
+      label: "Sunlit Atlas",
+      values: {
+        "post.enabled": true,
+        "post.tonemap": 0,
+        "post.lut.preset": 2,
+        "post.lut.strength": 0.5,
+        "post.curve.shadows": 0.05,
+        "post.curve.highlights": 0.05,
+        "post.temperature": 0.08,
+        "post.vibrance": 0.08,
+        "post.haze.strength": 0.12,
+        "post.haze.color": [0.94, 0.9, 0.82, 1],
+        "post.vignette.strength": 0.22,
+        "post.grain": 0.014,
+        "post.bloom.strength": 0.26,
+        "post.bloom.threshold": 0.7,
+      },
+    },
+    {
+      id: "cinema",
+      label: "Cinematic",
+      values: {
+        "post.enabled": true,
+        "post.tonemap": 0,
+        "post.lut.preset": 3,
+        "post.lut.strength": 0.55,
+        "post.contrast": 1.06,
+        "post.curve.blacks": -0.07,
+        "post.curve.shadows": -0.03,
+        "post.curve.highlights": 0.06,
+        "post.vibrance": 0.12,
+        "post.haze.strength": 0.1,
+        "post.vignette.strength": 0.28,
+        "post.bloom.strength": 0.42,
+        "post.bloom.threshold": 0.64,
+        "post.bloom.radius": 2.0,
+      },
+    },
+    {
+      id: "atmosphere",
+      label: "Bloom & Vignette",
+      values: {
+        "post.enabled": true,
+        "post.tonemap": 0,
+        "post.haze.strength": 0.12,
+        "post.haze.height": 0.45,
+        "post.vignette.strength": 0.26,
+        "post.vignette.inner": 0.46,
+        "post.vignette.outer": 0.92,
+        "post.bloom.strength": 0.45,
+        "post.bloom.threshold": 0.62,
+        "post.bloom.radius": 1.9,
+        "post.sharpen": 0.1,
+      },
+    },
+  ];
+
+  const DEV_CURVE_KNOTS: ReadonlyArray<{
+    id: string;
+    label: string;
+    x: number;
+    base: number;
+    scale: number;
+    minY: number;
+    maxY: number;
+  }> = [
+    { id: "post.curve.blacks", label: "Blk", x: 0, base: 0, scale: 0.25, minY: -0.125, maxY: 0.125 },
+    { id: "post.curve.shadows", label: "Shd", x: 0.25, base: 0.25, scale: 0.32, minY: 0.02, maxY: 0.65 },
+    { id: "post.curve.midtones", label: "Mid", x: 0.5, base: 0.5, scale: 0.35, minY: 0.12, maxY: 0.88 },
+    { id: "post.curve.highlights", label: "Hi", x: 0.75, base: 0.75, scale: 0.32, minY: 0.35, maxY: 0.98 },
+    { id: "post.curve.whites", label: "Wht", x: 1, base: 1, scale: 0.25, minY: 0.875, maxY: 1.125 },
+  ];
+
+  function fritschTangent(dl: number, dr: number): number {
+    if (dl * dr <= 0) return 0;
+    const m = 0.5 * (dl + dr);
+    const lim = 3 * Math.min(Math.abs(dl), Math.abs(dr));
+    return Math.max(-lim, Math.min(lim, m));
+  }
+
+  function evalToneCurveJs(xIn: number, ys: number[]): number {
+    const x = Math.max(0, Math.min(1, xIn));
+    const d0 = (ys[1] - ys[0]) * 4;
+    const d1 = (ys[2] - ys[1]) * 4;
+    const d2 = (ys[3] - ys[2]) * 4;
+    const d3 = (ys[4] - ys[3]) * 4;
+    const m = [
+      d0,
+      fritschTangent(d0, d1),
+      fritschTangent(d1, d2),
+      fritschTangent(d2, d3),
+      d3,
+    ];
+    let idx = 0;
+    if (x >= 0.75) idx = 3;
+    else if (x >= 0.5) idx = 2;
+    else if (x >= 0.25) idx = 1;
+    const t = (x - idx * 0.25) * 4;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    const h00 = 2 * t3 - 3 * t2 + 1;
+    const h10 = t3 - 2 * t2 + t;
+    const h01 = -2 * t3 + 3 * t2;
+    const h11 = t3 - t2;
+    return Math.max(
+      0,
+      Math.min(1, h00 * ys[idx] + h10 * 0.25 * m[idx] + h01 * ys[idx + 1] + h11 * 0.25 * m[idx + 1]),
+    );
+  }
+
+  function ensureDevCurveWidget(host: HTMLElement): void {
+    if (host.dataset.curveBuilt === "1") return;
+    host.dataset.curveBuilt = "1";
+    const W = 240;
+    const H = 128;
+    const PAD_X = 12;
+    const PAD_Y = 10;
+    const PLOT_W = W - PAD_X * 2;
+    const PLOT_H = H - PAD_Y * 2;
+    let grid = "";
+    for (let i = 0; i <= 4; i++) {
+      const gx = (PAD_X + (PLOT_W * i) / 4).toFixed(1);
+      const gy = (PAD_Y + (PLOT_H * i) / 4).toFixed(1);
+      grid +=
+        '<line x1="' + gx + '" y1="' + PAD_Y + '" x2="' + gx + '" y2="' + (PAD_Y + PLOT_H) + '" class="sow-hud__dev-curve-grid"/>' +
+        '<line x1="' + PAD_X + '" y1="' + gy + '" x2="' + (PAD_X + PLOT_W) + '" y2="' + gy + '" class="sow-hud__dev-curve-grid"/>';
+    }
+    const handles = DEV_CURVE_KNOTS.map(function (k, idx) {
+      const cx = (PAD_X + k.x * PLOT_W).toFixed(1);
+      const cy = (PAD_Y + (1 - k.base) * PLOT_H).toFixed(1);
+      return (
+        '<g class="sow-hud__dev-curve-node" data-curve-idx="' + idx + '">' +
+        '<circle class="sow-hud__dev-curve-hit" cx="' + cx + '" cy="' + cy + '" r="10"/>' +
+        '<circle class="sow-hud__dev-curve-handle" cx="' + cx + '" cy="' + cy + '" r="4.5"/>' +
+        '<text class="sow-hud__dev-curve-tag" x="' + cx + '" y="' + (H - 1.5) + '" text-anchor="middle">' + k.label + "</text>" +
+        "</g>"
+      );
+    }).join("");
+    host.innerHTML =
+      '<div class="sow-hud__dev-curve-head">' +
+      '<span class="sow-hud__dev-curve-title">Tone Curve</span>' +
+      '<button type="button" class="sow-hud__dev-curve-reset" data-command="dev_curve_reset">Reset curve</button>' +
+      "</div>" +
+      '<svg class="sow-hud__dev-curve-svg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="5-point tone curve">' +
+      '<defs><linearGradient id="sow-curve-fill" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="rgba(226, 184, 87, 0.28)"/>' +
+      '<stop offset="100%" stop-color="rgba(226, 184, 87, 0.02)"/>' +
+      "</linearGradient></defs>" +
+      grid +
+      '<line x1="' + PAD_X + '" y1="' + (PAD_Y + PLOT_H) + '" x2="' + (PAD_X + PLOT_W) + '" y2="' + PAD_Y + '" class="sow-hud__dev-curve-diag"/>' +
+      '<path class="sow-hud__dev-curve-area" d="" fill="url(#sow-curve-fill)"/>' +
+      '<path class="sow-hud__dev-curve-line" d="" fill="none"/>' +
+      handles +
+      "</svg>";
+
+    const svg = host.querySelector<SVGSVGElement>(".sow-hud__dev-curve-svg");
+    if (!svg) return;
+    let dragIdx: number | null = null;
+    const setKnotValue = function (idx: number, val: number) {
+      const knot = DEV_CURVE_KNOTS[idx];
+      if (!knot) return;
+      const clamped = Number(Math.max(-0.5, Math.min(0.5, val)).toFixed(2));
+      const cfg = (hudState && hudState.hud && hudState.hud.dev_tools && hudState.hud.dev_tools.config) || {};
+      if (!cfg["post.enabled"]) {
+        cfg["post.enabled"] = true;
+        send("set_dev_config", { field: "post.enabled", value: true });
+        saveDevOverride("post.enabled", true);
+      }
+      cfg[knot.id] = clamped;
+      send("set_dev_config", { field: knot.id, value: clamped });
+      saveDevOverride(knot.id, clamped);
+      updateDevCurveWidget(host, cfg);
+    };
+    const valueFromPointer = function (idx: number, clientY: number): number {
+      const knot = DEV_CURVE_KNOTS[idx];
+      const rect = svg.getBoundingClientRect();
+      if (!rect.height) return 0;
+      const svgY = ((clientY - rect.top) / rect.height) * H;
+      const normY = 1 - (svgY - PAD_Y) / PLOT_H;
+      return (normY - knot.base) / knot.scale;
+    };
+    svg.addEventListener("pointerdown", function (event) {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const node = target.closest<SVGGElement>("[data-curve-idx]");
+      if (!node) return;
+      const idx = Number(node.dataset.curveIdx);
+      if (!Number.isFinite(idx) || idx < 0 || idx >= DEV_CURVE_KNOTS.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dragIdx = idx;
+      try {
+        svg.setPointerCapture(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+      setKnotValue(idx, valueFromPointer(idx, event.clientY));
+    });
+    svg.addEventListener("pointermove", function (event) {
+      if (dragIdx === null) return;
+      event.preventDefault();
+      setKnotValue(dragIdx, valueFromPointer(dragIdx, event.clientY));
+    });
+    const endDrag = function (event: PointerEvent) {
+      if (dragIdx === null) return;
+      dragIdx = null;
+      try {
+        svg.releasePointerCapture(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+    };
+    svg.addEventListener("pointerup", endDrag);
+    svg.addEventListener("pointercancel", endDrag);
+    svg.addEventListener("dblclick", function (event) {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const node = target.closest<SVGGElement>("[data-curve-idx]");
+      if (!node) return;
+      const idx = Number(node.dataset.curveIdx);
+      if (Number.isFinite(idx)) setKnotValue(idx, 0);
+    });
+  }
+
+  function updateDevCurveWidget(
+    host: HTMLElement,
+    config: Record<string, boolean | number | number[]>,
+  ): void {
+    const PAD_X = 12;
+    const PAD_Y = 10;
+    const PLOT_W = 240 - PAD_X * 2;
+    const PLOT_H = 128 - PAD_Y * 2;
+    const ys = DEV_CURVE_KNOTS.map(function (k) {
+      const raw = Number(config[k.id]);
+      const v = Number.isFinite(raw) ? raw : 0;
+      return k.base + v * k.scale;
+    });
+    const clampedYs = ys.map(function (y, i) {
+      return i === 0 || i === 4 ? y : Math.max(DEV_CURVE_KNOTS[i].minY, Math.min(DEV_CURVE_KNOTS[i].maxY, y));
+    });
+    let lineD = "";
+    const steps = 48;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const y = evalToneCurveJs(u, clampedYs);
+      const px = (PAD_X + u * PLOT_W).toFixed(1);
+      const py = (PAD_Y + (1 - y) * PLOT_H).toFixed(1);
+      lineD += (i === 0 ? "M" : "L") + px + "," + py;
+    }
+    const linePath = host.querySelector<SVGPathElement>(".sow-hud__dev-curve-line");
+    const areaPath = host.querySelector<SVGPathElement>(".sow-hud__dev-curve-area");
+    if (linePath) linePath.setAttribute("d", lineD);
+    if (areaPath) {
+      areaPath.setAttribute(
+        "d",
+        lineD + "L" + (PAD_X + PLOT_W) + "," + (PAD_Y + PLOT_H) + "L" + PAD_X + "," + (PAD_Y + PLOT_H) + "Z",
+      );
+    }
+    DEV_CURVE_KNOTS.forEach(function (k, idx) {
+      const node = host.querySelector<SVGGElement>('[data-curve-idx="' + idx + '"]');
+      if (!node) return;
+      const displayY = Math.max(0, Math.min(1, evalToneCurveJs(k.x, clampedYs)));
+      const cy = (PAD_Y + (1 - displayY) * PLOT_H).toFixed(1);
+      const hit = node.querySelector<SVGCircleElement>(".sow-hud__dev-curve-hit");
+      const handle = node.querySelector<SVGCircleElement>(".sow-hud__dev-curve-handle");
+      if (hit) hit.setAttribute("cy", cy);
+      if (handle) handle.setAttribute("cy", cy);
+      const val = Number(config[k.id]) || 0;
+      node.dataset.dirty = Math.abs(val) > 0.005 ? "true" : "false";
+    });
+  }
+
+  function applyDevPostPreset(presetId: string): void {
+    const preset = DEV_POST_PRESETS.find(function (item) {
+      return item.id === presetId;
+    });
+    const devTools = hudState && hudState.hud && hudState.hud.dev_tools;
+    const schema = (devTools && devTools.schema) || [];
+    if (!preset || schema.length === 0) return;
+    schema.forEach(function (def) {
+      if (def.id.indexOf("post.") !== 0) return;
+      const next = Object.prototype.hasOwnProperty.call(preset.values, def.id)
+        ? preset.values[def.id]
+        : def.default;
+      if (next !== undefined) {
+        send("set_dev_config", { field: def.id, value: next });
+        saveDevOverride(def.id, next);
+      }
+    });
+  }
+
+  function importDevSettingsFile(file: File): void {
+    const reader = new FileReader();
+    reader.onload = function () {
+      try {
+        const parsed = JSON.parse(String(reader.result || "{}"));
+        const source =
+          parsed && typeof parsed === "object" && parsed.changes && typeof parsed.changes === "object"
+            ? parsed.changes
+            : parsed;
+        if (!source || typeof source !== "object") return;
+        const devTools = hudState && hudState.hud && hudState.hud.dev_tools;
+        const schema = (devTools && devTools.schema) || [];
+        const validIds = new Set(
+          schema.map(function (def) {
+            return def.id;
+          }),
+        );
+        Object.keys(source).forEach(function (field) {
+          if (!validIds.has(field)) return;
+          const value = source[field];
+          if (
+            typeof value === "boolean" ||
+            typeof value === "number" ||
+            Array.isArray(value)
+          ) {
+            send("set_dev_config", { field, value });
+            saveDevOverride(field, value);
+          }
+        });
+      } catch {
+        /* invalid JSON ignored */
+      }
+    };
+    reader.readAsText(file);
+  }
+
   function getDevSettingsExport(): { json: string; count: number } {
     const devTools = hudState && hudState.hud && hudState.hud.dev_tools;
     const schema = (devTools && devTools.schema) || [];
@@ -7541,6 +7937,11 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
     const key =
       completeDevTools.schema
         .map(function (def) {
+          const opts = (def.options || [])
+            .map(function (option) {
+              return option.value + "=" + option.label;
+            })
+            .join(",");
           return [
             def.id,
             def.kind,
@@ -7550,6 +7951,7 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
             def.max,
             def.step,
             def.unit,
+            opts,
           ].join(":");
         })
         .join("|") +
@@ -7637,8 +8039,32 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
     }
     const search = sidebar.querySelector<HTMLInputElement>("[data-dev-search]");
     const query = search ? search.value.trim().toLowerCase() : "";
-    const perfTab = devTab === "Perf" && query === "";
+    const filterActive = query !== "" || devOnlyDirty;
+    const perfTab = devTab === "Perf" && !filterActive;
     if (perfHost) perfHost.hidden = !perfTab;
+    const presetsHost = sidebar.querySelector<HTMLElement>("#sow-hud-dev-presets");
+    const curveHost = sidebar.querySelector<HTMLElement>("#sow-hud-dev-curve");
+    const showPostExtras = devTab === "Post Process" && !filterActive;
+    if (presetsHost) {
+      presetsHost.hidden = !showPostExtras;
+      if (showPostExtras && presetsHost.children.length === 0) {
+        presetsHost.innerHTML = DEV_POST_PRESETS.map(function (preset) {
+          return (
+            '<button type="button" class="sow-hud__dev-preset" data-command="dev_post_preset" data-dev-preset="' +
+            escapeHudText(preset.id) +
+            '">' +
+            escapeHudText(preset.label) +
+            "</button>"
+          );
+        }).join("");
+      }
+    }
+    if (curveHost) {
+      curveHost.hidden = !showPostExtras;
+      if (showPostExtras) {
+        ensureDevCurveWidget(curveHost);
+      }
+    }
     const perfActionsHost = sidebar.querySelector<HTMLElement>(
       "#sow-hud-dev-perf-actions",
     );
@@ -7656,13 +8082,16 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
     }
     const config = completeDevTools.config || {};
     const dirtyBySection: Record<string, number> = Object.create(null);
+    let totalDirty = 0;
     completeDevTools.schema.forEach(function (def) {
       const control = devControlIndex[def.id];
       if (!control) return;
       const current = config[def.id];
       const dirty = devIsDirty(def, current);
-      if (dirty)
+      if (dirty) {
+        totalDirty++;
         dirtyBySection[def.section] = (dirtyBySection[def.section] || 0) + 1;
+      }
       const flag = dirty ? "true" : "false";
       if (control.dataset.dirty !== flag) control.dataset.dirty = flag;
       if (def.id.indexOf("water.") === 0 && /_limit$/.test(def.id)) {
@@ -7694,6 +8123,14 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
         }
       }
     });
+    const dirtyBtn = sidebar.querySelector<HTMLButtonElement>(
+      "#sow-hud-dev-dirty-filter",
+    );
+    if (dirtyBtn) {
+      dirtyBtn.setAttribute("aria-pressed", devOnlyDirty ? "true" : "false");
+      dirtyBtn.textContent =
+        totalDirty > 0 ? "Modified (" + totalDirty + ")" : "Modified";
+    }
     const dirtyByGroup: Record<string, boolean> = Object.create(null);
     host
       .querySelectorAll<HTMLDetailsElement>(".sow-hud__dev-section")
@@ -7708,17 +8145,49 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
         section
           .querySelectorAll<HTMLElement>("[data-dev-control]")
           .forEach(function (control) {
-            const hide =
+            const missSearch =
               query !== "" && control.dataset.devSearchText!.indexOf(query) < 0;
+            const missDirty = devOnlyDirty && control.dataset.dirty !== "true";
+            const hide = missSearch || missDirty;
             control.hidden = hide;
             if (!hide) matches++;
           });
-        section.hidden =
-          query !== ""
-            ? matches === 0
-            : perfTab || section.dataset.devGroup !== devTab;
-        if (query && matches) section.open = true;
+        section.hidden = filterActive
+          ? matches === 0
+          : perfTab || section.dataset.devGroup !== devTab;
+        if (filterActive && matches) section.open = true;
       });
+    if (presetsHost && !presetsHost.hidden) {
+      presetsHost
+        .querySelectorAll<HTMLButtonElement>("[data-dev-preset]")
+        .forEach(function (button) {
+          const id = button.dataset.devPreset;
+          const preset = DEV_POST_PRESETS.find(function (item) {
+            return item.id === id;
+          });
+          if (!preset) return;
+          const active =
+            id === "off"
+              ? !config["post.enabled"]
+              : Boolean(config["post.enabled"]) &&
+                Object.keys(preset.values).every(function (k) {
+                  const a = config[k];
+                  const b = preset.values[k];
+                  if (Array.isArray(a) && Array.isArray(b)) {
+                    return a.every(function (v, i) {
+                      return Math.abs(Number(v) - Number(b[i])) < 0.005;
+                    });
+                  }
+                  return typeof a === "boolean"
+                    ? a === b
+                    : Math.abs(Number(a) - Number(b)) < 0.005;
+                });
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+    }
+    if (curveHost && !curveHost.hidden) {
+      updateDevCurveWidget(curveHost, config);
+    }
     dirtyByGroup.Perf = perf.some(function (item) {
       return item.state !== "on";
     });
@@ -12619,6 +13088,29 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
         downloadDevSettings();
       } else if (cmd === "dev_copy_settings") {
         copyDevSettings(btn);
+      } else if (cmd === "dev_import_settings") {
+        setDevMenu(false);
+        const fileInput = hudRefs!.devSidebar!.querySelector<HTMLInputElement>(
+          "#sow-hud-dev-import-input",
+        );
+        if (fileInput) fileInput.click();
+      } else if (cmd === "dev_toggle_dirty") {
+        devOnlyDirty = !devOnlyDirty;
+        renderDevControls(
+          (hudState && hudState.hud && hudState.hud.dev_tools) || {},
+        );
+      } else if (cmd === "dev_post_preset") {
+        const presetId = btn.dataset.devPreset;
+        if (presetId) applyDevPostPreset(presetId);
+      } else if (cmd === "dev_curve_reset") {
+        const cfg = (hudState && hudState.hud && hudState.hud.dev_tools && hudState.hud.dev_tools.config) || {};
+        DEV_CURVE_KNOTS.forEach(function (k) {
+          cfg[k.id] = 0;
+          send("set_dev_config", { field: k.id, value: 0 });
+          saveDevOverride(k.id, 0);
+        });
+        const curveHost = hudRefs!.devSidebar!.querySelector<HTMLElement>("#sow-hud-dev-curve");
+        if (curveHost) updateDevCurveWidget(curveHost, cfg);
       } else if (cmd === "reset_dev_config") {
         removeDevOverride({
           section: btn.dataset.devSection || null,

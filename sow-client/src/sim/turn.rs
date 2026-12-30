@@ -3,6 +3,81 @@ use sow_core::engine::SowEngine;
 use sow_core::game::GameEvent;
 use sow_core::protocol::Turn;
 
+/// Every level the player owns or has already paid for.
+fn levels_bought(engine: &SowEngine, my_id: u16) -> u32 {
+    let own = engine.buildings.iter().filter(|b| b.owner_id == my_id);
+    own.map(|b| {
+        let target = engine.upgrade_targets.get(&b.id).copied().unwrap_or(0);
+        u32::from(target.max(b.level))
+    })
+    .sum()
+}
+
+/// Tells the streaks what the player ordered by hand, so only that can feed one.
+fn note_streak_orders(
+    ui: &mut UiState,
+    engine: &SowEngine,
+    intents: &[sow_core::protocol::StampedIntent],
+    my_id: u16,
+    sim_ms: f64,
+    levels_before: Option<u32>,
+) {
+    use crate::app::StreakCategory as Streak;
+    use sow_core::protocol::GameplayIntent as Order;
+    let map = &engine.state.map;
+    let owner_at = |tile: u32| {
+        let (x, y) = (tile % map.width.max(1), tile / map.width.max(1));
+        if y < map.height { map.owner_id(x, y) } else { 0 }
+    };
+    let streaks = &mut ui.combat_streaks;
+    let now = streaks.clock(sim_ms);
+    let mut upgraded = None;
+    for order in intents.iter().filter(|order| order.player_id == my_id) {
+        match &order.intent {
+            Order::Attack(attack) => {
+                streaks.note_order(Streak::BuildingCapture, attack.target_owner, now);
+            }
+            Order::Airdrop { target_tile, .. } => {
+                streaks.note_order(Streak::BuildingCapture, owner_at(*target_tile), now);
+            }
+            Order::LaunchFleet { target_tile, .. } => {
+                streaks.note_order(Streak::BuildingCapture, owner_at(*target_tile), now);
+                streaks.note_order(Streak::TransportLanding, 0, now);
+            }
+            Order::LaunchNuke { .. } => {
+                streaks.note_order(Streak::NuclearDetonation, 0, now);
+                // A nuke sinks fleets too.
+                streaks.note_order(Streak::NavalSink, 0, now);
+            }
+            Order::MoveWarships { .. }
+            | Order::PatrolWarships { .. }
+            | Order::BuildShip { .. }
+            | Order::BuildingProduction { .. }
+            | Order::BuildingProductionMax { .. }
+            | Order::CityArsenal { .. } => streaks.note_order(Streak::NavalSink, 0, now),
+            Order::UpgradeStructure { building_id }
+            | Order::UpgradeStructureTo { building_id, .. } => {
+                upgraded = Some(*building_id);
+            }
+            Order::UpgradeAll { city_id } => {
+                upgraded = city_id.or_else(|| {
+                    let mut own = engine.buildings.iter().filter(|b| b.owner_id == my_id);
+                    own.find(|b| b.kind == sow_core::game::BuildingKind::City)
+                        .map(|b| b.id)
+                });
+            }
+            _ => {}
+        }
+    }
+    let Some(before) = levels_before else { return };
+    let bought = levels_bought(engine, my_id).saturating_sub(before);
+    let building = upgraded.and_then(|id| engine.buildings.iter().find(|b| b.id == id));
+    if let Some(building) = building.filter(|_| bought > 0) {
+        streaks.note_order(Streak::BuildingUpgrade, 0, now);
+        streaks.upgrades_bought = Some((bought, building.tile_idx));
+    }
+}
+
 fn apply_intents_with_local_feedback(
     mut manual: Option<&mut TutorialObservation>,
     engine: &mut SowEngine,
@@ -69,6 +144,19 @@ fn apply_intents_with_local_feedback(
         })
         .map(|target_player| *target_player)
         .collect();
+    let mut own_orders = intents.iter().filter(|order| order.player_id == my_id).peekable();
+    let has_orders = my_id != 0 && own_orders.peek().is_some();
+    let levels_before = own_orders
+        .any(|order| {
+            use sow_core::protocol::GameplayIntent as Order;
+            matches!(
+                order.intent,
+                Order::UpgradeStructure { .. }
+                    | Order::UpgradeStructureTo { .. }
+                    | Order::UpgradeAll { .. }
+            )
+        })
+        .then(|| levels_bought(engine, my_id));
     let spent = engine.apply_intents_with_troop_feedback(intents, Some(my_id), |attack| {
         if attack.target_owner == 0 {
             expanded += 1;
@@ -93,6 +181,9 @@ fn apply_intents_with_local_feedback(
             .resolve_attack(attack.target_owner, attack.origin_world, tick_secs, now);
         ui.confirm_troop_order(attack, world, now, sim_ms);
     });
+    if has_orders {
+        note_streak_orders(ui, engine, intents, my_id, sim_ms, levels_before);
+    }
     if ui.blast_scene.has_active()
         && matches!(
             engine.state.phase,

@@ -171,33 +171,30 @@ fn shade_shape(in: VertexOutput) -> vec4<f32> {
     return vec4<f32>(in.color.rgb * globals.shader_params[__TEXT_SHAPE_FILL_TINT__].rgb, a);
 }
 
-// Progress arc (KIND_ARC). The CPU packs rotation phase in uv_rect.y and sweep in uv_rect.z.
-// Arcs do not sample a texture. The arc starts at 12 o'clock and advances clockwise.
+// Progress ring (KIND_ARC): a band in `outline_color` and, along its middle, the share in
+// uv_rect.x painted in `color`, clockwise from 12 o'clock. `outline_thickness` is the band width
+// and `underlay_offset_y` its rim, both in pixels.
 fn shade_arc(in: VertexOutput) -> vec4<f32> {
     let shape_span = max(in.content_rect.zw - in.content_rect.xy, vec2<f32>(1e-5));
     let shape_uv = (in.local_uv - in.content_rect.xy) / shape_span;
     let p = shape_uv - vec2<f32>(0.5, 0.5);
     let dist = length(p);
-    let aa = max(fwidth(dist) * globals.shader_params[__TEXT_SHAPE_AA__].x, 1e-5);
-    let tw = max(in.outline_thickness * globals.shader_params[__TEXT_ARC_WIDTH__].x * globals.shader_params[__TEXT_SHAPE_STROKE__].x * fwidth(shape_uv).x, aa);
-    let outer = 1.0 - smoothstep(0.5 - aa, 0.5, dist);
-    let inner = 1.0 - smoothstep(0.5 - tw - aa, 0.5 - tw, dist);
-    let ring_alpha = clamp(outer - inner, 0.0, 1.0);
+    let px = max(fwidth(shape_uv).x, 1e-5);
+    let aa = px * globals.shader_params[__TEXT_SHAPE_AA__].x;
+    let half_band = max(in.outline_thickness * globals.shader_params[__TEXT_ARC_WIDTH__].x * globals.shader_params[__TEXT_SHAPE_STROKE__].x * px, aa) * 0.5;
+    let off_middle = abs(dist - (0.5 - half_band));
+    let band = 1.0 - smoothstep(half_band - aa, half_band, off_middle);
+    let core = max(half_band - in.underlay_offset_y * px, aa);
+    let lane = 1.0 - smoothstep(core - aa, core, off_middle);
 
-    let tau = 6.28318530718;
-    var angle = atan2(p.y, p.x) + 1.57079632679 + tau;
-    if (angle >= tau) {
-        angle -= tau;
-    }
-    let normalized_angle = angle / tau;
-    let rotated_angle = fract(normalized_angle - fract(in.uv_rect.y) + 1.0);
-    let progress = clamp(in.uv_rect.z, 0.0, 1.0);
-    var arc_alpha = 1.0;
-    if (progress < 1.0) {
-        let angular_aa = max(fwidth(normalized_angle) * globals.shader_params[__TEXT_ARC_PROGRESS_AA__].x, 1e-5);
-        arc_alpha = 1.0 - smoothstep(progress, progress + angular_aa, rotated_angle);
-    }
-    return vec4<f32>(in.color.rgb * globals.shader_params[__TEXT_SHAPE_STROKE_TINT__].rgb, ring_alpha * arc_alpha * in.color.a * globals.shader_params[__TEXT_OPACITY__].x);
+    // Measured from the radius instead of `fwidth`, which breaks where the turn wraps.
+    let turn = fract(atan2(p.x, -p.y) / 6.28318530718 + 1.0);
+    let edge = px * globals.shader_params[__TEXT_ARC_PROGRESS_AA__].x / (6.28318530718 * max(dist, 0.05));
+    let progress = clamp(in.uv_rect.x, 0.0, 1.0);
+    let lit = lane * max(1.0 - smoothstep(progress - edge, progress, turn), step(1.0, progress));
+
+    let rgb = mix(in.outline_color.rgb, in.color.rgb * globals.shader_params[__TEXT_SHAPE_STROKE_TINT__].rgb, lit);
+    return vec4<f32>(rgb, band * mix(in.outline_color.a, in.color.a, lit) * globals.shader_params[__TEXT_OPACITY__].x);
 }
 
 fn portrait_mask(local: vec2<f32>) -> f32 {
@@ -224,30 +221,12 @@ fn shade_sprite(in: VertexOutput) -> vec4<f32> {
     return vec4<f32>(rgb, tex.a * mask * in.color.a * globals.shader_params[__TEXT_AVATAR_OPACITY__].x * globals.shader_params[__TEXT_OPACITY__].x);
 }
 
-// A captured building that pays less for now: color fills it from the ground up to
-// `1 - drained`, with a lit edge that sways; the rest is cold and dim. `y` runs 0 (top) to 1.
-fn building_power(rgb: vec3<f32>, x: f32, y: f32, drained: f32, px: f32) -> vec3<f32> {
-    if (drained <= 0.001) {
-        return rgb;
-    }
-    let sway = sin(x * 11.0 + globals.terrain_flags.y * 2.4) * 0.012;
-    let above = drained + sway - y;
-    let gray = dot(rgb, vec3<f32>(0.299, 0.587, 0.114));
-    let cold = vec3<f32>(0.50, 0.56, 0.68) * (gray * 0.78 + 0.05);
-    let edge = above / max(0.022, 1.1 * px);
-    let lit = exp(-edge * edge) * min(drained * 12.0, 1.0);
-    return mix(rgb, cold, smoothstep(-px, px, above)) + vec3<f32>(1.0, 0.66, 0.22) * lit * 0.6;
-}
-
 fn shade_building_sprite(in: VertexOutput) -> vec4<f32> {
     let opacity = in.color.a * globals.shader_params[__TEXT_BUILDING_OPACITY__].x * globals.shader_params[__TEXT_OPACITY__].x;
     let tint = in.color.rgb * globals.shader_params[__TEXT_BUILDING_TINT__].rgb;
     let tex = textureSampleLevel(building_atlas, building_sampler, clamp(in.uv, in.uv_rect.xy, in.uv_rect.zw), 0.0);
     // `face_dilate` = nuke flash burn: the sprite turns into a white silhouette.
     var rgb = mix(tex.rgb * tint, vec3<f32>(1.0, 0.98, 0.94), clamp(in.face_dilate, 0.0, 1.0));
-    // `content_rect.x` = how much of it is drained (`set_building_power`); art fills 5%..95%.
-    rgb = building_power(rgb, in.local_uv.x, (in.local_uv.y - 0.05) / 0.9, in.content_rect.x,
-        1.1 / max(in.quad_size.y, 1.0));
     var alpha = tex.a * opacity;
     // `outline_thickness` = how far the blast has eaten it (0..1), `underlay` = the wave's
     // direction: an ember edge crosses the art from the side that faces the blast.
@@ -343,7 +322,17 @@ fn shade_building_glow(in: VertexOutput) -> vec4<f32> {
 //   underlay_softness = seconds since ignition; uv_rect.x = seed
 //   outline_thickness = 1 for the second noise octave and spark layer
 // Lengths are in label heights; `up` is 0 at the label's bottom edge and 1 at its top.
-fn shade_streak_fire(in: VertexOutput) -> vec4<f32> {
+struct ShadeOut {
+    rgb: vec3<f32>,
+    a: f32,
+    add: f32,
+}
+
+fn alpha_out(c: vec4<f32>) -> ShadeOut {
+    return ShadeOut(c.rgb, c.a, 0.0);
+}
+
+fn shade_streak_fire(in: VertexOutput) -> ShadeOut {
     let label = in.content_rect.zw * in.quad_size;
     let unit = max(label.y, 1.0);
     let x = (in.local_uv.x - in.content_rect.x - in.content_rect.z * 0.5) * in.quad_size.x / unit;
@@ -358,21 +347,23 @@ fn shade_streak_fire(in: VertexOutput) -> vec4<f32> {
     let past_end = abs(x) - half_w;
     let steady = min(power, 1.0);
 
-    // Cool colors deepen so the edge stays saturated; warm ones run to gold at the heart.
+    // Cool colors deepen so the edge stays saturated; warm ones burn amber -> gold -> white-hot.
     let warm = clamp((in.color.r - in.color.b) * 1.4, 0.0, 1.0);
     let top_channel = max(max(in.color.r, in.color.g), max(in.color.b, 0.001));
     let tint = mix(in.color.rgb * in.color.rgb / top_channel, in.color.rgb, warm);
-    let hot = mix(mix(tint, vec3<f32>(1.0), 0.42), vec3<f32>(1.0, 0.50, 0.06), warm * 0.9);
-    let core = mix(mix(tint, vec3<f32>(1.0), 0.86), vec3<f32>(1.0, 0.86, 0.48), warm);
+    let ember = mix(tint * 0.65, tint * vec3<f32>(0.72, 0.16, 0.03), warm);
+    let hot = mix(mix(tint, vec3<f32>(1.0), 0.52), vec3<f32>(1.0, 0.44, 0.04), warm * 0.92);
+    let core = mix(mix(tint, vec3<f32>(1.0), 0.92), vec3<f32>(1.0, 0.92, 0.60), warm);
 
-    // 1. Halo.
+    // 1. Halo (pure additive bloom radiating around the callout).
     let dx = max(past_end + 0.55, 0.0);
     let dy = up - 0.62;
-    var alpha = exp(-dx * dx * 3.4 - dy * dy * 2.3) * (0.22 + 0.34 * heat) * steady
+    var alpha = exp(-dx * dx * 3.1 - dy * dy * 2.1) * (0.32 + 0.44 * heat) * steady
         * smoothstep(0.0, 0.35, roof - up)
         * smoothstep(-0.55, -0.1, up)
-        * (1.0 - smoothstep(0.5, 1.05, past_end));
-    var rgb = tint;
+        * (1.0 - smoothstep(0.5, 1.15, past_end));
+    var rgb = mix(tint, hot, 0.25 + 0.22 * heat);
+    var add = 1.0;
 
     // 2. Flames: noise that climbs, cut by a tongue height that wanders along the label.
     let ends = 1.0 - smoothstep(0.0, 1.0, past_end + 0.45);
@@ -394,20 +385,23 @@ fn shade_streak_fire(in: VertexOutput) -> vec4<f32> {
         let density = ((1.0 - h) * 1.15 + (grain - 0.5) * 1.25 * (0.35 + 0.65 * min(h, 1.0))) * base
             * (1.0 - smoothstep(roof * 0.84, roof * 0.99, up));
         let body = smoothstep(0.12, 0.34, density);
-        // Dimmer behind the letters, so they stay readable.
+        // Slightly dimmer right behind the letters so the streak font stays crisp on top.
         let behind = smoothstep(-0.05, 0.2, up) * (1.0 - smoothstep(0.8, 1.05, up))
             * (1.0 - smoothstep(-0.1, 0.25, past_end + 0.2));
-        let temp = clamp(density * (0.62 + 0.42 * heat) + 0.05 * heat, 0.0, 1.0) * (1.0 - 0.5 * behind);
-        var flame = mix(tint * vec3<f32>(0.42, 0.30, 0.42), tint, smoothstep(0.10, 0.36, temp));
-        flame = mix(flame, hot, smoothstep(0.34, 0.62, temp));
-        flame = mix(flame, core, smoothstep(0.70, 1.0, temp));
-        let flame_a = body * mix(0.72, 0.98, clamp(temp * 1.5, 0.0, 1.0)) * (1.0 - 0.2 * behind);
+        let temp = clamp(density * (0.68 + 0.44 * heat) + 0.06 * heat, 0.0, 1.0) * (1.0 - 0.38 * behind);
+        var flame = mix(ember, tint, smoothstep(0.08, 0.32, temp));
+        flame = mix(flame, hot, smoothstep(0.30, 0.58, temp));
+        flame = mix(flame, core, smoothstep(0.66, 0.96, temp));
+        let flame_a = body * mix(0.76, 0.98, clamp(temp * 1.5, 0.0, 1.0)) * (1.0 - 0.16 * behind);
+        let flame_add = mix(0.76, 0.94, temp);
         let over = flame_a + alpha * (1.0 - flame_a);
-        rgb = (flame * flame_a + rgb * alpha * (1.0 - flame_a)) / max(over, 1e-4);
+        let inv_over = 1.0 / max(over, 1e-4);
+        rgb = (flame * flame_a + rgb * alpha * (1.0 - flame_a)) * inv_over;
+        add = (flame_add * flame_a + add * alpha * (1.0 - flame_a)) * inv_over;
         alpha = over;
     }
 
-    // 3. Sparks: one per cell of a climbing grid whose columns are out of step.
+    // 3. Sparks: pure additive incandescent embers.
     let spark_zone = smoothstep(0.55, 0.9, up) * (1.0 - smoothstep(0.0, 0.8, past_end + 0.1)) * steady;
     if spark_zone > 0.001 {
         let layers = select(1, 2, fine);
@@ -422,16 +416,23 @@ fn shade_streak_fire(in: VertexOutput) -> vec4<f32> {
             if r < 0.10 + 0.34 * heat {
                 let r2 = fract(r * 57.31);
                 let to_spark = vec2<f32>(fract(column) - 0.5 - (r2 - 0.5) * 0.6, (fract(row) - 0.5) / 1.7);
-                let spark = (1.0 - smoothstep(0.05, 0.17, length(to_spark))) * spark_zone
+                let spark = (1.0 - smoothstep(0.04, 0.18, length(to_spark))) * spark_zone
                     * (1.0 - smoothstep(roof * 0.62, roof * 0.96, up * (1.0 + 0.35 * r2)))
-                    * (0.65 + 0.35 * sin(time * 23.0 + r * 40.0));
+                    * (0.68 + 0.32 * sin(time * 23.0 + r * 40.0));
+                let spark_rgb = clamp(mix(hot, core, r2) * 1.15, vec3<f32>(0.0), vec3<f32>(1.0));
                 let over = spark + alpha * (1.0 - spark);
-                rgb = (mix(hot, core, r2) * spark + rgb * alpha * (1.0 - spark)) / max(over, 1e-4);
+                let inv_over = 1.0 / max(over, 1e-4);
+                rgb = (spark_rgb * spark + rgb * alpha * (1.0 - spark)) * inv_over;
+                add = (1.0 * spark + add * alpha * (1.0 - spark)) * inv_over;
                 alpha = over;
             }
         }
     }
-    return vec4<f32>(rgb, alpha * in.color.a * globals.shader_params[__TEXT_OPACITY__].x);
+    return ShadeOut(
+        clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)),
+        alpha * in.color.a * globals.shader_params[__TEXT_OPACITY__].x,
+        clamp(add, 0.0, 1.0),
+    );
 }
 
 fn shade_status_sprite(in: VertexOutput) -> vec4<f32> {
@@ -769,11 +770,6 @@ fn shade_building_marker(in: VertexOutput) -> vec4<f32> {
     let glyph_mask = icon_tex.a * icon_in_bounds * inner_mask * glyph_alpha;
     badge_rgb = mix(badge_rgb, glyph_rgb, glyph_mask);
 
-    // `outline_color.a` below zero = how much of it is drained (`set_building_power`).
-    let drained = clamp(-in.outline_color.a, 0.0, 1.0);
-    let power_px = 0.8 / max(in.quad_size.y * base_radius, 1.0);
-    badge_rgb = building_power(badge_rgb, in.local_uv.x, 0.5 + p.y / (2.0 * base_radius), drained, power_px);
-
     // Subtle concentric outer rim indicating dense same-owner neighbors were thinned here.
     let stack_outer = 1.0 - smoothstep(-fw, fw, sdf - 0.064);
     let stack_inner = 1.0 - smoothstep(-fw, fw, sdf - 0.028);
@@ -791,13 +787,7 @@ fn shade_building_marker(in: VertexOutput) -> vec4<f32> {
     let marker_out_a = badge_a * (1.0 - sprite_blend) * in.color.a;
 
     // Cross-fade full-color building art over the fading SDF badge in the transition band.
-    let sprite_rgb = building_power(
-        tex.rgb * globals.shader_params[__TEXT_BUILDING_TINT__].rgb,
-        art_local.x,
-        (art_local.y - 0.05) / 0.9,
-        drained,
-        power_px,
-    );
+    let sprite_rgb = tex.rgb * globals.shader_params[__TEXT_BUILDING_TINT__].rgb;
     let sprite_out_a = tex.a * art_in_bounds * sprite_blend * in.color.a;
 
     let combined_a = sprite_out_a + marker_out_a * (1.0 - sprite_out_a);
@@ -1513,113 +1503,166 @@ fn sd_rounded_box(p: vec2<f32>, b: vec2<f32>, r: f32) -> f32 {
     return length(max(q, vec2<f32>(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
-fn shade_progress_bar(in: VertexOutput) -> vec4<f32> {
-    let px = in.local_uv * in.quad_size;
-    let half = max(in.quad_size * 0.5, vec2<f32>(1.0, 1.0));
+fn shade_progress_bar(in: VertexOutput) -> ShadeOut {
     let sf = max(in.face_dilate, 0.5);
+    let pad = 5.0 * sf;
+    let card_size = max(in.quad_size - vec2<f32>(pad * 2.0), vec2<f32>(1.0, 1.0));
+    let px = in.local_uv * in.quad_size - vec2<f32>(pad);
+    let card_uv = clamp(px / card_size, vec2<f32>(0.0), vec2<f32>(1.0));
+    let half = card_size * 0.5;
     let border_px = max(in.uv_rect.w, 0.75);
+    let global_opacity = in.color.a * globals.shader_params[__TEXT_OPACITY__].x;
 
     let card_r = clamp(in.uv_rect.y, 0.0, min(half.x, half.y));
     let d_card = sd_rounded_box(px - half, half, card_r);
     let card_outer = 1.0 - smoothstep(-0.75, 0.75, d_card);
-    if (card_outer <= 0.001 || in.color.a <= 0.001) {
-        return vec4<f32>(0.0);
+    if global_opacity <= 0.001 {
+        return ShadeOut(vec3<f32>(0.0), 0.0, 0.0);
     }
+
+    let progress = clamp(in.uv_rect.x, 0.0, 1.0);
+    let focused = step(0.5, in.underlay_offset_y);
+    let maritime = step(0.5, in.outline_thickness);
+
+    // Outer region: obsidian drop shadow + subtle additive halo (fiery orange or sea-blue).
+    if card_outer <= 0.001 {
+        let d_shadow = sd_rounded_box(px - half - vec2<f32>(0.0, 1.2 * sf), half, card_r);
+        let sh_a = exp(-max(d_shadow, 0.0) / (2.2 * sf)) * 0.52;
+        let fill_span = mix(in.content_rect.x, in.content_rect.z, progress) * card_size.x;
+        let aura_x = 1.0 - smoothstep(0.0, 14.0 * sf, max(px.x - fill_span, 0.0));
+        let aura = exp(-max(d_card, 0.0) / (2.6 * sf)) * (0.14 + 0.16 * focused) * mix(0.35, 1.0, aura_x * step(0.02, progress));
+        let over = aura + sh_a * (1.0 - aura);
+        if over <= 0.001 {
+            return ShadeOut(vec3<f32>(0.0), 0.0, 0.0);
+        }
+        let halo_rgb = mix(vec3<f32>(0.98, 0.34, 0.025), vec3<f32>(0.04, 0.52, 0.98), maritime);
+        return ShadeOut(
+            halo_rgb * (aura / over),
+            over * global_opacity,
+            clamp(aura / over, 0.0, 1.0),
+        );
+    }
+
     let card_inner = 1.0 - smoothstep(-0.75, 0.75, d_card + border_px);
     let card_edge = max(card_outer - card_inner, 0.0);
 
-    // Dark tactical obsidian vertical gradient + top interior hairline.
+    // Deep obsidian card matching "la manita" (.sow-story__gesture-label) in TRUE linear RGB:
+    // sRGB #1D2027 (top) -> #0A0B0F (bottom).
     var card_rgb = mix(
-        vec3<f32>(0.018, 0.022, 0.032),
-        vec3<f32>(0.007, 0.009, 0.014),
-        in.local_uv.y,
+        vec3<f32>(0.0085, 0.010, 0.015),
+        vec3<f32>(0.0020, 0.0024, 0.0038),
+        card_uv.y,
     );
-    let hairline = (1.0 - smoothstep(0.0, 2.0 * sf, max(px.y - border_px, 0.0))) * step(border_px, px.y);
-    card_rgb += vec3<f32>(0.018, 0.020, 0.025) * hairline;
+    // Warm orange or sea-blue top-center radial sheen.
+    let rad_d = length(vec2<f32>((card_uv.x - 0.5) / 0.42, card_uv.y / 0.58));
+    let top_rad = (1.0 - smoothstep(0.0, 1.0, rad_d)) * (1.0 - card_uv.y);
+    card_rgb += mix(vec3<f32>(0.028, 0.010, 0.001), vec3<f32>(0.002, 0.016, 0.036), maritime) * top_rad;
 
-    let focused = step(0.5, in.underlay_offset_y);
-    let top_accent = 1.0 - smoothstep(0.0, 0.52, in.local_uv.y);
+    // Signature la manita luminous top-center crown hairline (~64% width, 1.5px).
+    let top_band = (1.0 - smoothstep(0.0, 1.8 * sf, max(px.y - border_px, 0.0))) * step(border_px * 0.6, px.y);
+    let center_fade = 1.0 - smoothstep(0.0, 0.34, abs(card_uv.x - 0.5));
+    let crown_rgb = mix(vec3<f32>(0.96, 0.52, 0.06), vec3<f32>(0.08, 0.68, 1.0), maritime);
+    card_rgb += crown_rgb * (top_band * center_fade * (0.58 + 0.25 * focused));
+
+    let top_accent = 1.0 - smoothstep(0.0, 0.58, card_uv.y);
     let accent_rgb = in.color.rgb;
     let border_rgb = mix(
-        vec3<f32>(0.14, 0.16, 0.21),
+        vec3<f32>(0.018, 0.020, 0.028),
         accent_rgb,
-        clamp(mix(0.45, 0.85, top_accent) + 0.12 * focused, 0.0, 1.0),
+        clamp(mix(0.32, 0.78, top_accent) + 0.16 * focused, 0.0, 1.0),
     );
     var out_rgb = mix(card_rgb, border_rgb, card_edge / max(card_outer, 1e-4));
-    var out_alpha = mix(0.93, 1.0, card_edge / max(card_outer, 1e-4));
+    var out_alpha = mix(0.97, 1.0, card_edge / max(card_outer, 1e-4));
+    var out_add = 0.0;
 
-    // Inner recessed track SDF.
-    let t_min = in.content_rect.xy * in.quad_size;
-    let t_max = in.content_rect.zw * in.quad_size;
+    // Inner recessed obsidian track matching .sow-story__distance-tile.
+    let t_min = in.content_rect.xy * card_size;
+    let t_max = in.content_rect.zw * card_size;
     let t_half = max((t_max - t_min) * 0.5, vec2<f32>(1.0, 1.0));
     let t_center = (t_min + t_max) * 0.5;
     let t_r = clamp(in.uv_rect.z, 0.0, min(t_half.x, t_half.y));
     let d_track = sd_rounded_box(px - t_center, t_half, t_r);
     let track_outer = 1.0 - smoothstep(-0.75, 0.75, d_track);
 
-    if (track_outer > 0.001) {
+    if track_outer > 0.001 {
         let track_inner = 1.0 - smoothstep(-0.75, 0.75, d_track + border_px);
         let track_edge = max(track_outer - track_inner, 0.0);
         let track_v = clamp((px.y - t_min.y) / max(t_max.y - t_min.y, 1.0), 0.0, 1.0);
 
-        // Recessed dark track gradient + subtle top inner shadow.
+        // Recessed obsidian pit: sRGB #06070B -> #0C0E14.
         var track_rgb = mix(
-            vec3<f32>(0.002, 0.0025, 0.004),
-            vec3<f32>(0.006, 0.008, 0.012),
+            vec3<f32>(0.0011, 0.0014, 0.0022),
+            vec3<f32>(0.0024, 0.0030, 0.0046),
             track_v,
         );
-        let top_shadow = smoothstep(0.0, 4.0 * sf, max(px.y - t_min.y, 0.0));
-        track_rgb *= mix(0.65, 1.0, top_shadow);
+        let top_shadow = smoothstep(0.0, 3.5 * sf, max(px.y - t_min.y, 0.0));
+        track_rgb *= mix(0.62, 1.0, top_shadow);
 
-        // Clipped golden construction fill matching CSS --sow-fill-construction-gradient.
-        let progress = clamp(in.uv_rect.x, 0.0, 1.0);
         let inner_left = t_min.x + border_px;
         let inner_w = max((t_max.x - t_min.x) - 2.0 * border_px, 1.0);
         let fill_x = inner_left + inner_w * progress;
         let fill_edge = (1.0 - smoothstep(fill_x - 0.75, fill_x + 0.75, px.x)) * step(0.001, progress);
+        let active_edge = step(0.015, progress) * (1.0 - step(0.992, progress));
 
-        if (fill_edge > 0.001) {
+        // Soft light spill shining ahead of the leading edge onto the dark track.
+        let ahead_d = max(px.x - fill_x, 0.0);
+        let spill = exp(-ahead_d / (4.5 * sf)) * active_edge * (1.0 - fill_edge);
+        let spill_rgb = mix(vec3<f32>(0.42, 0.11, 0.006), vec3<f32>(0.02, 0.22, 0.46), maritime);
+        track_rgb += spill_rgb * spill;
+        var fill_add = 0.0;
+
+        if fill_edge > 0.001 {
             let track_u = clamp((px.x - inner_left) / inner_w, 0.0, 1.0);
             let u_fill = clamp((px.x - inner_left) / max(inner_w * max(progress, 0.001), 1.0), 0.0, 1.0);
-            let grad_u = mix(track_u, u_fill, 0.45);
-            let c0 = vec3<f32>(0.694, 0.231, 0.0023);
-            let c1 = vec3<f32>(0.916, 0.416, 0.018);
-            let c2 = vec3<f32>(1.000, 0.632, 0.107);
-            let t_lo = clamp(grad_u / 0.58, 0.0, 1.0);
-            let t_hi = clamp((grad_u - 0.58) / 0.42, 0.0, 1.0);
+            let grad_u = mix(track_u, u_fill, 0.50);
+            // True linear stops: fiery orange (#C23B00 -> #F26A0B -> #FFB026) or
+            // luminous sea-blue (#0B428F -> #1486DF -> #4FDDFC).
+            let c0 = mix(vec3<f32>(0.54, 0.042, 0.0005), vec3<f32>(0.003, 0.054, 0.28), maritime);
+            let c1 = mix(vec3<f32>(0.88, 0.145, 0.0025), vec3<f32>(0.006, 0.240, 0.76), maritime);
+            let c2 = mix(vec3<f32>(1.00, 0.440, 0.0180), vec3<f32>(0.080, 0.720, 0.98), maritime);
+            let t_lo = clamp(grad_u / 0.54, 0.0, 1.0);
+            let t_hi = clamp((grad_u - 0.54) / 0.46, 0.0, 1.0);
             var fill_rgb = css_mix(css_mix(c0, c1, t_lo), c2, t_hi);
 
-            let top_bevel = 1.0 - smoothstep(0.0, 1.8 * sf, max(px.y - (t_min.y + border_px), 0.0));
-            fill_rgb = css_mix(fill_rgb, vec3<f32>(1.0, 0.96, 0.85), top_bevel * 0.40);
-            fill_rgb *= mix(1.0, 0.84, smoothstep(0.65, 1.0, track_v));
+            // Crisp top glaze (20% highlight tint, keeps color rich) + deep bottom bevel.
+            let top_bevel = 1.0 - smoothstep(0.0, 1.4 * sf, max(px.y - (t_min.y + border_px), 0.0));
+            let bevel_tint = mix(vec3<f32>(1.0, 0.94, 0.78), vec3<f32>(0.84, 0.97, 1.0), maritime);
+            fill_rgb = css_mix(fill_rgb, bevel_tint, top_bevel * 0.20);
+            fill_rgb *= mix(1.0, 0.78, smoothstep(0.62, 1.0, track_v));
 
-            let active_edge = step(0.02, progress) * (1.0 - step(0.99, progress));
-            let edge_glow = exp(-pow((px.x - fill_x) / (2.2 * sf), 2.0)) * active_edge;
-            fill_rgb += vec3<f32>(0.45, 0.34, 0.12) * edge_glow;
+            // Blazing incandescent leading edge.
+            let edge_glow = exp(-pow((px.x - fill_x) / (2.6 * sf), 2.0)) * active_edge;
+            let edge_rgb = mix(vec3<f32>(0.58, 0.34, 0.08), vec3<f32>(0.14, 0.50, 0.68), maritime);
+            fill_rgb = clamp(fill_rgb + edge_rgb * edge_glow, vec3<f32>(0.0), vec3<f32>(1.0));
+            fill_add = clamp(edge_glow * 0.36, 0.0, 0.36) * fill_edge;
 
-            if (in.underlay_softness < 0.5) {
+            // Animated diagonal sheen.
+            if in.underlay_softness < 0.5 {
                 let cycle = fract(globals.terrain_flags.y * 0.38);
                 let sweep_pos = mix(-0.35, 1.35, smoothstep(0.0, 0.68, cycle));
                 let sheen_coord = track_u * 0.85 + track_v * 0.25;
                 let band = exp(-pow((sheen_coord - sweep_pos) / 0.13, 2.0));
                 let vis = smoothstep(0.0, 0.10, cycle) * (1.0 - smoothstep(0.55, 0.70, cycle));
-                fill_rgb += vec3<f32>(0.16, 0.14, 0.08) * (band * vis);
+                let sheen_rgb = mix(vec3<f32>(0.22, 0.14, 0.04), vec3<f32>(0.06, 0.18, 0.26), maritime);
+                fill_rgb = clamp(fill_rgb + sheen_rgb * (band * vis), vec3<f32>(0.0), vec3<f32>(1.0));
             }
 
             track_rgb = mix(track_rgb, fill_rgb, fill_edge);
         }
 
-        let track_border_rgb = mix(vec3<f32>(0.24, 0.15, 0.05), accent_rgb, 0.28 + 0.12 * focused);
+        let track_border_base = mix(vec3<f32>(0.09, 0.032, 0.004), vec3<f32>(0.006, 0.038, 0.095), maritime);
+        let track_border_rgb = mix(track_border_base, accent_rgb, 0.34 + 0.16 * focused);
         let track_comp_rgb = mix(track_rgb, track_border_rgb, track_edge / max(track_outer, 1e-4));
         out_rgb = mix(out_rgb, track_comp_rgb, track_outer);
-        out_alpha = mix(out_alpha, 0.98, track_outer);
+        out_alpha = mix(out_alpha, 0.99, track_outer);
+        out_add = mix(out_add, fill_add, track_outer);
     }
 
-    let final_a = card_outer * out_alpha * in.color.a * globals.shader_params[__TEXT_OPACITY__].x;
-    if (final_a <= 0.0005) {
-        return vec4<f32>(0.0);
+    let final_a = card_outer * out_alpha * global_opacity;
+    if final_a <= 0.0005 {
+        return ShadeOut(vec3<f32>(0.0), 0.0, 0.0);
     }
-    return vec4<f32>(out_rgb, final_a);
+    return ShadeOut(clamp(out_rgb, vec3<f32>(0.0), vec3<f32>(1.0)), final_a, clamp(out_add, 0.0, 1.0));
 }
 
 fn css_linear_gradient(
@@ -1717,14 +1760,8 @@ fn resolve_glyph_fill_rgb(in: VertexOutput) -> vec3<f32> {
 }
 
 fn shade_text(in: VertexOutput) -> vec4<f32> {
-    if (in.kind > 23.5) {
-        return shade_streak_fire(in);
-    }
     if (in.kind > 22.5) {
         return shade_building_glow(in);
-    }
-    if (in.kind > 21.5) {
-        return shade_progress_bar(in);
     }
     if (in.kind > 20.5) {
         return shade_building_outline(in);
@@ -1829,9 +1866,22 @@ fn shade_text(in: VertexOutput) -> vec4<f32> {
     return vec4<f32>(final_rgb, final_a);
 }
 
+fn shade_out(in: VertexOutput) -> ShadeOut {
+    if in.kind > 23.5 {
+        return shade_streak_fire(in);
+    }
+    if in.kind > 21.5 && in.kind <= 22.5 {
+        return shade_progress_bar(in);
+    }
+    return alpha_out(shade_text(in));
+}
+
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    return shade_text(in);
+    let c = shade_out(in);
+    let a = clamp(c.a, 0.0, 1.0);
+    let rgb = clamp(c.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
+    return vec4<f32>(rgb * a, a * (1.0 - clamp(c.add, 0.0, 1.0)));
 }
 
 // WebGL canvas is a plain UNORM surface (no hardware linear->sRGB encode on
@@ -1839,6 +1889,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 // by surface format at pipeline creation — same contract as map.wgsl.
 @fragment
 fn fs_main_srgb(in: VertexOutput) -> @location(0) vec4<f32> {
-    let c = shade_text(in);
-    return vec4<f32>(pow(max(c.rgb, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2)), c.a);
+    let c = shade_out(in);
+    let a = clamp(c.a, 0.0, 1.0);
+    let rgb = pow(clamp(c.rgb, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.2));
+    return vec4<f32>(rgb * a, a * (1.0 - clamp(c.add, 0.0, 1.0)));
 }

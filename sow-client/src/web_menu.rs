@@ -5278,6 +5278,7 @@ fn tutorial_port_sites(
                     buildings: &snapshot.buildings,
                     city_id: Some(city.id),
                     config: &app.sim.config,
+                    fallout_zones: &snapshot.fallout_zones,
                 };
                 if placement_cache.is_legal_site(snapshot.tick, &query, idx) {
                     return true;
@@ -5776,6 +5777,7 @@ fn tutorial_guide_tiles(
                 buildings: &snapshot.buildings,
                 city_id: build_city_id,
                 config: &app.sim.config,
+                fallout_zones: &snapshot.fallout_zones,
             };
             if !placement_cache.is_legal_site(snapshot.tick, &query, idx) {
                 return;

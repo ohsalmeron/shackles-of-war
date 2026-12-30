@@ -4,7 +4,7 @@ Construido completo: las ocho Eras, los tres momentos y el sonido. Código: `sow
 
 ## Intención y lectura
 
-Una torre no es un icono: es un perímetro. Al levantarse, su alcance se dibuja una vez sobre tu territorio y se apaga. Cuando un enemigo empuja dentro de ese alcance, la defensa aparece **solo en el tramo del borde donde está el choque**: ahí se levanta la barrera de su Era, el puesto dispara hacia el frente y cada casilla que cae rompe un trozo de barrera. Lejos del choque no se ve nada.
+Una torre no es un icono: es un perímetro. Al levantarse, su alcance se dibuja una vez sobre tu territorio y se apaga. Cuando un enemigo empuja dentro de ese alcance, el puesto se activa: **dispara el arma de su Era al frente real mientras haya atacantes en su alcance**, y en el tramo del borde donde está el choque se levanta su barrera, que se rompe con cada casilla que cae. Sin atacantes dentro del alcance no se ve nada.
 
 Manda la **Era del edificio que defiende**, no la del jugador: una torre nivel 1 se defiende con empalizada aunque su dueño ya esté en Modern. Mejorar la torre cambia su estilo, así que la mejora se nota en combate.
 
@@ -24,7 +24,7 @@ Manda la **Era del edificio que defiende**, no la del jugador: una torre nivel 1
 
 El único acceso nuevo en el dueño canónico es `DefenseGrid::strongest_post(x, y, owner) -> Option<DefensePost>`. Es de solo lectura y recorre las mismas celdas que `weighted_coverage`, quedándose con el puesto de mayor `coverage × defense_weight`. La regla de 3/4 vive en un solo lugar, `tower_coverage`, que usan los dos. Así el cliente sabe qué torre, y qué Era, defiende cada tramo.
 
-Ganchos en el cliente: `BlastScene::feed_defense` en `apply_snapshot_fx` (choques, brechas, Hold the Line y andanadas), `BlastScene::raise_defense` en el recorrido de `previous_buildings` y `take_defense_sound` justo después para el sonido.
+Ganchos en el cliente: `BlastScene::feed_defense` en `apply_snapshot_fx` (choques, brechas, Hold the Line y puestos que disparan), `BlastScene::raise_defense` en el recorrido de `previous_buildings`, `take_defense_sound` justo después para el sonido y `BlastScene::post_recoil` en `overlays.rs` para el retroceso del edificio.
 
 Solo es feedback visual: sin RNG de simulación, mensajes, reglas ni cambios de red. Respeta la niebla (`fog_visible`) y `vfx_blasts`.
 
@@ -46,7 +46,9 @@ Solo la ve el dueño y quien tenga el edificio a la vista.
 
 ### 2. Sostener (choque)
 
-Cada tick, para cada ataque visible cuyo objetivo tiene puestos:
+**Los puestos** (`find_posts`): cada instantánea se miran hasta 1024 casillas de los frentes reales (`engine.attacks[i].to_conquer`), solo las que están en pantalla y siguen siendo del defensor. `strongest_post` dice qué puesto cubre cada una. Ese puesto queda activo y guarda hasta 6 casillas como blanco. Vale para todos los combates a la vista, no solo los del jugador.
+
+**La barrera**, para cada ataque cuyo objetivo tiene puestos:
 
 1. Tomar `front_cx/cy`. Si `influence` en esa casilla da `attacker_loss_multiplier > 1`, hay choque.
 2. Fuerza `f = (attacker_loss_multiplier − 1) / 0.5`, de 0 a 1. Puesto y Era con `strongest_post`.
@@ -55,8 +57,9 @@ Cada tick, para cada ataque visible cuyo objetivo tiene puestos:
 | Capa | Cuándo | Efecto |
 | --- | --- | --- |
 | Barrera | Mientras dura el choque, sobre el tramo | Segmentos de la Era sobre el borde, encarados al atacante. Opacidad `0.35 + 0.65f`. Entran en 120 ms y salen en 300 ms cuando el choque se va |
-| Andanada | Con el reloj de las instantáneas, cada cadencia de su Era (`VOLLEYS`, 0.5–1.1 s con semilla) por puesto, si `f > 0.15` | Proyectiles del puesto a casillas del tramo. Número `1 + round(3f)` por calidad baja/media/alta ×1/×2/×3. Vuelo = distancia ÷ velocidad de la Era, entre 0.2 y 1.2 s |
-| Impacto | Al llegar cada proyectil | Golpe de la Era sobre el frente atacante, del lado de afuera de la barrera |
+| Andanada | Por puesto activo, con la cadencia de su Era (`VOLLEYS`, 0.5–1.3 s con semilla) | El arma de la Era sale del borde del edificio hacia sus blancos. Vuelo = distancia ÷ velocidad de la Era, entre 0.12 y 1.5 s; el láser llega al instante |
+| Retroceso | Con cada andanada, 0.22 s | El edificio se aplasta un poco y se ilumina, también como icono lejano |
+| Impacto | Al llegar cada proyectil | Golpe de la Era entre los atacantes, justo después de la casilla que están tomando |
 | Retraso | Tramos con `f > 0.25` | Las partículas del ataque que nacen a menos de 1.5 casillas de un segmento salen a la mitad de velocidad (`AttackFx::set_walls`): el fuego **choca** contra el muro |
 
 ### 3. Ceder (brecha)
@@ -73,37 +76,35 @@ Una casilla con cobertura pasa del defensor al atacante:
 
 Igual que `Look` del ataque: cada Era es una constante con un kind por papel. El motor llama a cada papel en el mismo momento para todas las Eras.
 
-| Papel | Campo | Nace |
-| --- | --- | --- |
 | Papel | kind | Nace | Dónde se define la Era |
 | --- | --- | --- | --- |
 | Marca | 28 | Levantar, 0.9 s sobre el edificio | `def_mark`: polígono de la Era (triángulo, escudo, almena, estrella, hexágono, cuadrado, disco, hexágono) |
 | Barrera | 29 | Choque, un segmento por casilla del tramo; también el destello de Levantar | `def_wall` → `wall_palisade`, `wall_shields`, `wall_merlons`, `wall_bastion`, `wall_trench`, `wall_bunker`, `wall_radar`, `wall_field` |
-| Proyectil | 30 | Andanada | `defense_offset` (arco y tamaño por Era) y `def_shot` |
-| Impacto | 31 | Llegada del proyectil y brecha | `def_hit`: polvo, humo o rizo hexagonal, con destello y anillo |
+| Arma | 53 disparo, 54 impacto, 55 boca | Andanada | Las armas por Era del ataque (`arms_shot`, `arms_hit`, `arms_muzzle`, `docs/attack-themes.md`). Una fuerza mayor a 0.25 en `outer_radius` dice que dispara un puesto: sale fogonazo en vez de tanque o dron |
+| Golpe de brecha | 31 | Brecha | `def_hit`: polvo, humo o rizo hexagonal, con destello y anillo |
 | Fragmento | 32 | Brecha | `defense_offset` y `def_shard` |
 | Onda | 33 | Levantar, en el suelo hasta el alcance | `def_wave` |
 
-En Rust la cadencia y la velocidad por Era están en `VOLLEYS`; todo lo visual, en el shader. La cámara solo se mueve en la brecha.
+En Rust la cadencia, la velocidad y los tiros por Era están en `VOLLEYS`; todo lo visual, en el shader. La cámara solo se mueve en la brecha.
 
-Para no gastar 48 kinds, los kinds van **por papel** y la Era viaja en la instancia: `outer_radius = era + 0.99 × fuerza`. El shader hace `def_era` y `def_strength`, y elige paleta (`def_base`, `def_accent`, `def_glow`) y forma. Kinds de esta ficha: 28–33. Los demás: 34–41 en `docs/nuke-vfx.md`, 42–44 en `docs/city-wipe-vfx.md` y 45–51 en `docs/sam-vfx.md`; el siguiente libre es 52.
+Para no gastar 48 kinds, los kinds van **por papel** y la Era viaja en la instancia: `outer_radius = era + 0.99 × fuerza`. El shader hace `def_era` y `def_strength`, y elige paleta (`def_base`, `def_accent`, `def_glow`) y forma. Kinds de esta ficha: 28, 29 y 31–33. Lista completa: `docs/attack-themes.md`.
 
 ## Fichas por Era
 
-| Era (nivel) | Barrera | Andanada | Impacto y brecha | Paleta | Escuela de sonido |
+| Era (nivel) | Barrera | Andanada (tiros en baja/media/alta) | Brecha | Paleta | Escuela de sonido |
 | --- | --- | --- | --- | --- | --- |
-| Ancient (1) | **Empalizada**: estacas de madera que brotan del borde inclinadas hacia fuera, con antorchas cada 3 | Piedras de honda en arco medio (movimiento de las rocas del deploy) | Polvo de tierra; brecha: astillas café | Madera, ocre, fuego de antorcha | Madera golpeada, piedra contra tierra |
-| Classical (2) | **Muro de escudos**: escudos redondos de bronce que se traslapan y brillan al recibir | Lluvia de flechas en arco alto, en grupos | Chispa metálica; brecha: escudos que giran y caen | Bronce, rojo, lino | Bronce (`addCobre`), cuerda de arco |
-| Medieval (3) | **Almenas**: merlones de piedra gris que suben del borde | Virotes de ballesta rectos y rápidos; aceite que humea en la brecha | Polvo de piedra; brecha: bloques con `fleck_path` | Piedra, hierro, humo | Piedra, mecanismo de ballesta |
-| Renaissance (4) | **Bastión**: terraplén en punta de estrella con gaviones | Cañonazos desde el puesto con humo blanco en la boca | Bola que levanta tierra; brecha: gaviones que se abren | Tierra, latón, pólvora blanca | Pólvora, estampido medio |
-| Industrial (5) | **Trinchera**: sacos y alambre de púas que tiembla | Trazadoras de ametralladora en ráfaga, casi rectas | Tierra salpicada; brecha: alambre que salta | Caqui, barro, trazadora amarilla | Tableteo, metal |
-| Atomic (6) | **Búnker**: bloques de hormigón y un reflector que barre el tramo | Flak: estallidos en el aire sobre el frente | Destello y humo negro; brecha: hormigón que se agrieta | Hormigón, sodio, negro | Sirena grave, flak |
-| Modern (7) | **Defensa activa**: un arco de radar sobre el tramo y láseres designadores rojos | Interceptores rápidos con estela fina que bajan a los objetivos | Destello limpio y blanco; brecha: chispas | Gris, blanco, rojo de designador | Zumbido de radar, ráfaga corta |
-| Future (8) | **Campo de fuerza**: paneles hexagonales cian que ondulan donde pegan | Pulsos de luz que viajan en línea recta | Onda en el panel; brecha: el hexágono se fractura en triángulos | Cian, blanco, ribete magenta, aditivo | Energía: zumbido y barrido senoidal |
+| Ancient (1) | **Empalizada**: estacas de madera que brotan del borde inclinadas hacia fuera, con antorchas cada 3 | Flechas en arco, 2/3/5 | Astillas café | Madera, ocre, fuego de antorcha | Madera golpeada, piedra contra tierra |
+| Classical (2) | **Muro de escudos**: escudos redondos de bronce que se traslapan y brillan al recibir | Flechas encendidas en arco, 2/3/5 | Escudos que giran y caen | Bronce, rojo, lino | Bronce (`addCobre`), cuerda de arco |
+| Medieval (3) | **Almenas**: merlones de piedra gris que suben del borde | Ollas de fuego en arco alto, 1/1/2 | Bloques con `fleck_path` | Piedra, hierro, humo | Piedra, mecanismo de ballesta |
+| Renaissance (4) | **Bastión**: terraplén en punta de estrella con gaviones | Mosquetes: fogonazo y humo blanco, 2/3/4 | Gaviones que se abren | Tierra, latón, pólvora blanca | Pólvora, estampido medio |
+| Industrial (5) | **Trinchera**: sacos y alambre de púas que tiembla | Cañón: fogonazo, bala y explosión, 1/1/2 | Alambre que salta | Caqui, barro, trazadora amarilla | Tableteo, metal |
+| Atomic (6) | **Búnker**: bloques de hormigón y un reflector que barre el tramo | Cañón pesado, trazadoras naranjas rápidas, 1/2/3 | Hormigón que se agrieta | Hormigón, sodio, negro | Sirena grave, flak |
+| Modern (7) | **Defensa activa**: un arco de radar sobre el tramo y láseres designadores rojos | Misiles con estela, 1/2/3 | Chispas | Gris, blanco, rojo de designador | Zumbido de radar, ráfaga corta |
+| Future (8) | **Campo de fuerza**: paneles hexagonales cian que ondulan donde pegan | Láser que barre el frente, 1/1/2 | El hexágono se fractura en triángulos | Cian, blanco, ribete magenta, aditivo | Energía: zumbido y barrido senoidal |
 
 ### Reutilizar antes de crear
 
-- Arcos: `fleck_path` (honda, flechas, cañón, fragmentos).
+- Arcos: `fleck_path` (fragmentos).
 - Rocas: el movimiento de `BLAST_KIND_DEPLOY_ROCK` (15) para piedras y bloques.
 - Humo: `attack_smoke` con paleta clara (pólvora) u oscura (búnker).
 - Polvo: `forage_dust` para tierra y piedra.
@@ -117,42 +118,43 @@ Para no gastar 48 kinds, los kinds van **por papel** y la Era viaja en la instan
 | --- | --- |
 | Defensor | Todo, a intensidad plena. La sacudida de brecha es solo para él |
 | Atacante | Todo menos la sacudida. Los impactos caen sobre su frente: entiende por qué va lento |
-| Tercero | Solo si está a la vista, con barrera al 50 % y sin andanada |
+| Tercero | Solo si está a la vista: andanadas sin sonido y barrera al 50 % |
 
 ## Repetición y topes
 
-- Un choque por par atacante-defensor y por ancla. Si el ancla se mueve más de 4 casillas, el tramo se desliza en 300 ms, sin salto (como la cabeza del ataque).
-- Hasta 4 choques vivos, 6 puestos disparando y 8 segmentos por tramo.
+- Un choque por par atacante-defensor y por ancla.
+- Hasta 4 barreras vivas de 8 segmentos, y 4/8/12 puestos disparando por calidad. Los combates del jugador le quitan el lugar a los ajenos.
 - Cadencia de andanada por puesto con semilla propia, para que dos torres no disparen al mismo tiempo.
-- Pool propio de 64/128/192 instancias temporales por calidad, en anillo. Una ola de Hold the Line nunca supera 6 ondas; las demás ciudades solo hacen la marca y su destello de borde.
+- Un tiro de menos de 14 px CSS en pantalla no se dibuja.
+- Pool propio de 64/160/256 instancias temporales por calidad, en anillo. Una ola de Hold the Line nunca supera 6 ondas; las demás ciudades solo hacen la marca y su destello de borde.
 - Levantar enciende 10/16/24 casillas de borde por calidad, elegidas por hash para que se repartan.
 - Calidad baja: sin onda en el suelo, menos andanadas, destellos y fragmentos, y el shader con ruido de una octava (ver abajo).
 - Movimiento reducido: barrera quieta al 60 % sin partículas, sin andanada y sin sacudida. Levantar solo deja la marca.
 
 ## Instancias
 
-Mismo registro de 40 bytes. Para 28–34:
+Mismo registro de 44 bytes. Para 28–33:
 
 | Campo | Uso |
 | --- | --- |
 | `world_pos` | Casilla del tramo, puesto o punto de impacto |
-| `bound_radius` | R del motor del ataque: barrera 0.6R, marca 0.8R, proyectil 0.12R, impacto 0.45–0.55R, fragmento 1R; la onda mide el alcance en mundo |
-| `inner_radius` | Ángulo hacia el atacante (barrera, impacto, fragmento) o rumbo del proyectil |
+| `bound_radius` | R del motor del ataque: barrera 0.6R, marca 0.8R, golpe de brecha 0.55R, fragmento 1R; la onda mide el alcance en mundo; las armas, 3.4 casillas entre 22 y 56 px CSS |
+| `inner_radius` | Ángulo hacia el atacante (barrera, brecha, fragmento) o rumbo del arma |
 | `outer_radius` | `era + 0.99 × fuerza` |
 | `age_secs` | Edad |
-| `expand_dur` | Vida (proyectil, impacto, fragmento, onda); en marca y barrera, ±1 marca el movimiento reducido |
-| `lifetime_secs` | Opacidad en marca, barrera, impacto y onda; distancia en radios propios para el proyectil; velocidad en R/s para el fragmento |
+| `expand_dur` | Vida (arma, brecha, fragmento, onda); en marca y barrera, ±1 marca el movimiento reducido |
+| `lifetime_secs` | Opacidad en marca, barrera, brecha y onda; distancia en radios propios para el disparo; velocidad en R/s para el fragmento |
 | `seed` | Semilla propia |
 
-Todo va de pie en pantalla salvo la onda (33), que usa `board_y_scale`. La barrera se dibuja sobre una línea de suelo en `y = 0.45` de su quad y crece desde ella con un rebote de 160 ms.
+Todo va de pie en pantalla salvo la onda (33), que usa `board_y_scale`. El rumbo y la distancia de las armas se calculan en `pack` con los dos extremos ya proyectados, así llegan a su blanco con el tablero inclinado. La barrera se dibuja sobre una línea de suelo en `y = 0.45` de su quad y crece desde ella con un rebote de 160 ms.
 
 ## Sonido
 
-`AudioCue::Defense` (70) en `app/audio.rs` y `types.ts`. `SfxPlayer::play_defense` empaca la Era en los bits 0–2, el momento en los 3–4 (0 levantar, 1 andanada, 2 brecha) y una variante en los 5–6, con 280 ms entre sonidos. Solo suena si el local es el dueño, el atacante o el defensor. Por instantánea gana el momento más fuerte: brecha, luego levantar, luego andanada.
+`AudioCue::Defense` (70) en `app/audio.rs` y `types.ts`. `SfxPlayer::play_defense` empaca la Era en los bits 0–2, el momento en los 3–4 (0 levantar, 1 andanada, 2 brecha) y una variante en los 5–6, con 280 ms entre sonidos y como máximo una andanada cada 0.9 s, por muchos puestos que disparen. Solo suena si el local es el dueño, el atacante o el defensor. Por instantánea gana el momento más fuerte: brecha, luego levantar, luego andanada.
 
 | Era | Escuela | Síntesis (`renderDefensePcm`) |
 | --- | --- | --- |
-| Ancient | Madera | Zumbido de honda (`addNoiseSweep`) y dos golpes de piedra en estaca |
+| Ancient | Madera | Zumbido (`addNoiseSweep`) y dos golpes secos en estaca |
 | Classical | Bronce | Tres cuerdas de arco y un escudo que suena (`addCobre`) |
 | Medieval | Piedra | Cuerda de ballesta y golpe seco de piedra |
 | Renaissance | Pólvora | Estampido de cañón (`addSubDrop`) con cola |

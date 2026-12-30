@@ -42,6 +42,37 @@ pub(crate) fn get() -> Option<super::gpu::TextAtlasImages> {
     })
 }
 
+/// Decoded unit spritesheet atlas mipmaps on web, or unit marker on native.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn units() -> Option<super::gpu::UnitAtlasImages> {
+    let window: JsValue = web_sys::window()?.into();
+    let atlases = js_sys::Reflect::get(&window, &"SOW_TEXT_ATLASES".into()).ok()?;
+    if atlases.is_undefined() || atlases.is_null() {
+        if let Ok(load) = js_sys::Reflect::get(&window, &"SOW_loadTextAtlases".into())
+            && let Some(load) = load.dyn_ref::<js_sys::Function>()
+        {
+            let _ = load.call0(&window);
+        }
+        return None;
+    }
+    let arr = js_sys::Reflect::get(&atlases, &"units".into())
+        .ok()?
+        .dyn_into::<js_sys::Array>()
+        .ok()?;
+    if arr.length() < 3 {
+        return None;
+    }
+    let mip = |i: u32| arr.get(i).dyn_into::<web_sys::ImageBitmap>().ok();
+    Some(super::gpu::UnitAtlasImages {
+        mips: [mip(0)?, mip(1)?, mip(2)?],
+    })
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn units() -> Option<super::gpu::UnitAtlasImages> {
+    Some(super::gpu::UnitAtlasImages)
+}
+
 /// Install the Arabic shaping font once a name has asked for it. The loader fetches it on demand
 /// (`SOW_loadArabicFont`), so players who never see Arabic text never download it.
 pub(crate) fn poll_arabic_font() {

@@ -1,21 +1,164 @@
-//! Offscreen visual check for the nuclear reentry trail + warhead glow and the
+//! Offscreen visual check for the trails of warships and bombs, the warhead glow and the
 //! launch selection-ring, without a browser. Saves PNGs for inspection.
 //!
 //! Run: cargo run -p sow-render --example mover_preview [out_dir]
 
 use blade_graphics as gpu;
 use sow_render::mover_renderer::{
-    MoverGlobals, MoverInstanceGpu, MoverRenderer, TrailSegmentGpu, TRAIL_STYLE_FLAT,
-    TRAIL_STYLE_PLUME,
+    MoverGlobals, MoverInstanceGpu, MoverRenderer, RibbonKind, RibbonLook, RibbonPoint,
+    TRAIL_STYLE_FLAT, TrailSegmentGpu,
 };
-use sow_render::shader_params::{shader_defaults, shader_slot};
-use sow_render::sprite_atlas::MoverSpriteId;
+use sow_render::shader_params::shader_defaults;
+use sow_render::sprite_atlas::{MoverSpriteId, UnitAtlasImages};
 use sow_render::text::{TextAtlasImages, TextRenderer};
 
 const SCREEN: [f32; 2] = [1200.0, 1000.0];
+const SEA: [f32; 4] = [0.040, 0.135, 0.255, 1.0];
+const LAND: [f32; 4] = [0.190, 0.240, 0.105, 1.0];
 
-fn arc_point(t: f32) -> [f32; 2] {
-    [150.0 + 900.0 * t, 800.0 - 550.0 * 4.0 * t * (1.0 - t)]
+/// A plain band across the picture, to judge the trails over sea and land.
+fn ground(mover: &mut MoverRenderer, zoom: f32, top: f32, bottom: f32, color: [f32; 4]) {
+    let y = (top + bottom) * 0.5 / zoom;
+    mover.push_trail_segment(TrailSegmentGpu {
+        p0: [0.0, y],
+        p1: [SCREEN[0] / zoom, y],
+        width: bottom - top,
+        color,
+        style: TRAIL_STYLE_FLAT,
+    });
+}
+
+/// Ages of the joints of a bomb's trail: its thin line first, then its smoke.
+fn bomb_ages(secs: f32, flown: f32) -> impl Iterator<Item = f32> {
+    let smoke = secs.min(flown);
+    (0..14)
+        .map(move |i| flown + (smoke - flown) * i as f32 / 14.0)
+        .filter(move |_| flown > secs)
+        .chain((0..=16).rev().map(move |i| smoke * i as f32 / 16.0))
+}
+
+/// Lays the ribbon of something that follows `at` (seconds ago → board position), with joints at
+/// the given ages, and returns its head and heading.
+fn lay(
+    mover: &mut MoverRenderer,
+    zoom: f32,
+    look: RibbonLook,
+    ages: impl Iterator<Item = f32>,
+    at: impl Fn(f32) -> [f32; 2],
+) -> ([f32; 2], f32) {
+    let points: Vec<RibbonPoint> = ages.map(|age| RibbonPoint { at: at(age), age }).collect();
+    mover.push_ribbon(&look, &points, zoom);
+    let (head, before) = (at(0.0), at(0.02));
+    let heading = (head[1] - before[1]).atan2(head[0] - before[0]) + std::f32::consts::FRAC_PI_2;
+    (head, heading)
+}
+
+fn bombs(mover: &mut MoverRenderer, zoom: f32, size: f32, detail: bool) {
+    ground(mover, zoom, 0.0, 500.0, SEA);
+    ground(mover, zoom, 500.0, SCREEN[1], LAND);
+    for (row, (kind, sprite, fuel)) in [
+        (RibbonKind::Atom, MoverSpriteId::AtomBomb, [1.0, 0.353, 0.0]),
+        (RibbonKind::Hydrogen, MoverSpriteId::HydrogenBomb, [0.10, 0.42, 1.0]),
+        (RibbonKind::Mirv, MoverSpriteId::Mirv, [1.0, 0.55, 0.08]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        // A flight of 26 tiles per second over the top of its arc.
+        let flight = move |age: f32| {
+            let x = 1050.0 / zoom - age * 26.0;
+            let bend = (x * zoom - 600.0) / 600.0;
+            [x, (150.0 + 260.0 * row as f32 + 90.0 * bend * bend) / zoom]
+        };
+        let look = RibbonLook {
+            kind,
+            size,
+            grain: 0.42 * size / zoom,
+            color: [fuel[0], fuel[1], fuel[2], 1.0],
+            detail,
+            moving: true,
+            burning: true,
+        };
+        let ages = bomb_ages(kind.secs(), 1000.0 / zoom / 26.0);
+        let (head, heading) = lay(mover, zoom, look, ages, flight);
+        let (uv_rect, rotation) = sprite.facing(heading);
+        mover.push_nuke_sprite(MoverInstanceGpu {
+            world_pos: head,
+            size: size / zoom,
+            rotation,
+            color: [1.0; 4],
+            uv_rect,
+            height: 0.0,
+            fx: 1.0,
+        });
+    }
+    for i in 0..7 {
+        let slope = -0.5 + i as f32 / 6.0;
+        let look = RibbonLook {
+            kind: RibbonKind::Warhead,
+            size: size * 0.9,
+            grain: 0.42 * size / zoom,
+            color: [1.0, 0.353, 0.0, 1.0],
+            detail,
+            moving: true,
+            burning: true,
+        };
+        let ages = bomb_ages(RibbonKind::Warhead.secs(), 1.1);
+        let (head, heading) = lay(mover, zoom, look, ages, |age| {
+            let t = 1.0 - age * 0.9;
+            [(600.0 + slope * 520.0 * t) / zoom, (790.0 + 170.0 * t * t) / zoom]
+        });
+        let (uv_rect, rotation) = MoverSpriteId::AtomBomb.facing(heading);
+        mover.push_nuke_sprite(MoverInstanceGpu {
+            world_pos: head,
+            size: size * 0.9 / zoom,
+            rotation,
+            color: [1.0; 4],
+            uv_rect,
+            height: 0.0,
+            fx: 1.0,
+        });
+    }
+}
+
+fn ships(mover: &mut MoverRenderer, zoom: f32, hull: f32, detail: bool) {
+    ground(mover, zoom, 0.0, SCREEN[1], SEA);
+    let teams = [[0.90, 0.16, 0.12], [0.10, 0.42, 0.95], [0.98, 0.72, 0.08], [0.20, 0.72, 0.28]];
+    for (i, rgb) in teams.into_iter().enumerate() {
+        let speed = [5.2_f32, 7.2, 9.0, 10.4][i];
+        let y = 120.0 + 230.0 * i as f32;
+        let course = move |age: f32| {
+            let s = (1040.0 / zoom - age * speed).max(60.0 / zoom);
+            let turn = ((s * zoom - 430.0) / 130.0).tanh();
+            [s, (y + 60.0 + 62.0 * turn) / zoom]
+        };
+        let look = RibbonLook {
+            kind: RibbonKind::Wake,
+            size: hull,
+            grain: 0.24 * hull / zoom,
+            color: [rgb[0] * 0.7 + 0.3, rgb[1] * 0.7 + 0.3, rgb[2] * 0.7 + 0.3, 1.0],
+            detail,
+            moving: true,
+            burning: false,
+        };
+        // Joints as the game leaves them: two tiles apart, closer in turns.
+        let secs = RibbonKind::Wake.secs().min(980.0 / zoom / speed);
+        let joints = (secs * speed / 1.2).ceil() as usize;
+        let ages = (0..=joints).rev().map(|i| secs * i as f32 / joints as f32);
+        let (head, heading) = lay(mover, zoom, look, ages, course);
+        let era = [0, 2, 3, 6][i];
+        let (uv_rect, rotation) = MoverSpriteId::Warship.facing_for_era(era, heading);
+        let bow = 0.42 * hull / zoom;
+        mover.push_sprite(MoverInstanceGpu {
+            world_pos: [head[0] - bow * heading.sin(), head[1] + bow * heading.cos()],
+            size: hull / zoom,
+            rotation,
+            color: [rgb[0], rgb[1], rgb[2], 1.0],
+            uv_rect,
+            height: 0.0,
+            fx: -1.0,
+        });
+    }
 }
 
 fn main() {
@@ -37,7 +180,7 @@ fn main() {
         manual_barriers: false,
     });
     let format = gpu::TextureFormat::Rgba8Unorm;
-    let mut mover = MoverRenderer::new(&context, format);
+    let mut mover = MoverRenderer::new(&context, format, &UnitAtlasImages);
     let mut text = TextRenderer::new(&context, format, &TextAtlasImages);
 
     encoder.start();
@@ -47,57 +190,23 @@ fn main() {
     let sp = context.submit(&mut encoder);
     context.wait_for(&sp, !0).unwrap();
 
-    for (name, reentry, glow, plume) in [
-        ("nuke_reentry", 1.0_f32, 1.0_f32, true),
-        ("nuke_plain", 0.0, 0.0, true),
-        ("nuke_dense", 1.0, 0.0, false),
+    type Scene = fn(&mut MoverRenderer, f32, f32, bool);
+    for (name, scene, zoom, size, detail) in [
+        ("bombs_far", bombs as Scene, 3.0, 26.0, true),
+        ("bombs_near", bombs as Scene, 16.0, 40.0, true),
+        ("bombs_low", bombs as Scene, 3.0, 26.0, false),
+        ("ships_far", ships as Scene, 5.0, 22.0, true),
+        ("ships_mid", ships as Scene, 20.0, 26.0, true),
+        ("ships_near", ships as Scene, 56.0, 56.0, true),
+        ("ships_low", ships as Scene, 20.0, 26.0, false),
     ] {
-        let mut params = shader_defaults();
-        params[shader_slot("mover.trail.reentry").unwrap()][0] = reentry;
-        params[shader_slot("mover.nuke.glow").unwrap()][0] = glow;
-
+        let params = shader_defaults();
         mover.begin_frame();
-        let samples = 48;
-        let mut prev = arc_point(0.0);
-        for i in 1..=samples {
-            let f = i as f32 / samples as f32;
-            let pt = arc_point(f);
-            let heat = f.powi(4);
-            let smoke = (1.0 - f).powf(1.3) * 0.85;
-            let prop = [1.0, 0.5, 0.25];
-            let smoke_rgb = [0.58, 0.56, 0.55];
-            let hot = [1.0, 0.94, 0.72];
-            let mut rgb = [0.0; 3];
-            for c in 0..3 {
-                let aged = prop[c] + (smoke_rgb[c] - prop[c]) * smoke;
-                rgb[c] = aged + (hot[c] - aged) * heat;
-            }
-            mover.push_nuke_trail_segment(TrailSegmentGpu {
-                p0: prev,
-                p1: pt,
-                width: 8.0 * (1.35 - 0.75 * f),
-                color: [rgb[0], rgb[1], rgb[2], 0.2 + 0.8 * f],
-                style: if plume { TRAIL_STYLE_PLUME } else { TRAIL_STYLE_FLAT },
-            });
-            prev = pt;
-        }
-        let head = arc_point(1.0);
-        let before = arc_point(0.98);
-        let rotation = (head[1] - before[1]).atan2(head[0] - before[0])
-            + std::f32::consts::FRAC_PI_2;
-        mover.push_sprite(MoverInstanceGpu {
-            world_pos: head,
-            size: 44.0,
-            rotation,
-            color: [1.0; 4],
-            uv_rect: MoverSpriteId::HydrogenBomb.uv_rect(),
-            height: 0.0,
-            fx: glow,
-        });
+        scene(&mut mover, zoom, size, detail);
 
         text.begin_frame();
         text.push_selection_ring(
-            [200.0, 900.0],
+            [110.0, 900.0],
             [46.0, 46.0],
             1.0,
             1.0,
@@ -121,7 +230,9 @@ fn main() {
             array_layer_count: 1,
             mip_level_count: 1,
             sample_count: 1,
-            usage: gpu::TextureUsage::COPY | gpu::TextureUsage::RESOURCE,
+            usage: gpu::TextureUsage::COPY
+                | gpu::TextureUsage::RESOURCE
+                | gpu::TextureUsage::TARGET,
             external: None,
         });
         let view = context.create_texture_view(
@@ -137,7 +248,7 @@ fn main() {
         encoder.init_texture(target);
         let globals = MoverGlobals {
             camera_pos: [0.0, 0.0],
-            zoom: 1.0,
+            zoom,
             sprite_count: 0,
             screen_size: SCREEN,
             trail_count: 0,

@@ -23,7 +23,7 @@ pub fn crater_expand_duration(inner_radius: u32, reduced_motion: bool) -> f32 {
     if reduced_motion || inner_radius == 0 {
         0.0
     } else {
-        (0.36 + inner_radius as f32 * 0.008).clamp(0.38, 0.72)
+        (0.26 + inner_radius as f32 * 0.006).clamp(0.28, 0.52)
     }
 }
 

@@ -1,4 +1,5 @@
 mod attack;
+mod capture;
 mod defense;
 mod deploy;
 pub(crate) mod launch;
@@ -18,11 +19,11 @@ use sow_render::{
 use std::collections::{HashMap, HashSet, VecDeque};
 use web_time::{Duration, Instant};
 
-const GROUND_SCORCH_LIFETIME_SECS: f32 = 5.5;
+const GROUND_SCORCH_LIFETIME_SECS: f32 = 2.6;
 /// How long a nuke's flash bleaches the buildings it is about to bring down
 /// (docs/city-wipe-vfx.md § Quemadura).
 const FLASH_BURN_SECS: f32 = 0.15;
-const NUKE_AIR_LIFETIME_SECS: f32 = 2.35;
+const NUKE_AIR_LIFETIME_SECS: f32 = 1.45;
 const SAM_AIRBURST_LIFETIME_SECS: f32 = 0.9;
 /// Full-size airburst radius never drops below this many screen pixels, so a zoomed-out
 /// camera still sees an interception (the world radius is only a few pixels there).
@@ -64,7 +65,7 @@ pub fn nuke_callout_anchor(
 /// How long the ovation waits after a detonation: until the cap has done most of its climb.
 /// A MIRV salvo's shared cloud waits as long as an Atom's, counted from its birth.
 fn nuke_callout_delay(bomb: NukeBomb) -> f32 {
-    if bomb == NukeBomb::Hydrogen { 3.2 } else { 2.4 }
+    if bomb == NukeBomb::Hydrogen { 1.85 } else { 1.35 }
 }
 
 /// Which nuke it is: sets the SAM burst (docs/sam-vfx.md § Estallido) and the detonation's
@@ -183,9 +184,9 @@ fn ship_demolition_tier_and_radius(unit_type: UnitType) -> (f32, f32) {
 #[inline]
 /// When the nuke's shock wave reaches `frac` of the outer radius, in seconds after the
 /// detonation. Same curve as `shade_nuke_air`'s Mach ring: `outer · (1 − (1 − t/W)^2.6)`, with
-/// `W = max(expand + 0.45, 0.72)`.
+/// `W = max(expand + 0.30, 0.52)`.
 pub(super) fn nuke_wave_time(frac: f32, expand_dur: f32) -> f32 {
-    let wave_dur = (expand_dur.max(0.28) + 0.45).max(0.72);
+    let wave_dur = (expand_dur.max(0.22) + 0.30).max(0.52);
     (1.0 - (1.0 - frac.clamp(0.0, 1.0)).powf(1.0 / 2.6)) * wave_dur
 }
 
@@ -373,6 +374,8 @@ pub struct RecentNukeDetonation {
 pub struct DyingShip {
     pub world_x: f32,
     pub world_y: f32,
+    /// Sprite angle when the bomb went off.
+    pub heading: f32,
     pub tile_idx: u32,
     pub owner_id: u16,
     pub unit_type: UnitType,
@@ -388,6 +391,7 @@ pub struct DyingShip {
 pub struct DyingShipRender {
     pub world_x: f32,
     pub world_y: f32,
+    pub heading: f32,
     pub tile_idx: u32,
     pub owner_id: u16,
     pub unit_type: UnitType,
@@ -470,6 +474,7 @@ impl BlastPackParams<'_> {
 #[derive(Default)]
 pub struct BlastScene {
     attack: attack::AttackFx,
+    capture: capture::CaptureFx,
     defense: defense::DefenseFx,
     deploy: deploy::DeployFx,
     launch: launch::LaunchFx,
@@ -498,6 +503,7 @@ impl BlastScene {
 
     pub fn clear(&mut self) {
         self.attack = Default::default();
+        self.capture = Default::default();
         self.defense = Default::default();
         self.deploy = Default::default();
         self.launch = Default::default();
@@ -518,6 +524,7 @@ impl BlastScene {
         self.deploy.active()
             || self.launch.active()
             || self.attack.active()
+            || self.capture.active()
             || self.defense.active()
             || self.nuke.active()
             || !self.ground_blasts.is_empty()
@@ -882,6 +889,7 @@ impl BlastScene {
         &mut self,
         prev_fleets: &[FleetSnapshot],
         players: &[PlayerSnapshot],
+        movers: &super::movers::MoverScene,
         map_w: u32,
     ) {
         if self.pending_nuked_fleets.is_empty() {
@@ -901,7 +909,7 @@ impl BlastScene {
             let fleet = &prev_fleets[index];
             let tile_x = fleet.current_tile % map_w;
             let tile_y = fleet.current_tile / map_w;
-            let (world_x, world_y) = super::movers::fleet_world_pos(fleet, map_w);
+            let ([world_x, world_y], heading) = movers.fleet_pose(fleet, map_w);
             let Some((trigger_at, spawn_time, _, blast_dir)) = match_nuke_wave_hit(
                 &self.recent_detonations,
                 tile_x,
@@ -938,6 +946,7 @@ impl BlastScene {
             self.dying_ships.push_back(DyingShip {
                 world_x,
                 world_y,
+                heading,
                 tile_idx: fleet.current_tile,
                 owner_id: fleet.owner_id,
                 unit_type: fleet.unit_type,
@@ -1085,6 +1094,7 @@ impl BlastScene {
                 DyingShipRender {
                     world_x: ds.world_x,
                     world_y: ds.world_y,
+                    heading: ds.heading,
                     tile_idx: ds.tile_idx,
                     owner_id: ds.owner_id,
                     unit_type: ds.unit_type,
@@ -1236,6 +1246,7 @@ impl BlastScene {
         self.launch.pack(params, &mut push);
         self.attack.pack(params, &mut push);
         self.defense.pack(params, &mut push);
+        self.capture.pack(params, &mut push);
         // Under the core burst, whose flash and ring stay on top.
         self.nuke.pack(params, &mut push);
         self.advance_dying_buildings(params.now);
@@ -2131,7 +2142,8 @@ mod tests {
             warship: None,
             captured_trade_return: false,
         };
-        scene.register_dying_ships(&[fleet], &[], 200);
+        let movers = crate::render::world::movers::MoverScene::new();
+        scene.register_dying_ships(&[fleet], &[], &movers, 200);
         assert!(!scene.has_pending_nuked_fleets());
 
         // Right after detonation, distant ship is still in PreWave (tremor before shockwave).

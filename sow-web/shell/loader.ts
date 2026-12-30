@@ -800,6 +800,7 @@
         text: "/gameplay/text/msdf-atlas-v3.webp",
         buildings: "/gameplay/buildings/atlas.webp",
         badges: "/gameplay/icons/nameplate_status_atlas.webp",
+        units: "/gameplay/units/atlas.webp",
     };
     const TEXT_ATLAS_RETRY_MS = 2000;
     let textAtlasPromise: Promise<void> | null = null;
@@ -838,6 +839,50 @@
         return request;
     }
 
+    let unitAtlasMipsPromise: Promise<[ImageBitmap, ImageBitmap, ImageBitmap]> | null = null;
+    async function resizeBitmap(src: ImageBitmap, width: number, height: number): Promise<ImageBitmap> {
+        try {
+            return await createImageBitmap(src, {
+                resizeWidth: width,
+                resizeHeight: height,
+                resizeQuality: "high",
+                premultiplyAlpha: "none",
+                colorSpaceConversion: "none",
+            });
+        } catch {
+            const canvas = typeof OffscreenCanvas !== "undefined"
+                ? new OffscreenCanvas(width, height)
+                : Object.assign(document.createElement("canvas"), { width, height });
+            const ctx = canvas.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+            if (!ctx) throw new Error("2D context unavailable for unit atlas mip resize");
+            ctx.drawImage(src, 0, 0, width, height);
+            return await createImageBitmap(canvas as CanvasImageSource, {
+                premultiplyAlpha: "none",
+                colorSpaceConversion: "none",
+            });
+        }
+    }
+
+    function loadUnitAtlasMipsOnce(): Promise<[ImageBitmap, ImageBitmap, ImageBitmap]> {
+        if (unitAtlasMipsPromise) return unitAtlasMipsPromise;
+        const req = loadTextAtlasOnce("units").then(async function (mip0) {
+            const w1 = Math.max(1, mip0.width >> 1);
+            const h1 = Math.max(1, mip0.height >> 1);
+            const w2 = Math.max(1, mip0.width >> 2);
+            const h2 = Math.max(1, mip0.height >> 2);
+            const [mip1, mip2] = await Promise.all([
+                resizeBitmap(mip0, w1, h1),
+                resizeBitmap(mip0, w2, h2),
+            ]);
+            return [mip0, mip1, mip2] as [ImageBitmap, ImageBitmap, ImageBitmap];
+        }).catch(function (error) {
+            unitAtlasMipsPromise = null;
+            throw error;
+        });
+        unitAtlasMipsPromise = req;
+        return req;
+    }
+
     function loadTextAtlases() {
         if (window.SOW_TEXT_ATLASES) return Promise.resolve();
         if (textAtlasPromise) return textAtlasPromise;
@@ -846,9 +891,15 @@
             loadTextAtlasOnce("text"),
             loadTextAtlasOnce("buildings"),
             loadTextAtlasOnce("badges"),
+            loadUnitAtlasMipsOnce(),
         ])
             .then(function (bitmaps) {
-                window.SOW_TEXT_ATLASES = { text: bitmaps[0], buildings: bitmaps[1], badges: bitmaps[2] };
+                window.SOW_TEXT_ATLASES = {
+                    text: bitmaps[0],
+                    buildings: bitmaps[1],
+                    badges: bitmaps[2],
+                    units: bitmaps[3],
+                };
             })
             .catch(function (error) {
                 console.error("[SOW] text atlases could not be loaded:", error);

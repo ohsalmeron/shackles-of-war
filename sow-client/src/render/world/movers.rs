@@ -1,18 +1,51 @@
 use crate::render::gpu::{
-    MoverInstanceGpu, MoverSpriteId, TRAIL_STYLE_BEAM, TRAIL_STYLE_FLAT, TRAIL_STYLE_PLUME,
-    TrailSegmentGpu,
+    MoverInstanceGpu, MoverRenderer, MoverSpriteId, RibbonKind, RibbonLook, RibbonPoint,
+    TRAIL_STYLE_BEAM, TRAIL_STYLE_FLAT, TRAIL_STYLE_PLUME, TrailSegmentGpu,
 };
+use sow_core::fast_hash::FxHashMap;
 use sow_core::game::{BuildingKind, ProjectileKind, UnitType};
 use sow_core::protocol::{BuildingSnapshot, FleetSnapshot, ProjectileSnapshot, SimSnapshot};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 const TRAIL_CAP: usize = 32;
-const SHELL_SPRITE_SCALE: f32 = 0.8;
 const NUKE_ARC_MIN_HEIGHT: f32 = 50.0;
-const NUKE_ARC_SAMPLES: usize = 128;
-const MIN_TRANSPORT_SCREEN_PX: f32 = 12.0;
+/// Length of a ship, in tiles.
+const SHIP_TILES: f32 = 1.0;
+/// Tiles of route averaged to each side of a ship to place its hull. Sea routes step from tile to
+/// tile at right angles; the average of ~5 steps is a straight diagonal and a smooth turn.
+const COURSE_REACH: f32 = 2.4;
+/// Tiles of route behind and ahead that aim the bow. Short enough to follow tight turns cleanly.
+const BOW_REACH: f32 = 3.2;
+/// Rudder: how much of the turn left is taken each tick, and base radians per tick before
+/// speed scaling (faster warships turn faster so they never slide sideways).
+const RUDDER: f32 = 0.62;
+const TURN_PER_TICK: f32 = 0.85;
+/// A ship that has not sailed yet shows its side.
+const RESTING_HEADING: f32 = std::f32::consts::FRAC_PI_2;
+/// A new order starts its route slightly off the drawn hull; this much of the gap is left a tick
+/// later.
+const DRIFT_KEPT: f32 = 0.55;
+/// A ship found farther than this from where it was drawn began a trip elsewhere, like a trade
+/// ship back at its port: it must not cross the map to get there.
+const NEW_TRIP_TILES: f32 = 8.0;
+/// Wake of a ship: the last places its hull was drawn, closer together where it turned.
+const WAKE_POINTS: usize = 16;
+const WAKE_SPACING: f32 = 2.0;
+const WAKE_TURN: f32 = 0.25;
+const WAKE_TURN_SPACING: f32 = 0.6;
+/// Shortest stretch of wake worth a segment of its own, in screen pixels.
+const WAKE_SEGMENT_PX: f32 = 6.0;
+/// Simulation tick, in seconds. Foam and smoke age by ticks, so a trail covers the same tiles at
+/// any game speed and waits during a pause.
+const TICK_SECS: f32 = 0.1;
+/// Screen pixels that each stretch of a bomb's smoke covers, and of the thin line behind it.
+const SMOKE_STRETCH_PX: f32 = 14.0;
+const LINE_STRETCH_PX: f32 = 48.0;
+/// Smoke of a bomb inside a swarm, in screen pixels.
+const SWARM_SMOKE_PX: f32 = 64.0;
+/// Trails of ships and bombs already gone that may fade at once.
+const MAX_SPENT_TRAILS: usize = 256;
 const FLEET_LOCATE_DURATION_SECS: f32 = 3.0;
-const FLEET_LOCATE_RING_SEGMENTS: usize = 24;
 /// Smoke left by a spent SAM interceptor, battery to intercept point.
 const SAM_WAKE_SECS: f32 = 1.6;
 /// Electric bolt that links the intercept back to the battery.
@@ -27,7 +60,6 @@ enum TrailMode {
     /// Flying warheads and interceptors: the caller projects them onto the board at their own
     /// height, and they draw in the deferred pass.
     Airborne,
-    WarshipRoute,
 }
 
 /// Seconds on a 10-minute wrapping clock for animated trail shaders (keeps f32 precise).
@@ -200,61 +232,80 @@ pub fn tile_to_world(tile: u32, map_w: u32) -> (f32, f32) {
     (wx, wy)
 }
 
-fn closest_point_on_path(points: &[[f32; 2]], head: [f32; 2]) -> (usize, [f32; 2]) {
-    let mut closest_segment = 0;
-    let mut closest_point = points[0];
-    let mut closest_distance = f32::INFINITY;
-    for segment in (0..points.len() - 1).rev() {
-        let from = points[segment];
-        let to = points[segment + 1];
-        let delta = [to[0] - from[0], to[1] - from[1]];
-        let length_sq = delta[0] * delta[0] + delta[1] * delta[1];
-        let progress = if length_sq > 0.000001 {
-            (((head[0] - from[0]) * delta[0] + (head[1] - from[1]) * delta[1]) / length_sq)
-                .clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let point = [from[0] + delta[0] * progress, from[1] + delta[1] * progress];
-        let dx = head[0] - point[0];
-        let dy = head[1] - point[1];
-        let distance = dx * dx + dy * dy;
-        if distance < closest_distance {
-            closest_segment = segment;
-            closest_point = point;
-            closest_distance = distance;
-        }
+/// Tiles sailed along the current route, or `None` for a ship at rest.
+fn tiles_sailed(fleet: &FleetSnapshot) -> Option<f32> {
+    (fleet.path_cursor > 0 && !fleet.path.is_empty()).then(|| {
+        ((fleet.path_cursor - 1) as f32 + fleet.movement_progress.clamp(0.0, 1.0))
+            .min((fleet.path.len() - 1) as f32)
+    })
+}
+
+/// Where a hull is drawn after sailing `s` tiles of `path`: the mean of the route around it. It
+/// depends on nothing but the route, so every overlay finds the hull in the same place.
+fn course_point(path: &[u32], map_w: u32, s: f32) -> [f32; 2] {
+    let end = path.len().saturating_sub(1) as f32;
+    let s = s.clamp(0.0, end);
+    // The reach closes at both ends, so a trip starts and ends exactly on its tiles.
+    let reach = COURSE_REACH.min(s).min(end - s);
+    if reach < 1e-3 {
+        return path_world_at(path, map_w, s).into();
     }
-    (closest_segment, closest_point)
+    // A tile weighs as much as the route around it: all of it by the time the next one is
+    // reached, half on the tile itself. This is the part of that weight left behind at `t`.
+    let behind = |t: f32| {
+        let t = t.clamp(-1.0, 1.0);
+        0.5 + t - 0.5 * t * t.abs()
+    };
+    let (from, to) = (s - reach, s + reach);
+    let (first, last) = (from as usize, (to as usize + 1).min(path.len() - 1));
+    // Measured from the first tile: small numbers keep the hull from trembling.
+    let (x0, y0) = tile_to_world(path[first], map_w);
+    let mut sum = [0.0; 2];
+    for (i, &tile) in (first..).zip(&path[first..=last]) {
+        let weight = behind(to - i as f32) - behind(from - i as f32);
+        let (x, y) = tile_to_world(tile, map_w);
+        sum[0] += (x - x0) * weight;
+        sum[1] += (y - y0) * weight;
+    }
+    [x0 + sum[0] / (to - from), y0 + sum[1] / (to - from)]
+}
+
+/// Which way the bow points there, or `None` when the route leads nowhere.
+fn course_bow(path: &[u32], map_w: u32, s: f32) -> Option<[f32; 2]> {
+    let end = path.len().saturating_sub(1) as f32;
+    let (x0, y0) = path_world_at(path, map_w, (s - BOW_REACH).max(0.0));
+    let (x1, y1) = path_world_at(path, map_w, (s + BOW_REACH).min(end));
+    let bow = [x1 - x0, y1 - y0];
+    (bow[0] * bow[0] + bow[1] * bow[1] > 1e-4).then_some(bow)
+}
+
+/// Whether two places on the map are at most `tiles` apart.
+#[inline]
+fn within(a: [f32; 2], b: [f32; 2], tiles: f32) -> bool {
+    let (dx, dy) = (a[0] - b[0], a[1] - b[1]);
+    dx * dx + dy * dy <= tiles * tiles
+}
+
+/// Sprite angle for a direction on the board: 0 = up, clockwise.
+#[inline]
+fn heading_of(direction: [f32; 2]) -> f32 {
+    direction[1].atan2(direction[0]) + std::f32::consts::FRAC_PI_2
+}
+
+/// One tick of rudder: `from` turned toward `to` by the shortest way, easing out of the turn.
+fn turn_toward(from: f32, to: f32, max_step: f32) -> f32 {
+    let turn = std::f32::consts::TAU;
+    let left = to - from;
+    let left = left - (left / turn).round_ties_even() * turn;
+    from + (left * RUDDER).clamp(-max_step, max_step)
 }
 
 #[inline]
 pub(crate) fn fleet_world_pos(fleet: &FleetSnapshot, map_w: u32) -> (f32, f32) {
     let w = map_w.max(1);
-    if matches!(
-        fleet.unit_type,
-        UnitType::TransportShip | UnitType::TradeShip | UnitType::Warship
-    ) && fleet.path_cursor > 0
-        && !fleet.path.is_empty()
-    {
-        let from_idx = fleet
-            .path_cursor
-            .saturating_sub(1)
-            .min(fleet.path.len() - 1);
-        let (from_x, from_y) = tile_to_world(fleet.path[from_idx], w);
-        let (to_x, to_y) = fleet
-            .path
-            .get(fleet.path_cursor)
-            .copied()
-            .map(|tile| tile_to_world(tile, w))
-            .unwrap_or((from_x, from_y));
-        let progress = fleet.movement_progress.clamp(0.0, 1.0);
-        (
-            from_x + (to_x - from_x) * progress,
-            from_y + (to_y - from_y) * progress,
-        )
-    } else {
-        tile_to_world(fleet.current_tile, w)
+    match tiles_sailed(fleet) {
+        Some(s) => course_point(&fleet.path, w, s).into(),
+        None => tile_to_world(fleet.current_tile, w),
     }
 }
 
@@ -465,38 +516,14 @@ impl NukeArcPath {
         bezier_point(self.controls, self.parameter(progress))
     }
 
-    fn heading(&self, progress: f32) -> f32 {
+    fn direction(&self, progress: f32) -> [f32; 2] {
         let t = self.parameter(progress);
         let u = 1.0 - t;
         let [a, b, c, d] = self.controls;
         let axis =
             |i: usize| u * u * (b[i] - a[i]) + 2.0 * u * t * (c[i] - b[i]) + t * t * (d[i] - c[i]);
-        axis(1).atan2(axis(0)) + std::f32::consts::FRAC_PI_2
+        [axis(0), axis(1)]
     }
-}
-
-fn sample_nuke_arc(
-    path: &NukeArcPath,
-    start: f32,
-    progress: f32,
-    samples: usize,
-    out: &mut Vec<[f32; 2]>,
-) {
-    out.clear();
-    if progress <= start {
-        return;
-    }
-    let samples = samples.clamp(2, 512);
-    for s in 0..=samples {
-        out.push(path.point_at(start + (progress - start) * s as f32 / samples as f32));
-    }
-}
-
-#[inline]
-fn adaptive_nuke_arc_samples(bounds: [f32; 4], camera_zoom: f32, max_samples: usize) -> usize {
-    let max_samples = max_samples.clamp(12, 512);
-    let arc_px = (bounds[2] - bounds[0]).hypot(bounds[3] - bounds[1]) * camera_zoom.max(0.01);
-    ((arc_px / 6.0).ceil() as usize).clamp(12, max_samples)
 }
 
 #[inline]
@@ -512,6 +539,194 @@ fn locate_highlight_color(color: [f32; 4], intensity: f32) -> [f32; 4] {
         color[2] + (1.0 - color[2]) * amount,
         color[3] + (1.0 - color[3]) * amount,
     ]
+}
+
+/// Seconds from `tick` to the moment drawn, `alpha` of the way to `snap_tick` from the tick before.
+fn secs_since(tick: u16, snap_tick: u64, alpha: f32) -> f32 {
+    let ticks = (snap_tick as u16).wrapping_sub(tick);
+    (f32::from(ticks) - 1.0 + alpha).max(0.0) * TICK_SECS
+}
+
+/// What a bomb burns, and the seconds its whole flight takes.
+#[derive(Clone, Copy)]
+struct Exhaust {
+    kind: RibbonKind,
+    flight_secs: f32,
+}
+
+/// Trail of a warship or bomb that is gone. It fades where it was left.
+struct SpentTrail {
+    slot: MoverSlot,
+    path: Option<NukeArcPath>,
+}
+
+/// Lays the ribbons of one frame.
+struct RibbonPen<'a> {
+    input: &'a crate::app::InputState,
+    moving: bool,
+    /// Share of the foam and smoke that is drawn, from the head back.
+    length: f32,
+    /// Screen pixels that may still get foam and puffs. Past them, trails are plain streaks.
+    detail_left: f32,
+    points: Vec<RibbonPoint>,
+}
+
+impl RibbonPen<'_> {
+    /// Lays the gathered points as one ribbon, `wide` pixels across at its widest.
+    fn lay(&mut self, renderer: &mut MoverRenderer, mut look: RibbonLook, wide: f32) {
+        look.detail &= self.detail_left > 0.0;
+        let secs = look.kind.secs();
+        let input = self.input;
+        let mut joints = self.points.iter().map(|joint| (input.board_to_screen(joint.at), joint.age));
+        let Some(([mut ax, mut ay], _)) = joints.next() else {
+            return;
+        };
+        let mut on_screen = false;
+        let mut painted = 0.0;
+        for ([bx, by], age) in joints {
+            if ax.max(bx) > -wide
+                && ax.min(bx) < input.screen_w + wide
+                && ay.max(by) > -wide
+                && ay.min(by) < input.screen_h + wide
+            {
+                on_screen = true;
+                if !look.detail {
+                    break;
+                }
+                if age < secs {
+                    painted += ((bx - ax).abs() + (by - ay).abs()) * wide;
+                }
+            }
+            (ax, ay) = (bx, by);
+        }
+        if !on_screen {
+            return;
+        }
+        if look.detail {
+            self.detail_left -= painted;
+        }
+        renderer.push_ribbon(&look, &self.points, self.input.camera_zoom);
+    }
+}
+
+/// Flame, smoke and thin line behind a bomb, from its silo to `progress` along its arc. `gone` is
+/// how many seconds ago it burst there: the flame is out and the smoke stays to fade.
+#[allow(clippy::too_many_arguments)]
+fn push_exhaust(
+    renderer: &mut MoverRenderer,
+    pen: &mut RibbonPen<'_>,
+    path: &NukeArcPath,
+    exhaust: Exhaust,
+    progress: f32,
+    gone: f32,
+    size: f32,
+    grain: f32,
+    color: [f32; 4],
+    dense: bool,
+) {
+    let zoom = pen.input.camera_zoom;
+    let table = pen.input.tabletop.as_deref();
+    let secs = exhaust.kind.secs();
+    let arc_px = path.lengths[16] * zoom;
+    if progress * arc_px < 1.0 || pen.length <= 0.0 {
+        return;
+    }
+    // In a swarm the smoke keeps a constant length on screen, even on map-spanning flights.
+    let flight_secs = if dense {
+        exhaust.flight_secs.max(secs * arc_px / SWARM_SMOKE_PX)
+    } else {
+        exhaust.flight_secs
+    };
+    let smoke_from = (progress - (secs * pen.length - gone).max(0.0) / flight_secs).max(0.0);
+    pen.points.clear();
+    let mut stretch = |from: f32, to: f32, px: f32, most: f32| {
+        let steps = ((to - from) * arc_px / px).ceil().clamp(1.0, most);
+        pen.points.extend((0..steps as usize).map(|step| {
+            let at = from + (to - from) * step as f32 / steps;
+            RibbonPoint {
+                at: nuke_board_point(table, Some(path), at, path.point_at(at)),
+                age: gone + (progress - at) * flight_secs,
+            }
+        }));
+    };
+    if smoke_from > 0.0 && !dense {
+        stretch(0.0, smoke_from, LINE_STRETCH_PX, 48.0);
+    }
+    if smoke_from < progress {
+        stretch(smoke_from, progress, SMOKE_STRETCH_PX, 40.0);
+    }
+    pen.points.push(RibbonPoint {
+        at: nuke_board_point(table, Some(path), progress, path.point_at(progress)),
+        age: gone,
+    });
+    let look = RibbonLook {
+        kind: exhaust.kind,
+        size: size * zoom,
+        grain: grain * 0.42,
+        color,
+        detail: !dense,
+        moving: pen.moving,
+        burning: gone == 0.0,
+    };
+    pen.lay(renderer, look, (1.6 * size + 0.5) * zoom);
+}
+
+/// Foam behind a warship: every place its hull was drawn while the foam lasts, then its bow.
+/// `age` tells how many seconds ago a tick was.
+#[allow(clippy::too_many_arguments)]
+fn push_foam(
+    renderer: &mut MoverRenderer,
+    pen: &mut RibbonPen<'_>,
+    helm: &Helm,
+    hull: [f32; 2],
+    heading: f32,
+    size: f32,
+    color: [f32; 4],
+    stride: usize,
+    from_afar: bool,
+    age: impl Fn(u16) -> f32,
+) {
+    let secs = RibbonKind::Wake.secs() * pen.length;
+    let moved = age(helm.moved);
+    if helm.wake_len == 0 || moved >= secs {
+        return;
+    }
+    let input = pen.input;
+    let left = usize::from(helm.wake_len);
+    // From afar a wake takes fewer, longer stretches; its newest point stays. Of the foam already
+    // gone only the last joint counts: the rest fades toward it.
+    let mut oldest = left - 1;
+    while oldest >= stride && age(helm.wake_tick[oldest]) < secs {
+        oldest -= stride;
+    }
+    pen.points.clear();
+    pen.points.extend((oldest..left).step_by(stride).map(|i| RibbonPoint {
+        at: input.project_board(helm.wake[i]),
+        age: age(helm.wake_tick[i]),
+    }));
+    let hull = input.project_board(hull);
+    let tail = pen.points[0].at;
+    // A ship setting out raises its foam little by little.
+    let sailed = [hull[0] - tail[0], hull[1] - tail[1]].map(|gap| gap / size.max(1e-3));
+    let raised = (sailed[0] * sailed[0] + sailed[1] * sailed[1]).sqrt().min(1.0);
+    pen.points.push(RibbonPoint { at: hull, age: moved });
+    // From afar the hull covers its own bow.
+    if !from_afar {
+        let (sin, cos) = heading.sin_cos();
+        let bow = [hull[0] + sin * 0.42 * size, hull[1] - cos * 0.42 * size];
+        pen.points.push(RibbonPoint { at: bow, age: moved });
+    }
+    let zoom = input.camera_zoom;
+    let look = RibbonLook {
+        kind: RibbonKind::Wake,
+        size: size * zoom,
+        grain: size * 0.24,
+        color: [color[0], color[1], color[2], raised],
+        detail: !from_afar,
+        moving: pen.moving,
+        burning: false,
+    };
+    pen.lay(renderer, look, 2.4 * size * zoom);
 }
 
 #[derive(Clone, Copy)]
@@ -531,10 +746,119 @@ struct MoverSlot {
     trail_len: u32,
     is_fleet: bool,
     is_shell: bool,
-    arc_trail: bool,
+    /// Bombs only: they fly on an arc and leave smoke.
+    exhaust: Option<Exhaust>,
     is_owned_warship: bool,
     health_fraction: f32,
     veterancy: u8,
+    era: u8,
+    /// Snapshot tick that last carried this mover.
+    seen: u64,
+    helm: Helm,
+}
+
+/// Parabolic arc & short tracer history for a live warship shell.
+#[derive(Clone, Copy)]
+struct ShellArc {
+    origin: [f32; 2],
+    initial_dist: f32,
+    peak_height: f32,
+    trail: [[f32; 2]; 5],
+    trail_len: u8,
+}
+
+/// Brief procedural muzzle flash right at a firing warship's bow.
+#[derive(Clone, Copy)]
+struct MuzzleFlash {
+    world: [f32; 2],
+    started: web_time::Instant,
+    era: u8,
+    size: f32,
+}
+
+const MUZZLE_FLASH_SECS: f32 = 0.14;
+const MAX_MUZZLE_FLASHES: usize = 48;
+
+/// What a ship keeps from tick to tick to sail smoothly.
+#[derive(Clone, Copy)]
+struct Helm {
+    /// Sprite angle at the previous and the current tick, on the board.
+    heading_prev: f32,
+    heading: f32,
+    /// Route being sailed (its address) and the tiles sailed along it.
+    route: usize,
+    sailed: f32,
+    /// How far the hull is still drawn from its route after a change of orders.
+    drift: [f32; 2],
+    wake: [[f32; 2]; WAKE_POINTS],
+    /// Tick each wake point was left at, and the last one the hull moved in.
+    wake_tick: [u16; WAKE_POINTS],
+    moved: u16,
+    wake_len: u8,
+    wake_heading: f32,
+}
+
+impl MoverSlot {
+    /// Drawn position `alpha` of the way through the tick.
+    #[inline]
+    fn hull_at(&self, alpha: f32) -> [f32; 2] {
+        lerp2([self.prev_x, self.prev_y], [self.curr_x, self.curr_y], alpha)
+    }
+}
+
+impl Helm {
+    fn new(heading: f32, route: usize, sailed: f32) -> Self {
+        Self {
+            heading_prev: heading,
+            heading,
+            route,
+            sailed,
+            drift: [0.0; 2],
+            wake: [[0.0; 2]; WAKE_POINTS],
+            wake_tick: [0; WAKE_POINTS],
+            moved: 0,
+            wake_len: 0,
+            wake_heading: heading,
+        }
+    }
+
+    #[inline]
+    fn heading_at(&self, alpha: f32) -> f32 {
+        self.heading_prev + (self.heading - self.heading_prev) * alpha
+    }
+
+    fn wake(&self) -> &[[f32; 2]] {
+        &self.wake[..usize::from(self.wake_len)]
+    }
+
+    /// The far end of the wake sinks back into the sea.
+    fn shorten_wake(&mut self) {
+        if self.wake_len > 0 {
+            self.wake.copy_within(1.., 0);
+            self.wake_tick.copy_within(1.., 0);
+            self.wake_len -= 1;
+        }
+    }
+
+    /// Leaves a wake point where the hull was drawn at `tick`, so the wake follows it through
+    /// every turn.
+    fn leave_wake(&mut self, hull: [f32; 2], tick: u16) {
+        self.moved = tick.wrapping_add(1);
+        if let Some(last) = self.wake().last() {
+            let turned = (self.heading_prev - self.wake_heading).abs() >= WAKE_TURN;
+            let spacing = if turned { WAKE_TURN_SPACING } else { WAKE_SPACING };
+            if within(hull, *last, spacing) {
+                return;
+            }
+        }
+        if usize::from(self.wake_len) == WAKE_POINTS {
+            self.shorten_wake();
+        }
+        self.wake[usize::from(self.wake_len)] = hull;
+        self.wake_tick[usize::from(self.wake_len)] = tick;
+        self.wake_len += 1;
+        self.wake_heading = self.heading_prev;
+    }
 }
 
 /// The simulation intercepts on the nuke's tile path, but the nuke is drawn on its arc.
@@ -590,6 +914,40 @@ struct WarshipLaunchPulse {
     center: [f32; 2],
     owner_id: u16,
     started: web_time::Instant,
+}
+
+struct WarshipHealthRing {
+    center: [f32; 2],
+    radius_tiles: f32,
+    health: f32,
+    reduced_motion: bool,
+}
+
+struct FleetLocateRing {
+    center: [f32; 2],
+    radius_tiles: f32,
+    strength: f32,
+    pulse: f32,
+    reduced_motion: bool,
+}
+
+fn warship_health_color(health: f32) -> [f32; 3] {
+    let h = health.clamp(0.0, 1.0);
+    if h >= 0.55 {
+        let t = (h - 0.55) / 0.45;
+        [
+            0.98 + (0.22 - 0.98) * t,
+            0.74 + (0.95 - 0.74) * t,
+            0.22 + (0.56 - 0.22) * t,
+        ]
+    } else {
+        let t = h / 0.55;
+        [
+            1.0 + (0.98 - 1.0) * t,
+            0.26 + (0.74 - 0.26) * t,
+            0.22 + (0.22 - 0.22) * t,
+        ]
+    }
 }
 
 /// A SAM that just left its battery, for the launch effects (docs/sam-vfx.md § Tobera).
@@ -671,6 +1029,8 @@ const SAM_RECOIL_SECS: f32 = 0.15;
 
 pub struct MoverScene {
     launch_pulses: Vec<WarshipLaunchPulse>,
+    warship_health_rings: Vec<WarshipHealthRing>,
+    fleet_locate_rings: Vec<FleetLocateRing>,
     /// Own hulls surging out of their launch splash (docs/warship-launch-vfx.md).
     births: Vec<(u64, web_time::Instant)>,
     /// Own troop boats that just set out, with the tile they left from.
@@ -681,19 +1041,25 @@ pub struct MoverScene {
     /// Battery world position and when it last fired.
     sam_recoils: Vec<([f32; 2], web_time::Instant)>,
     sam_wakes: Vec<SamWake>,
+    spent_trails: Vec<SpentTrail>,
     sam_aims: HashMap<u64, SamAim>,
-    id_to_idx: HashMap<u64, u32>,
+    id_to_idx: FxHashMap<u64, u32>,
     slots: Vec<MoverSlot>,
     trail_points: Vec<[f32; 2]>,
     arc_scratch: Vec<[f32; 2]>,
-    alive_scratch: HashSet<u64>,
+    ribbon_scratch: Vec<RibbonPoint>,
     dead_scratch: Vec<u64>,
     arc_paths: HashMap<u64, std::sync::Arc<Vec<u32>>>,
     nuke_arcs: HashMap<u64, NukeArcPath>,
+    shell_arcs: FxHashMap<u64, ShellArc>,
+    muzzle_flashes: Vec<MuzzleFlash>,
     mirv_split_origins: Vec<(u16, u32, [f32; 2], u64)>,
-    player_colors: HashMap<u16, [f32; 3]>,
+    player_colors: FxHashMap<u16, [f32; 3]>,
+    player_eras: FxHashMap<u16, u8>,
     last_snap_tick: u64,
     last_linear_alpha: f32,
+    /// How much the board squashes its vertical axis, from the last frame drawn.
+    board_y_scale: f32,
     last_curve_tuning: u32,
     map_w: u32,
     located_fleet: Option<(u64, web_time::Instant)>,
@@ -713,22 +1079,28 @@ pub struct MoverPackParams<'a> {
 impl MoverScene {
     pub fn new() -> Self {
         Self {
-            id_to_idx: HashMap::new(),
+            id_to_idx: FxHashMap::default(),
             slots: Vec::new(),
             trail_points: Vec::new(),
-            arc_scratch: Vec::with_capacity(513),
-            alive_scratch: HashSet::new(),
+            arc_scratch: Vec::with_capacity(64),
+            ribbon_scratch: Vec::with_capacity(128),
             dead_scratch: Vec::new(),
             arc_paths: HashMap::new(),
             nuke_arcs: HashMap::new(),
+            shell_arcs: FxHashMap::default(),
+            muzzle_flashes: Vec::new(),
             mirv_split_origins: Vec::new(),
-            player_colors: HashMap::new(),
+            player_colors: FxHashMap::default(),
+            player_eras: FxHashMap::default(),
             last_snap_tick: u64::MAX,
             last_linear_alpha: 0.0,
+            board_y_scale: sow_render::map_renderer::TABLETOP_Y_SCALE,
             last_curve_tuning: 0,
             map_w: 1,
             located_fleet: None,
             launch_pulses: Vec::new(),
+            warship_health_rings: Vec::new(),
+            fleet_locate_rings: Vec::new(),
             births: Vec::new(),
             boat_departures: Vec::new(),
             sam_launches: Vec::new(),
@@ -736,8 +1108,50 @@ impl MoverScene {
             sam_meta: HashMap::new(),
             sam_recoils: Vec::new(),
             sam_wakes: Vec::new(),
+            spent_trails: Vec::new(),
             sam_aims: HashMap::new(),
         }
+    }
+
+    #[inline]
+    pub(crate) fn player_era(&self, owner_id: u16) -> u8 {
+        self.player_eras.get(&owner_id).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn warship_muzzle_flash(
+        &mut self,
+        source_fleet_id: Option<u64>,
+        src_tile: u32,
+        target_tile: u32,
+        owner_id: u16,
+        map_w: u32,
+        now: web_time::Instant,
+    ) {
+        let w = map_w.max(1);
+        let origin = source_fleet_id
+            .and_then(|id| self.id_to_idx.get(&id))
+            .and_then(|&idx| self.slots.get(idx as usize))
+            .map(|slot| slot.hull_at(self.last_linear_alpha))
+            .unwrap_or_else(|| tile_to_world(src_tile, w).into());
+        let (tx, ty) = tile_to_world(target_tile, w);
+        let dx = tx - origin[0];
+        let dy = ty - origin[1];
+        let len = dx.hypot(dy);
+        let world = if len > 0.1 {
+            [origin[0] + dx / len * 0.55, origin[1] + dy / len * 0.55]
+        } else {
+            origin
+        };
+        let era = self.player_era(owner_id);
+        if self.muzzle_flashes.len() >= MAX_MUZZLE_FLASHES {
+            self.muzzle_flashes.remove(0);
+        }
+        self.muzzle_flashes.push(MuzzleFlash {
+            world,
+            started: now,
+            era,
+            size: if era >= 5 { 1.45 } else { 1.25 },
+        });
     }
 
     pub(crate) fn hull_born(&mut self, fleet_id: u64, now: web_time::Instant) {
@@ -812,12 +1226,19 @@ impl MoverScene {
         if self.last_snap_tick != snap_tick {
             return None;
         }
-        let slot = self.slots.get(*self.id_to_idx.get(&id)? as usize)?;
-        let a = self.last_linear_alpha;
-        Some([
-            slot.prev_x + (slot.curr_x - slot.prev_x) * a,
-            slot.prev_y + (slot.curr_y - slot.prev_y) * a,
-        ])
+        self.interpolated_fleet_world(id, self.last_linear_alpha)
+    }
+
+    /// Where a ship was last drawn and the angle of its sprite, to sink it from there.
+    pub(crate) fn fleet_pose(&self, fleet: &FleetSnapshot, map_w: u32) -> ([f32; 2], f32) {
+        let alpha = self.last_linear_alpha;
+        self.id_to_idx
+            .get(&fleet.id)
+            .and_then(|&idx| self.slots.get(idx as usize))
+            .map_or_else(
+                || (fleet_world_pos(fleet, map_w).into(), RESTING_HEADING),
+                |slot| (slot.hull_at(alpha), slot.helm.heading_at(alpha)),
+            )
     }
 
     pub(crate) fn mirv_split_world(&self, owner_id: u16, split_tile: u32) -> [f32; 2] {
@@ -841,6 +1262,7 @@ impl MoverScene {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn on_snapshot(
         &mut self,
         snap: &SimSnapshot,
@@ -850,6 +1272,7 @@ impl MoverScene {
         my_id: u16,
         fog_visible: &sow_core::bitset::DenseBitSet,
         shader_params: &[[f32; 4]; sow_render::shader_params::PARAM_CAPACITY],
+        mut era_for_player: impl FnMut(u16) -> u8,
     ) {
         let setting = |id: &str, fallback: f32| {
             sow_render::shader_params::shader_slot(id)
@@ -875,6 +1298,8 @@ impl MoverScene {
         self.trail_points.clear();
         self.player_colors.clear();
         self.player_colors.reserve(snap.players.len());
+        self.player_eras.clear();
+        self.player_eras.reserve(snap.players.len());
         for player in &snap.players {
             let rgb = sow_core::player::player_territory_rgb(
                 player.player_type,
@@ -883,17 +1308,15 @@ impl MoverScene {
                 player.is_campaign_faction,
             );
             self.player_colors.insert(player.id, rgb);
+            self.player_eras
+                .insert(player.id, era_for_player(player.id).min(7));
         }
-
-        self.alive_scratch.clear();
-        let mut alive = std::mem::take(&mut self.alive_scratch);
 
         for fleet in &snap.fleets {
             let is_visible = !fog_of_war_enabled
                 || fleet.owner_id == my_id
                 || fog_visible.contains(fleet.current_tile);
             if is_visible {
-                alive.insert(fleet.id);
                 // Boats already at sea on joining a match have left their first tiles behind.
                 if fleet.owner_id == my_id
                     && fleet.unit_type == UnitType::TransportShip
@@ -918,8 +1341,6 @@ impl MoverScene {
                 || building.owner_id == my_id
                 || fog_visible.contains(building.tile_idx);
             if visible {
-                let key = building.id | (1u64 << 62);
-                alive.insert(key);
                 self.ingest_sam_building(building, map_w);
             }
         }
@@ -932,7 +1353,6 @@ impl MoverScene {
                 || fog_visible.contains(proj.dst_tile);
             if is_visible {
                 let key = proj.id | (1u64 << 63);
-                alive.insert(key);
                 // A new interceptor: style it by its battery, and if it is still at the
                 // battery it just fired.
                 if proj.kind == ProjectileKind::SAMMissile && !self.id_to_idx.contains_key(&key) {
@@ -965,14 +1385,13 @@ impl MoverScene {
         let mut dead = std::mem::take(&mut self.dead_scratch);
         dead.clear();
         dead.extend(
-            self.id_to_idx
-                .keys()
-                .copied()
-                .filter(|id| !alive.contains(id)),
+            self.slots
+                .iter()
+                .filter(|slot| slot.seen != snap.tick)
+                .map(|slot| slot.id),
         );
         self.remove_dead_slots(&dead);
         self.dead_scratch = dead;
-        self.alive_scratch = alive;
     }
 
     /// Aim an interceptor at the drawn nuke: same arithmetic as `execute_sam` (the nuke's
@@ -1119,11 +1538,7 @@ impl MoverScene {
         linear_alpha: f32,
     ) -> Option<[f32; 2]> {
         let slot = self.slots.get(*self.id_to_idx.get(&fleet_id)? as usize)?;
-        let alpha = linear_alpha.clamp(0.0, 1.0);
-        Some([
-            slot.prev_x + (slot.curr_x - slot.prev_x) * alpha,
-            slot.prev_y + (slot.curr_y - slot.prev_y) * alpha,
-        ])
+        Some(slot.hull_at(linear_alpha.clamp(0.0, 1.0)))
     }
 
     fn remove_dead_slots(&mut self, dead: &[u64]) {
@@ -1131,7 +1546,8 @@ impl MoverScene {
             let path = self.arc_paths.remove(&id);
             let aim = self.sam_aims.remove(&id);
             let meta = self.sam_meta.remove(&id);
-            self.nuke_arcs.remove(&id);
+            let arc = self.nuke_arcs.remove(&id);
+            self.shell_arcs.remove(&id);
             if let Some(idx) = self.id_to_idx.remove(&id) {
                 let rem = idx as usize;
                 if rem < self.slots.len() {
@@ -1157,6 +1573,14 @@ impl MoverScene {
                             air: aim.and_then(|aim| aim.air),
                             started: web_time::Instant::now(),
                             seed: id as u32,
+                        });
+                    }
+                    let leaves_trail = slot.exhaust.is_some()
+                        || (slot.sprite == MoverSpriteId::Warship && slot.helm.wake_len > 0);
+                    if leaves_trail && self.spent_trails.len() < MAX_SPENT_TRAILS {
+                        self.spent_trails.push(SpentTrail {
+                            slot: *slot,
+                            path: arc,
                         });
                     }
                     let last = self.slots.len() - 1;
@@ -1205,89 +1629,130 @@ impl MoverScene {
                 trail_len: 0,
                 is_fleet: true,
                 is_shell: false,
-                arc_trail: false,
+                exhaust: None,
                 is_owned_warship: false,
                 health_fraction: 1.0,
                 veterancy: 0,
+                era: 0,
+                seen: 0,
+                helm: Helm::new(0.0, 0, 0.0),
             },
         );
     }
 
     fn ingest_fleet(&mut self, fleet: &FleetSnapshot, map_w: u32, my_id: u16) {
-        let (curr_x, curr_y) = fleet_world_pos(fleet, map_w);
-        let (prev_x, prev_y, progress) = if matches!(
-            fleet.unit_type,
-            UnitType::TransportShip | UnitType::TradeShip | UnitType::Warship
-        ) && fleet.path_cursor > 0
-            && !fleet.path.is_empty()
-        {
-            let from_idx = fleet
-                .path_cursor
-                .saturating_sub(1)
-                .min(fleet.path.len() - 1);
-            let (from_x, from_y) = tile_to_world(fleet.path[from_idx], map_w);
-            (from_x, from_y, fleet.movement_progress.clamp(0.0, 1.0))
-        } else {
-            let (prev_x, prev_y) = if fleet.path_cursor > 1 && !fleet.path.is_empty() {
-                let prev_idx = fleet
-                    .path_cursor
-                    .saturating_sub(2)
-                    .min(fleet.path.len().saturating_sub(1));
-                tile_to_world(fleet.path[prev_idx], map_w)
-            } else {
-                (curr_x, curr_y)
-            };
-            (prev_x, prev_y, 0.0)
-        };
-
-        let sprite = fleet_sprite_for_unit(fleet.unit_type);
+        let course: [f32; 2] = fleet_world_pos(fleet, map_w).into();
+        let sailed = tiles_sailed(fleet);
+        let course_bow_dir = sailed.and_then(|s| course_bow(&fleet.path, map_w.max(1), s));
+        let bow = course_bow_dir.map(|[x, y]| heading_of([x, y * self.board_y_scale]));
+        let sailed = sailed.unwrap_or(0.0);
+        // Every order builds a new route, so its address tells one from another.
+        let route = std::sync::Arc::as_ptr(&fleet.path) as usize;
+        let era = self.player_era(fleet.owner_id);
 
         let rgb = self
             .player_colors
             .get(&fleet.owner_id)
             .copied()
             .unwrap_or([0.5, 0.5, 0.5]);
-        let color = [rgb[0], rgb[1], rgb[2], 1.0];
-        let trail_color = [
+
+        let new_idx = self.slots.len() as u32;
+        let idx = *self.id_to_idx.entry(fleet.id).or_insert(new_idx);
+        if idx == new_idx {
+            self.slots.push(MoverSlot {
+                id: fleet.id,
+                // Drawn nowhere yet, so its first trip starts below.
+                prev_x: f32::INFINITY,
+                prev_y: f32::INFINITY,
+                curr_x: f32::INFINITY,
+                curr_y: f32::INFINITY,
+                path_progress_prev: 0.0,
+                path_progress_curr: 0.0,
+                size: SHIP_TILES,
+                color: [1.0; 4],
+                trail_color: [1.0; 4],
+                sprite: fleet_sprite_for_unit(fleet.unit_type),
+                trail_start: 0,
+                trail_len: 0,
+                is_fleet: true,
+                is_shell: false,
+                exhaust: None,
+                is_owned_warship: false,
+                health_fraction: 1.0,
+                veterancy: 0,
+                era,
+                seen: 0,
+                helm: Helm::new(RESTING_HEADING, route, sailed),
+            });
+        }
+        // Thousands of ships pass here every tick, so only what changes is written, in place.
+        let slot = &mut self.slots[idx as usize];
+        slot.seen = self.last_snap_tick;
+        slot.color = [rgb[0], rgb[1], rgb[2], 1.0];
+        slot.trail_color = [
             rgb[0] * 0.7 + 0.3,
             rgb[1] * 0.7 + 0.3,
             rgb[2] * 0.7 + 0.3,
             0.75,
         ];
+        slot.is_owned_warship = fleet.unit_type == UnitType::Warship && fleet.owner_id == my_id;
+        slot.health_fraction = (fleet.troops / fleet.max_health.max(1.0)).clamp(0.0, 1.0) as f32;
+        slot.veterancy = fleet.warship.as_ref().map_or(0, |state| state.veterancy);
+        slot.era = era;
 
-        let trail_start = self.trail_points.len() as u32;
-        let traveled = fleet.path_cursor.min(fleet.path.len()).saturating_sub(1);
-        if fleet.unit_type != UnitType::TradeShip && traveled > 0 {
-            let start = traveled.saturating_sub(TRAIL_CAP - 1);
-            for &tile in &fleet.path[start..=traveled] {
-                let (wx, wy) = tile_to_world(tile, map_w);
-                self.trail_points.push([wx, wy]);
-            }
+        let hull = [slot.curr_x, slot.curr_y];
+        let helm = &mut slot.helm;
+        if !within(hull, course, NEW_TRIP_TILES) {
+            *helm = Helm::new(bow.unwrap_or(RESTING_HEADING), route, sailed);
+            [slot.prev_x, slot.prev_y] = course;
+            [slot.curr_x, slot.curr_y] = course;
+            return;
         }
-        let trail_len = self.trail_points.len() as u32 - trail_start;
-
-        let entry = MoverSlot {
-            id: 0,
-            prev_x,
-            prev_y,
-            curr_x,
-            curr_y,
-            path_progress_prev: 0.0,
-            path_progress_curr: progress,
-            size: 0.7,
-            color,
-            trail_color,
-            sprite,
-            trail_start,
-            trail_len,
-            is_fleet: true,
-            is_shell: false,
-            arc_trail: false,
-            is_owned_warship: fleet.unit_type == UnitType::Warship && fleet.owner_id == my_id,
-            health_fraction: (fleet.troops / fleet.max_health.max(1.0)).clamp(0.0, 1.0) as f32,
-            veterancy: fleet.warship.as_ref().map_or(0, |state| state.veterancy),
+        if helm.route != route || sailed < helm.sailed {
+            helm.drift = [hull[0] - course[0], hull[1] - course[1]];
+        }
+        helm.drift = helm.drift.map(|gap| gap * DRIFT_KEPT);
+        helm.route = route;
+        helm.sailed = sailed;
+        let curr = [course[0] + helm.drift[0], course[1] + helm.drift[1]];
+        let step = [curr[0] - hull[0], curr[1] - hull[1]];
+        let step_dist = step[0].hypot(step[1]);
+        let target_bow = if step_dist > 0.08 {
+            let move_dir = [step[0] / step_dist, step[1] / step_dist];
+            let dir = match course_bow_dir {
+                Some(b) => {
+                    let bl = b[0].hypot(b[1]).max(1e-4);
+                    let bd = [b[0] / bl, b[1] / bl];
+                    if move_dir[0] * bd[0] + move_dir[1] * bd[1] > 0.0 {
+                        [move_dir[0] * 0.72 + bd[0] * 0.28, move_dir[1] * 0.72 + bd[1] * 0.28]
+                    } else {
+                        move_dir
+                    }
+                }
+                None => move_dir,
+            };
+            Some(heading_of([dir[0], dir[1] * self.board_y_scale]))
+        } else {
+            bow
         };
-        self.upsert_slot(fleet.id, entry);
+        helm.heading_prev = helm.heading;
+        if let Some(target_bow) = target_bow {
+            let max_turn = (TURN_PER_TICK + step_dist * 0.65).min(1.75);
+            helm.heading = turn_toward(helm.heading, target_bow, max_turn);
+        }
+        let tick = self.last_snap_tick as u16;
+        if !within(curr, hull, 0.01) {
+            if fleet.unit_type != UnitType::TradeShip {
+                helm.leave_wake(hull, tick.wrapping_sub(1));
+            }
+        } else if fleet.unit_type != UnitType::Warship {
+            helm.shorten_wake();
+        } else if secs_since(helm.moved, self.last_snap_tick, 0.0) > RibbonKind::Wake.secs() {
+            // The foam of a warship thins out by itself.
+            helm.wake_len = 0;
+        }
+        [slot.prev_x, slot.prev_y] = hull;
+        [slot.curr_x, slot.curr_y] = curr;
     }
 
     fn ingest_projectile(
@@ -1316,6 +1781,21 @@ impl MoverScene {
             ),
         };
 
+        let shell_era = self.player_era(proj.owner_id);
+        let exhaust = match proj.kind {
+            ProjectileKind::Nuke { level } => Some(Exhaust {
+                kind: match level {
+                    4.. => RibbonKind::Warhead,
+                    3 => RibbonKind::Mirv,
+                    2 => RibbonKind::Hydrogen,
+                    _ => RibbonKind::Atom,
+                },
+                flight_secs: path_len.saturating_sub(1).max(1) as f32
+                    / f32::from(proj.steps_per_tick.max(1))
+                    * TICK_SECS,
+            }),
+            _ => None,
+        };
         let (sprite, size, trail_color) = match proj.kind {
             ProjectileKind::Nuke { level } => {
                 // Unify AtomBomb and descending MIRV warheads (level 4) so MIRV warheads
@@ -1326,12 +1806,13 @@ impl MoverScene {
                     2 => MoverSpriteId::HydrogenBomb,
                     _ => MoverSpriteId::AtomBomb,
                 };
+                // Hydrogen burns the Cherenkov blue of its blast (docs/nuke-vfx.md).
                 let tc = if visual_level >= 3 {
-                    [1.0, 0.55, 0.08, 0.92]
+                    [1.0, 0.55, 0.08, 1.0]
                 } else if visual_level == 2 {
-                    [1.0, 0.22, 0.04, 0.92]
+                    [0.10, 0.42, 1.0, 1.0]
                 } else {
-                    [1.0, 0.353, 0.0, 0.90]
+                    [1.0, 0.353, 0.0, 1.0]
                 };
                 (sprite, 0.65 + visual_level as f32 * 0.12, tc)
             }
@@ -1340,11 +1821,18 @@ impl MoverScene {
                 0.6,
                 [SAM_SMOKE_RGB[0], SAM_SMOKE_RGB[1], SAM_SMOKE_RGB[2], 0.85],
             ),
-            ProjectileKind::Shell => (
-                MoverSpriteId::SamMissile,
-                0.22 * SHELL_SPRITE_SCALE,
-                [0.94, 0.97, 1.0, 0.82],
-            ),
+            ProjectileKind::Shell => {
+                let tc = if shell_era <= 2 {
+                    [1.0, 0.56, 0.16, 0.90]
+                } else if shell_era <= 4 {
+                    [0.92, 0.78, 0.55, 0.85]
+                } else if shell_era <= 6 {
+                    [1.0, 0.88, 0.58, 0.92]
+                } else {
+                    [0.32, 0.92, 1.0, 0.95]
+                };
+                (MoverSpriteId::SamMissile, 0.38, tc)
+            }
         };
 
         let is_nuke = matches!(proj.kind, ProjectileKind::Nuke { .. });
@@ -1408,13 +1896,56 @@ impl MoverScene {
                     NukeArcPath::new(proj.src_tile, proj.dst_tile, map_w, map_h, min_height)
                 });
             }
-        } else {
+        } else if proj.kind != ProjectileKind::Shell {
             self.arc_paths
                 .insert(key, std::sync::Arc::clone(&proj.path));
         }
 
         let (trail_start, trail_len) = if is_nuke {
             (0, 0)
+        } else if proj.kind == ProjectileKind::Shell {
+            let source_origin = proj
+                .source_fleet_id
+                .and_then(|id| self.id_to_idx.get(&id))
+                .and_then(|&idx| self.slots.get(idx as usize))
+                .map(|slot| [slot.curr_x, slot.curr_y])
+                .unwrap_or_else(|| tile_to_world(proj.src_tile, map_w).into());
+            let target_pt: [f32; 2] = tile_to_world(proj.dst_tile, map_w).into();
+            let arc = self.shell_arcs.entry(key).or_insert_with(|| {
+                let initial_dist =
+                    (target_pt[0] - source_origin[0]).hypot(target_pt[1] - source_origin[1]).max(1.0);
+                let peak_height = if shell_era >= 7 {
+                    0.0
+                } else if shell_era <= 4 {
+                    (initial_dist * 0.18).clamp(1.2, 5.5)
+                } else {
+                    (initial_dist * 0.11).clamp(0.8, 3.6)
+                };
+                ShellArc {
+                    origin: source_origin,
+                    initial_dist,
+                    peak_height,
+                    trail: [source_origin; 5],
+                    trail_len: 1,
+                }
+            });
+            let trail_start = self.trail_points.len() as u32;
+            let sample = [prev_x, prev_y];
+            let len = usize::from(arc.trail_len);
+            if len == 0 || !within(arc.trail[len - 1], sample, 0.05) {
+                if len < 5 {
+                    arc.trail[len] = sample;
+                    arc.trail_len += 1;
+                } else {
+                    arc.trail.copy_within(1.., 0);
+                    arc.trail[4] = sample;
+                }
+            }
+            let copy_len = usize::from(arc.trail_len);
+            for pt in &arc.trail[..copy_len] {
+                self.trail_points.push(*pt);
+            }
+            (trail_start, copy_len as u32)
         } else if let Some(aim) = aim {
             // Up to the previous tick: the interpolated head always leads its own trail.
             let trail_start = self.trail_points.len() as u32;
@@ -1457,16 +1988,21 @@ impl MoverScene {
             trail_len,
             is_fleet: false,
             is_shell: matches!(proj.kind, ProjectileKind::Shell),
-            arc_trail: is_nuke,
+            exhaust,
             is_owned_warship: false,
             health_fraction: 1.0,
             veterancy: 0,
+            era: shell_era,
+            seen: 0,
+            helm: Helm::new(0.0, 0, 0.0),
         };
         self.upsert_slot(key, entry);
     }
 
+    /// Stores a mover that glides from wherever it was drawn a tick ago.
     fn upsert_slot(&mut self, id: u64, mut entry: MoverSlot) {
         entry.id = id;
+        entry.seen = self.last_snap_tick;
         if let Some(&idx) = self.id_to_idx.get(&id) {
             let old = &self.slots[idx as usize];
             entry.prev_x = old.curr_x;
@@ -1474,8 +2010,7 @@ impl MoverScene {
             entry.path_progress_prev = old.path_progress_curr;
             self.slots[idx as usize] = entry;
         } else {
-            let idx = self.slots.len() as u32;
-            self.id_to_idx.insert(id, idx);
+            self.id_to_idx.insert(id, self.slots.len() as u32);
             self.slots.push(entry);
         }
     }
@@ -1496,22 +2031,6 @@ impl MoverScene {
         if points.is_empty() || trail_length <= 0.0 {
             return;
         }
-        let mut clipped_storage = [[0.0; 2]; TRAIL_CAP + 1];
-        let points = if mode == TrailMode::WarshipRoute && points.len() > 1 {
-            let (segment, clipped_head) = closest_point_on_path(points, head);
-            let mut clipped_len = 0;
-            for point in &points[..=segment] {
-                clipped_storage[clipped_len] = *point;
-                clipped_len += 1;
-            }
-            if clipped_storage[clipped_len - 1] != clipped_head {
-                clipped_storage[clipped_len] = clipped_head;
-                clipped_len += 1;
-            }
-            &clipped_storage[..clipped_len]
-        } else {
-            points
-        };
         let count = ((points.len() as f32 * trail_length.clamp(0.0, 1.0)).ceil() as usize)
             .clamp(1, points.len());
         let points = &points[points.len() - count..];
@@ -1625,6 +2144,92 @@ impl MoverScene {
                 [1.0, 0.97, 0.88, 0.92],
             );
         }
+
+        let clock = trail_clock();
+        for ring in &self.fleet_locate_rings {
+            let center = input.world_to_screen(ring.center);
+            if !in_viewport(
+                center[0],
+                center[1],
+                -48.0,
+                -48.0,
+                input.screen_w + 48.0,
+                input.screen_h + 48.0,
+            ) {
+                continue;
+            }
+            let r = (ring.radius_tiles * input.camera_zoom / 0.70).max(16.0 * sf);
+            let phase = if ring.reduced_motion {
+                0.0
+            } else {
+                (clock * 0.22).fract()
+            };
+            text.push_selection_ring(
+                center,
+                [r, r],
+                sf,
+                1.0,
+                phase,
+                ring.pulse,
+                (1.0 - ring.strength).clamp(0.0, 1.0),
+                [1.0, 0.90, 0.54, 0.85 * ring.strength],
+                [1.0, 0.98, 0.88, 0.95],
+            );
+        }
+
+        for ring in &self.warship_health_rings {
+            let center = input.world_to_screen(ring.center);
+            let radius = (ring.radius_tiles * input.camera_zoom).max(12.5 * sf);
+            let margin = radius + 16.0 * sf;
+            if !in_viewport(
+                center[0],
+                center[1],
+                -margin,
+                -margin,
+                input.screen_w + margin,
+                input.screen_h + margin,
+            ) {
+                continue;
+            }
+            let thickness = (3.4 * sf).clamp(2.4, 5.2 * sf);
+            let rim = (0.85 * sf).max(0.6);
+            let [cr, cg, cb] = warship_health_color(ring.health);
+            let (critical, pulse) = if ring.health < 0.35 && !ring.reduced_motion {
+                (
+                    ((0.35 - ring.health) / 0.35).clamp(0.0, 1.0),
+                    0.5 + 0.5 * (clock * 6.0).sin(),
+                )
+            } else {
+                (0.0, 0.0)
+            };
+            let halo_r = (radius - thickness * 0.5).max(4.0) / 0.70;
+            let halo_phase = if ring.reduced_motion {
+                0.0
+            } else {
+                (clock * 0.10).fract()
+            };
+            let halo_alpha = 0.32 + 0.20 * critical * pulse;
+            text.push_selection_ring(
+                center,
+                [halo_r, halo_r],
+                sf,
+                0.0,
+                halo_phase,
+                pulse * critical,
+                0.0,
+                [cr, cg, cb, halo_alpha],
+                [1.0, 0.96, 0.90, 0.70],
+            );
+            text.push_progress_ring(
+                center,
+                radius,
+                thickness,
+                rim,
+                ring.health,
+                [cr, cg, cb, 0.96],
+                [0.02, 0.04, 0.07, 0.76],
+            );
+        }
     }
 
     pub fn pack_gpu(
@@ -1632,7 +2237,11 @@ impl MoverScene {
         params: &MoverPackParams<'_>,
         renderer: &mut crate::render::gpu::MoverRenderer,
     ) {
+        self.warship_health_rings.clear();
+        self.fleet_locate_rings.clear();
         self.last_linear_alpha = params.linear_alpha;
+        let board_y_scale = params.input.board_y_scale();
+        self.board_y_scale = board_y_scale;
         let setting = |id: &str, fallback: f32| {
             sow_render::shader_params::shader_slot(id)
                 .map(|slot| params.shader_params[slot][0])
@@ -1657,16 +2266,15 @@ impl MoverScene {
             projectile_trail_min.min(projectile_trail_max),
             projectile_trail_min.max(projectile_trail_max),
         );
-        let arc_samples = setting("mover.nuke.arc_samples", NUKE_ARC_SAMPLES as f32)
-            .round()
-            .clamp(8.0, 512.0) as usize;
         let arc_peak = setting("mover.nuke.arc_peak", 4.0);
         let height_scale = setting("mover.height_scale", 0.5);
         let height_limit = setting("mover.height_limit", 2.0);
-        let min_transport_px = setting("mover.transport.minimum_px", MIN_TRANSPORT_SCREEN_PX);
-        let min_trade_ship_px = setting("mover.trade_ship.minimum_px", 16.0);
-        let min_warship_px = setting("mover.warship.minimum_px", 16.0);
-        let min_nuke_px = setting("mover.nuke.minimum_px", 16.0);
+        // Hulls and warheads must read as such on any screen density.
+        let dpr = crate::web_canvas::device_pixel_ratio() as f32;
+        let min_transport_px = setting("mover.transport.minimum_px", 16.0) * dpr;
+        let min_trade_ship_px = setting("mover.trade_ship.minimum_px", 18.0) * dpr;
+        let min_warship_px = setting("mover.warship.minimum_px", 22.0) * dpr;
+        let min_nuke_px = setting("mover.nuke.minimum_px", 24.0) * dpr;
         let min_sam_px = setting("mover.sam.minimum_px", 11.0);
         let transport_scale = setting("mover.transport.scale", 1.0);
         let trade_ship_scale = setting("mover.trade_ship.scale", 1.0);
@@ -1678,6 +2286,50 @@ impl MoverScene {
             sow_render::shader_params::number_value(params.shader_params, "lod.building.dot_zoom")
                 .max(0.0);
         let hide_projectiles = dot_zoom > 0.0 && params.zoom_scaled <= dot_zoom;
+        // Drawn size of a mover, in tiles, `progress` of the way along its flight.
+        let size_of = |slot: &MoverSlot, progress: f32| {
+            let scale = if slot.is_fleet {
+                1.0
+            } else {
+                let height = if slot.is_shell {
+                    0.0
+                } else {
+                    nuke_arc_height(progress, arc_peak)
+                };
+                (1.0 + height * height_scale).min(height_limit)
+            };
+            let class_scale = match slot.sprite {
+                MoverSpriteId::TransportShip => transport_scale,
+                MoverSpriteId::TradeShip => trade_ship_scale,
+                MoverSpriteId::Warship => warship_scale,
+                MoverSpriteId::AtomBomb | MoverSpriteId::HydrogenBomb | MoverSpriteId::Mirv => {
+                    projectile_scale * nuke_scale
+                }
+                MoverSpriteId::SamMissile => projectile_scale * sam_scale,
+            };
+            let minimum_screen_size = match slot.sprite {
+                MoverSpriteId::TransportShip => min_transport_px,
+                MoverSpriteId::TradeShip => min_trade_ship_px,
+                MoverSpriteId::Warship => min_warship_px,
+                MoverSpriteId::AtomBomb | MoverSpriteId::HydrogenBomb | MoverSpriteId::Mirv => {
+                    min_nuke_px
+                }
+                MoverSpriteId::SamMissile if slot.is_shell => {
+                    if slot.era >= 5 {
+                        14.0 * dpr
+                    } else {
+                        12.0 * dpr
+                    }
+                }
+                MoverSpriteId::SamMissile => min_sam_px,
+            };
+            ship_sprite_world_size(
+                slot.size * scale,
+                class_scale,
+                minimum_screen_size,
+                params.input.camera_zoom,
+            )
+        };
         if let Some(table) = params.input.tabletop.as_deref() {
             for aim in self.sam_aims.values_mut() {
                 if let Some(nuke) = self.nuke_arcs.get(&aim.target) {
@@ -1720,9 +2372,70 @@ impl MoverScene {
             crate::ui::settings::GraphicsQuality::Medium => self.nuke_arcs.len() > 48,
             crate::ui::settings::GraphicsQuality::Low => true,
         };
+        let quality_detail = match params.graphics_quality {
+            crate::ui::settings::GraphicsQuality::High => 1.5,
+            crate::ui::settings::GraphicsQuality::Medium => 0.6,
+            crate::ui::settings::GraphicsQuality::Low => 0.0,
+        };
+        let mut pen = RibbonPen {
+            input: params.input,
+            moving: !params.reduced_motion,
+            length: trail_length,
+            detail_left: params.input.screen_w * params.input.screen_h * quality_detail,
+            points: std::mem::take(&mut self.ribbon_scratch),
+        };
+        let (snap_tick, alpha) = (self.last_snap_tick, params.linear_alpha);
+        self.spent_trails.retain(|SpentTrail { slot, .. }| {
+            let kind = slot.exhaust.map_or(RibbonKind::Wake, |exhaust| exhaust.kind);
+            secs_since(slot.seen as u16, snap_tick, alpha) < kind.secs()
+        });
         let mut occupied = [0u32; 16];
+        // The tiles on screen, with room around them for the longest wake: a fast ship leaves its
+        // points up to a tile farther apart.
+        let wake_reach = WAKE_POINTS as f32 * (WAKE_SPACING + 1.0);
+        let ([left, top], [right, bottom]) = params.input.world_bounds_for_screen(
+            [-margin, -margin],
+            [
+                params.input.screen_w + margin,
+                params.input.screen_h + margin,
+            ],
+        );
+        let (left, right) = (left - wake_reach, right + wake_reach);
+        let (top, bottom) = (top - wake_reach, bottom + wake_reach);
+        let wake_stride = (WAKE_SEGMENT_PX / (WAKE_SPACING * params.input.camera_zoom))
+            .ceil()
+            .clamp(1.0, 4.0) as usize;
+        if params.trails_enabled {
+            for SpentTrail { slot, path } in &self.spent_trails {
+                let gone = secs_since(slot.seen as u16, snap_tick, alpha);
+                let size = size_of(slot, slot.path_progress_curr);
+                let grain = size_of(slot, 0.0);
+                if let (Some(path), Some(exhaust)) = (path, slot.exhaust) {
+                    let mut color = slot.trail_color;
+                    color[3] *= 1.0 - gone / exhaust.kind.secs();
+                    let progress = slot.path_progress_curr;
+                    push_exhaust(
+                        renderer, &mut pen, path, exhaust, progress, gone, size, grain, color, dense,
+                    );
+                } else if params.graphics_quality != crate::ui::settings::GraphicsQuality::Low {
+                    let hull = [slot.curr_x, slot.curr_y];
+                    push_foam(
+                        renderer,
+                        &mut pen,
+                        &slot.helm,
+                        hull,
+                        slot.helm.heading,
+                        size,
+                        slot.trail_color,
+                        wake_stride,
+                        hide_projectiles,
+                        |tick| secs_since(tick, snap_tick, alpha),
+                    );
+                }
+            }
+        }
         for slot in &self.slots {
-            let is_nuke_slot = slot.arc_trail
+            let is_nuke_slot = slot.exhaust.is_some()
                 || matches!(
                     slot.sprite,
                     MoverSpriteId::AtomBomb | MoverSpriteId::HydrogenBomb | MoverSpriteId::Mirv
@@ -1734,15 +2447,16 @@ impl MoverScene {
             arc_scratch.clear();
 
             let (wx, wy, progress) = if slot.is_fleet {
-                let wx = slot.prev_x + (slot.curr_x - slot.prev_x) * params.linear_alpha;
-                let wy = slot.prev_y + (slot.curr_y - slot.prev_y) * params.linear_alpha;
-                let progress = slot.path_progress_prev
-                    + (slot.path_progress_curr - slot.path_progress_prev) * params.linear_alpha;
-                (wx, wy, progress)
+                let [wx, wy] = slot.hull_at(params.linear_alpha);
+                // Thousands sail at once: a ship out of sight ends here, after four comparisons.
+                if wx < left || wx > right || wy < top || wy > bottom {
+                    continue;
+                }
+                (wx, wy, 0.0)
             } else {
                 let progress = slot.path_progress_prev
                     + (slot.path_progress_curr - slot.path_progress_prev) * params.linear_alpha;
-                if slot.arc_trail
+                if slot.exhaust.is_some()
                     && let Some(path) = self.nuke_arcs.get(id)
                 {
                     let [wx, wy] = path.point_at(progress);
@@ -1757,18 +2471,16 @@ impl MoverScene {
                         let pos = path_world_at(path, self.map_w, idx_f);
                         (pos.0, pos.1, progress)
                     } else {
-                        let wx = slot.prev_x + (slot.curr_x - slot.prev_x) * params.linear_alpha;
-                        let wy = slot.prev_y + (slot.curr_y - slot.prev_y) * params.linear_alpha;
+                        let [wx, wy] = slot.hull_at(params.linear_alpha);
                         (wx, wy, progress)
                     }
                 } else {
-                    let wx = slot.prev_x + (slot.curr_x - slot.prev_x) * params.linear_alpha;
-                    let wy = slot.prev_y + (slot.curr_y - slot.prev_y) * params.linear_alpha;
+                    let [wx, wy] = slot.hull_at(params.linear_alpha);
                     (wx, wy, progress)
                 }
             };
 
-            if dense && slot.arc_trail {
+            if dense && slot.exhaust.is_some() {
                 let [x, y] = params.input.world_to_screen([wx, wy]);
                 if !in_viewport(
                     x,
@@ -1788,10 +2500,26 @@ impl MoverScene {
                 }
                 occupied[row] |= bit;
             }
-            let height = if slot.is_fleet {
-                0.0
+            let shell_arc = if slot.is_shell {
+                self.shell_arcs.get(id).copied()
             } else {
-                nuke_arc_height(progress, arc_peak)
+                None
+            };
+            let shell_lift = |pt: [f32; 2], table: Option<&sow_render::map_renderer::Tabletop>| {
+                if let Some(arc) = shell_arc
+                    && arc.peak_height > 0.0
+                {
+                    let u = ((pt[0] - arc.origin[0]).hypot(pt[1] - arc.origin[1])
+                        / arc.initial_dist.max(1.0))
+                        .clamp(0.0, 1.0);
+                    let h = 4.0 * u * (1.0 - u) * arc.peak_height;
+                    match table {
+                        Some(t) => t.project_at_height(pt, h),
+                        None => [pt[0], pt[1] - h],
+                    }
+                } else {
+                    pt
+                }
             };
             let mut world_pos = [wx, wy];
             // A battery that just fired dips one screen pixel and settles (docs/sam-vfx.md).
@@ -1809,36 +2537,7 @@ impl MoverScene {
                 }
             }
 
-            let scale = if slot.is_fleet {
-                1.0
-            } else {
-                (1.0 + height * height_scale).min(height_limit)
-            };
-            let class_scale = match slot.sprite {
-                MoverSpriteId::TransportShip => transport_scale,
-                MoverSpriteId::TradeShip => trade_ship_scale,
-                MoverSpriteId::Warship => warship_scale,
-                MoverSpriteId::AtomBomb | MoverSpriteId::HydrogenBomb | MoverSpriteId::Mirv => {
-                    projectile_scale * nuke_scale
-                }
-                MoverSpriteId::SamMissile => projectile_scale * sam_scale,
-            };
-            let minimum_screen_size = match slot.sprite {
-                MoverSpriteId::TransportShip => min_transport_px,
-                MoverSpriteId::TradeShip => min_trade_ship_px,
-                MoverSpriteId::Warship => min_warship_px,
-                MoverSpriteId::AtomBomb | MoverSpriteId::HydrogenBomb | MoverSpriteId::Mirv => {
-                    min_nuke_px
-                }
-                MoverSpriteId::SamMissile if slot.is_shell => min_sam_px * SHELL_SPRITE_SCALE,
-                MoverSpriteId::SamMissile => min_sam_px,
-            };
-            let mut sprite_size = ship_sprite_world_size(
-                slot.size * scale,
-                class_scale,
-                minimum_screen_size,
-                params.input.camera_zoom,
-            );
+            let mut sprite_size = size_of(slot, progress);
             let locate_age = located_fleet
                 .filter(|(fleet_id, _)| slot.is_fleet && fleet_id == id)
                 .map(|(_, age)| age);
@@ -1889,78 +2588,66 @@ impl MoverScene {
                 params.input.screen_h + trail_margin,
             );
 
-            if params.trails_enabled && slot.arc_trail {
-                if let Some(path) = self.nuke_arcs.get(id) {
-                    let bounds = path.bounds;
-                    if params.input.world_rect_visible(bounds, trail_margin) {
-                        let (samples, window) = if dense {
-                            // Constant screen-space exhaust length even for map-spanning flights.
-                            let screen_length = path.lengths[16] * params.input.camera_zoom;
-                            (5, (64.0 / screen_length.max(1.0)).min(0.65))
-                        } else {
-                            let cap = arc_samples.min(12000 / self.nuke_arcs.len().max(1));
-                            (
-                                adaptive_nuke_arc_samples(bounds, params.input.camera_zoom, cap),
-                                1.0,
-                            )
-                        };
-                        sample_nuke_arc(
-                            path,
-                            (progress - window).max(0.0),
-                            progress,
-                            samples,
-                            &mut arc_scratch,
-                        );
-                        // No travel yet (a warhead just split off) samples no points.
-                        if !arc_scratch.is_empty()
-                            && self.arc_visible(&arc_scratch, world_pos, params, trail_bounds)
-                        {
-                            let table = params.input.tabletop.as_deref();
-                            let last = (arc_scratch.len() - 1).max(1) as f32;
-                            let from = (progress - window).max(0.0);
-                            for (i, point) in arc_scratch.iter_mut().enumerate() {
-                                let at = from + (progress - from) * i as f32 / last;
-                                *point = nuke_board_point(table, Some(path), at, *point);
-                            }
-                            let head = nuke_board_point(table, Some(path), progress, world_pos);
-                            self.push_trail_segments(
-                                renderer,
-                                &arc_scratch,
-                                head,
-                                trail_width,
-                                slot.trail_color,
-                                true,
-                                // Dense MIRV swarms drop the plume noise/glow for a flat ribbon.
-                                !dense,
-                                TrailMode::Airborne,
-                                trail_length,
-                                tail_fade,
-                            );
-                        }
-                    }
+            if let Some(exhaust) = slot.exhaust {
+                if params.trails_enabled
+                    && let Some(path) = self.nuke_arcs.get(id)
+                    && params.input.world_rect_visible(path.bounds, trail_margin)
+                {
+                    push_exhaust(
+                        renderer,
+                        &mut pen,
+                        path,
+                        exhaust,
+                        progress,
+                        0.0,
+                        sprite_size,
+                        size_of(slot, 0.0),
+                        slot.trail_color,
+                        dense,
+                    );
                 }
-            } else if params.trails_enabled && slot.trail_len > 0 {
+            } else if params.trails_enabled && slot.sprite == MoverSpriteId::Warship {
+                if params.graphics_quality != crate::ui::settings::GraphicsQuality::Low
+                    || slot.is_owned_warship
+                {
+                    push_foam(
+                        renderer,
+                        &mut pen,
+                        &slot.helm,
+                        [wx, wy],
+                        slot.helm.heading_at(alpha),
+                        sprite_size,
+                        locate_highlight_color(slot.trail_color, locate_strength),
+                        wake_stride,
+                        hide_projectiles,
+                        |tick| secs_since(tick, snap_tick, alpha),
+                    );
+                }
+            } else if params.trails_enabled && (slot.trail_len > 0 || slot.helm.wake_len > 0) {
                 let start = slot.trail_start as usize;
                 let end = start + slot.trail_len as usize;
-                let trail_points = &self.trail_points[start..end];
+                let trail_points = if slot.is_fleet {
+                    slot.helm.wake()
+                } else {
+                    &self.trail_points[start..end]
+                };
                 let interceptor =
                     slot.sprite == MoverSpriteId::SamMissile && !slot.is_shell && !slot.is_fleet;
                 let skip_trail = match params.graphics_quality {
                     crate::ui::settings::GraphicsQuality::Low => {
-                        !interceptor
-                            && !(slot.sprite == MoverSpriteId::Warship && slot.is_owned_warship)
+                        !interceptor && !slot.is_shell
                     }
                     _ => {
                         params.zoom_scaled < 1.15
                             && !interceptor
-                            && slot.sprite != MoverSpriteId::Warship
+                            && !slot.is_shell
                             && locate_strength <= 0.02
                     }
                 };
                 let effective_points = if !skip_trail
                     && params.graphics_quality == crate::ui::settings::GraphicsQuality::Medium
                     && !interceptor
-                    && slot.sprite != MoverSpriteId::Warship
+                    && !slot.is_shell
                     && trail_points.len() > 2
                 {
                     &trail_points[trail_points.len() / 2..]
@@ -1975,7 +2662,50 @@ impl MoverScene {
                 if !skip_trail
                     && self.arc_visible(effective_points, world_pos, params, trail_bounds)
                 {
-                    if let Some(aim) = &interceptor_aim {
+                    if slot.is_shell {
+                        let table = params.input.tabletop.as_deref();
+                        arc_scratch.clear();
+                        for pt in effective_points {
+                            arc_scratch.push(shell_lift(*pt, table));
+                        }
+                        let head = shell_lift([wx, wy], table);
+                        let style = if slot.era >= 7 {
+                            TRAIL_STYLE_BEAM
+                        } else {
+                            TRAIL_STYLE_PLUME
+                        };
+                        let w_scale = if slot.era >= 7 {
+                            0.95
+                        } else if slot.era >= 5 {
+                            0.90
+                        } else {
+                            1.05
+                        };
+                        let count = arc_scratch.len();
+                        let mut prev = arc_scratch[0];
+                        for (i, pt) in arc_scratch[1..].iter().copied().chain([head]).enumerate() {
+                            if prev == pt {
+                                continue;
+                            }
+                            let frac = (i + 1) as f32 / count.max(1) as f32;
+                            let mut c = slot.trail_color;
+                            c[3] *= 0.18 + 0.82 * frac;
+                            let seg = TrailSegmentGpu {
+                                p0: prev,
+                                p1: pt,
+                                width: trail_width * w_scale * (0.45 + 0.55 * frac),
+                                color: c,
+                                style,
+                            };
+                            if shell_arc.is_some_and(|a| a.peak_height > 0.0) {
+                                renderer.push_nuke_trail_segment(seg);
+                            } else {
+                                renderer.push_trail_segment(seg);
+                            }
+                            prev = pt;
+                        }
+                        arc_scratch.clear();
+                    } else if let Some(aim) = &interceptor_aim {
                         let table = params.input.tabletop.as_deref();
                         // docs/sam-vfx.md § Misil: style by tier, thick and bright at launch.
                         let meta = self.sam_meta.get(id).copied();
@@ -2050,22 +2780,28 @@ impl MoverScene {
                             tier,
                         });
                     } else {
+                        // From afar a wake takes fewer, longer segments; its newest point stays.
+                        let points = if slot.is_fleet && wake_stride > 1 {
+                            let newest_first = effective_points.iter().rev();
+                            arc_scratch.extend(newest_first.step_by(wake_stride).copied());
+                            arc_scratch.reverse();
+                            &arc_scratch[..]
+                        } else {
+                            effective_points
+                        };
                         self.push_trail_segments(
                             renderer,
-                            effective_points,
-                            world_pos,
+                            points,
+                            [wx, wy],
                             trail_width,
                             locate_highlight_color(slot.trail_color, locate_strength),
                             slot.is_fleet || interceptor,
                             interceptor,
-                            if slot.sprite == MoverSpriteId::Warship {
-                                TrailMode::WarshipRoute
-                            } else {
-                                TrailMode::Normal
-                            },
+                            TrailMode::Normal,
                             trail_length,
                             tail_fade,
                         );
+                        arc_scratch.clear();
                     }
                 }
             }
@@ -2081,124 +2817,130 @@ impl MoverScene {
             );
 
             if locate_strength > 0.02 && ring_visible {
-                arc_scratch.clear();
-                let radius = sprite_size * (0.78 + locate_pulse * 0.16);
-                for segment in 0..FLEET_LOCATE_RING_SEGMENTS {
-                    let angle =
-                        std::f32::consts::TAU * segment as f32 / FLEET_LOCATE_RING_SEGMENTS as f32;
-                    arc_scratch.push([wx + angle.cos() * radius, wy + angle.sin() * radius]);
-                }
-                let ring_head = arc_scratch[0];
-                self.push_trail_segments(
-                    renderer,
-                    &arc_scratch,
-                    ring_head,
-                    1.2 + locate_strength,
-                    [1.0, 0.92, 0.68, 0.72 * locate_strength],
-                    false,
-                    false,
-                    TrailMode::Normal,
-                    1.0,
-                    1.0,
-                );
-                arc_scratch.clear();
+                self.fleet_locate_rings.push(FleetLocateRing {
+                    center: [wx, wy],
+                    radius_tiles: sprite_size * (0.78 + locate_pulse * 0.16),
+                    strength: locate_strength,
+                    pulse: locate_pulse,
+                    reduced_motion: params.reduced_motion,
+                });
             }
 
             // Owned warships carry no idle ring: selection draws its own. Only damage shows.
-            if slot.is_owned_warship {
-                if ring_visible {
-                    let radius = sprite_size * 0.80;
-                    if slot.health_fraction < 0.999 {
-                        let segments = 12;
-                        for segment in 0..=segments {
-                            let angle = std::f32::consts::TAU * segment as f32 / segments as f32;
-                            let radius = radius * (1.18 + f32::from(slot.veterancy) * 0.06);
-                            arc_scratch
-                                .push([wx + angle.cos() * radius, wy + angle.sin() * radius]);
-                        }
-                        let visible = ((segments as f32) * slot.health_fraction).ceil() as usize;
-                        if visible > 0 {
-                            self.push_trail_segments(
-                                renderer,
-                                &arc_scratch[..=visible.min(segments)],
-                                arc_scratch[visible.min(segments)],
-                                1.4,
-                                [
-                                    0.3 + 0.7 * (1.0 - slot.health_fraction),
-                                    0.85 * slot.health_fraction,
-                                    0.35,
-                                    0.9,
-                                ],
-                                false,
-                                false,
-                                TrailMode::Normal,
-                                1.0,
-                                0.0,
-                            );
-                        }
-                        arc_scratch.clear();
-                    }
-                }
+            if slot.is_owned_warship && ring_visible && slot.health_fraction < 0.999 {
+                let radius_tiles = sprite_size * 0.80 * (1.18 + f32::from(slot.veterancy) * 0.06);
+                self.warship_health_rings.push(WarshipHealthRing {
+                    center: [wx, wy],
+                    radius_tiles,
+                    health: slot.health_fraction,
+                    reduced_motion: params.reduced_motion,
+                });
             }
 
             if !params.sprites_enabled || !sprite_visible {
                 continue;
             }
 
-            let dx = slot.curr_x - slot.prev_x;
-            let dy = slot.curr_y - slot.prev_y;
-            let rotation = if slot.is_fleet {
-                0.0
-            } else if let Some(path) = self.nuke_arcs.get(id) {
-                path.heading(progress)
-            } else if slot.trail_len > 0 {
-                let last = self.trail_points[(slot.trail_start + slot.trail_len - 1) as usize];
-                let dir_x = world_pos[0] - last[0];
-                let dir_y = world_pos[1] - last[1];
-                if dir_x * dir_x + dir_y * dir_y > 1e-8 {
-                    dir_y.atan2(dir_x) + std::f32::consts::FRAC_PI_2
-                } else if dx * dx + dy * dy > 1e-8 {
-                    dy.atan2(dx) + std::f32::consts::FRAC_PI_2
-                } else {
-                    0.0
-                }
-            } else if dx * dx + dy * dy > 1e-8 {
-                dy.atan2(dx) + std::f32::consts::FRAC_PI_2
+            let heading = if slot.is_fleet {
+                slot.helm.heading_at(params.linear_alpha)
             } else {
-                0.0
+                let flown = [slot.curr_x - slot.prev_x, slot.curr_y - slot.prev_y];
+                let direction = if let Some(path) = self.nuke_arcs.get(id) {
+                    path.direction(progress)
+                } else if slot.trail_len > 0 && !slot.is_shell {
+                    let last = self.trail_points[(slot.trail_start + slot.trail_len - 1) as usize];
+                    let ahead = [wx - last[0], wy - last[1]];
+                    if ahead[0] * ahead[0] + ahead[1] * ahead[1] > 1e-8 {
+                        ahead
+                    } else {
+                        flown
+                    }
+                } else {
+                    flown
+                };
+                if direction == [0.0; 2] {
+                    0.0
+                } else {
+                    heading_of([direction[0], direction[1] * board_y_scale])
+                }
             };
-
-            let table = params.input.tabletop.as_deref();
-            let sam_aim = if slot.arc_trail || slot.is_fleet {
+            let sam_aim = if slot.exhaust.is_some() || slot.is_fleet || slot.is_shell {
                 None
             } else {
                 self.sam_aims.get(id).copied()
             };
-            let sprite_pos = if slot.is_fleet {
-                [wx, wy - leap]
-            } else if slot.arc_trail {
-                nuke_board_point(table, self.nuke_arcs.get(id), progress, [wx, wy])
-            } else if let Some(aim) = &sam_aim {
-                Self::sam_board_point(table, aim, [wx, wy])
+            let table = params.input.tabletop.as_deref();
+            let (uv_rect, rotation, sprite_pos, sprite_color, sprite_fx) = if slot.is_shell {
+                (
+                    [0.0; 4],
+                    heading,
+                    shell_lift([wx, wy], table),
+                    [1.0; 4],
+                    -(2.0 + f32::from(slot.era)),
+                )
+            } else if slot.is_fleet {
+                let (uv, rot) = slot.sprite.facing_for_era(slot.era, heading);
+                (
+                    uv,
+                    rot,
+                    [wx, wy - leap],
+                    locate_highlight_color(slot.color, locate_strength),
+                    -1.0,
+                )
             } else {
-                [wx, wy]
+                let (uv, rot) = slot.sprite.facing(heading);
+                let pos = if slot.exhaust.is_some() {
+                    nuke_board_point(table, self.nuke_arcs.get(id), progress, [wx, wy])
+                } else if let Some(aim) = &sam_aim {
+                    Self::sam_board_point(table, aim, [wx, wy])
+                } else {
+                    [wx, wy]
+                };
+                (
+                    uv,
+                    rot,
+                    pos,
+                    locate_highlight_color(slot.color, locate_strength),
+                    if slot.exhaust.is_some() && !dense { 1.0 } else { 0.0 },
+                )
             };
             let instance = MoverInstanceGpu {
                 world_pos: sprite_pos,
                 size: sprite_size,
                 rotation,
-                color: locate_highlight_color(slot.color, locate_strength),
-                uv_rect: slot.sprite.uv_rect(),
+                color: sprite_color,
+                uv_rect,
                 height: 0.0,
-                fx: if slot.arc_trail && !dense { 1.0 } else { 0.0 },
+                fx: sprite_fx,
             };
-            if slot.arc_trail || sam_aim.is_some() {
+            if slot.exhaust.is_some() || sam_aim.is_some() {
                 renderer.push_nuke_sprite(instance);
             } else {
                 renderer.push_sprite(instance);
             }
         }
+        // Emit short procedural muzzle flashes at firing warships' bows.
+        self.muzzle_flashes
+            .retain(|f| f.started.elapsed().as_secs_f32() < MUZZLE_FLASH_SECS);
+        if params.sprites_enabled && !params.reduced_motion {
+            for flash in &self.muzzle_flashes {
+                let t = (flash.started.elapsed().as_secs_f32() / MUZZLE_FLASH_SECS).clamp(0.0, 1.0);
+                let alpha = (1.0 - t) * (1.0 - t);
+                let min_world = 16.0 * dpr / params.input.camera_zoom.max(0.0001);
+                let sz = (flash.size * (0.65 + 0.65 * t)).max(min_world);
+                renderer.push_sprite(MoverInstanceGpu {
+                    world_pos: flash.world,
+                    size: sz,
+                    rotation: 0.0,
+                    color: [1.0, 1.0, 1.0, alpha],
+                    uv_rect: [0.0; 4],
+                    height: 0.0,
+                    fx: if flash.era >= 7 { -11.0 } else { -10.0 },
+                });
+            }
+        }
         self.arc_scratch = arc_scratch;
+        self.ribbon_scratch = pen.points;
         self.sam_exhausts = exhausts;
     }
 
@@ -2223,9 +2965,10 @@ impl MoverScene {
                 .map(|slot| params.shader_params[slot][0])
                 .unwrap_or(fallback)
         };
-        let min_transport_px = setting("mover.transport.minimum_px", MIN_TRANSPORT_SCREEN_PX);
-        let min_trade_ship_px = setting("mover.trade_ship.minimum_px", 16.0);
-        let min_warship_px = setting("mover.warship.minimum_px", 16.0);
+        let dpr = crate::web_canvas::device_pixel_ratio() as f32;
+        let min_transport_px = setting("mover.transport.minimum_px", 16.0) * dpr;
+        let min_trade_ship_px = setting("mover.trade_ship.minimum_px", 18.0) * dpr;
+        let min_warship_px = setting("mover.warship.minimum_px", 22.0) * dpr;
         let transport_scale = setting("mover.transport.scale", 1.0);
         let trade_ship_scale = setting("mover.trade_ship.scale", 1.0);
         let warship_scale = setting("mover.warship.scale", 1.0);
@@ -2255,7 +2998,7 @@ impl MoverScene {
                 MoverSpriteId::TradeShip => (trade_ship_scale, min_trade_ship_px),
                 _ => (warship_scale, min_warship_px),
             };
-            let base_size = ship_sprite_world_size(0.7, class_scale, min_px, zoom);
+            let base_size = ship_sprite_world_size(SHIP_TILES, class_scale, min_px, zoom);
             let screen_px = base_size * zoom;
             let [sx, sy] = params.input.world_to_screen([dying.world_x, dying.world_y]);
             let cull = margin + screen_px * 1.4;
@@ -2267,20 +3010,20 @@ impl MoverScene {
                 continue;
             }
 
-            let uv = sprite.uv_rect();
+            let (uv, facing) = sprite.facing_for_era(self.player_era(dying.owner_id), dying.heading);
             let [r, g, b] = dying.rgb;
             let phase_ang = dying.seed * std::f32::consts::TAU;
 
             match dying.phase {
                 crate::render::world::blasts::DyingBuildingPhase::PreWave(pre_t) => {
                     let (jx, jy, rot, color) = if reduced_motion {
-                        (0.0, 0.0, 0.0, [r, g, b, 1.0])
+                        (0.0, 0.0, facing, [r, g, b, 1.0])
                     } else {
                         let ramp = pre_t * pre_t;
                         let amp = (1.6 * ramp * inv_zoom).min(base_size * 0.16);
                         let jx = (pre_t * 68.0 + phase_ang).sin() * amp;
                         let jy = (pre_t * 79.0 - phase_ang * 1.3).cos() * amp;
-                        let rot = (pre_t * 42.0 + phase_ang).sin() * 0.14 * ramp;
+                        let rot = facing + (pre_t * 42.0 + phase_ang).sin() * 0.14 * ramp;
                         let tint = [
                             (r + 0.45 * ramp).min(1.6),
                             (g + 0.12 * ramp * (1.0 - ramp * 0.5)).min(1.4),
@@ -2296,7 +3039,7 @@ impl MoverScene {
                         color,
                         uv_rect: uv,
                         height: 0.0,
-                        fx: 0.0,
+                        fx: -1.0,
                     });
                 }
                 crate::render::world::blasts::DyingBuildingPhase::Collapsing(ct) => {
@@ -2311,9 +3054,9 @@ impl MoverScene {
                             base_size * 0.26 * u
                         };
                         let rot = if reduced_motion {
-                            0.0
+                            facing
                         } else {
-                            tilt_sign * (0.28 + 0.55 * u)
+                            facing + tilt_sign * (0.28 + 0.55 * u)
                         };
                         let swell = 1.0 + 0.24 * (1.0 - u);
                         let fade = (1.0 - u * 0.2).max(0.0);
@@ -2338,7 +3081,7 @@ impl MoverScene {
                             color,
                             uv_rect: uv,
                             height: 0.0,
-                            fx: 0.0,
+                            fx: -1.0,
                         });
                     } else {
                         let p = ((ct - 0.22) / 0.78).clamp(0.0, 1.0);
@@ -2350,9 +3093,9 @@ impl MoverScene {
                         };
                         let sink_px = -screen_px * 0.42 * ease * inv_zoom;
                         let rot = if reduced_motion {
-                            0.0
+                            facing
                         } else {
-                            tilt_sign * (0.83 + 0.68 * ease)
+                            facing + tilt_sign * (0.83 + 0.68 * ease)
                         };
                         let scale = (1.0 - 0.52 * ease).max(0.32);
                         let fade = (1.0 - p * p).max(0.0);
@@ -2377,7 +3120,7 @@ impl MoverScene {
                             color: hull_color,
                             uv_rect: uv,
                             height: sink_px,
-                            fx: 0.0,
+                            fx: -1.0,
                         });
 
                         // Skip tiny sub-pixel shatter debris on low-end/zoomed-out viewports.
@@ -2458,22 +3201,14 @@ mod tests {
             trail_len: 0,
             is_fleet: false,
             is_shell: false,
-            arc_trail: true,
+            exhaust: None,
             is_owned_warship: false,
             health_fraction: 1.0,
             veterancy: 0,
+            era: 0,
+            seen: 0,
+            helm: Helm::new(0.0, 0, 0.0),
         }
-    }
-
-    #[test]
-    fn adaptive_nuke_arc_samples_scales_down_on_far_zoom_and_caps_at_max() {
-        let bounds = [0.0, 0.0, 120.0, 0.0];
-        // Tiny on-screen arc (120 * 0.25 = 30px) clamps to 12 segments instead of 128.
-        assert_eq!(adaptive_nuke_arc_samples(bounds, 0.25, 128), 12);
-        // Medium on-screen arc (120 * 2.0 = 240px -> 40 segments).
-        assert_eq!(adaptive_nuke_arc_samples(bounds, 2.0, 128), 40);
-        // Zoomed close respects max_samples cap.
-        assert_eq!(adaptive_nuke_arc_samples(bounds, 10.0, 128), 128);
     }
 
     #[test]

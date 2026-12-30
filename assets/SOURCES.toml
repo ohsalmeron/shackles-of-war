@@ -47,7 +47,14 @@ source = "OpenFront and Contributors (ships); Twemoji 14.0.2 (projectile placeho
 license = "transport-ship, trade-ship, warship: CC-BY-SA-4.0; atom-bomb, sam-missile: CC-BY-4.0"
 files = ["transport-ship.webp", "trade-ship.webp", "warship.webp", "atom-bomb.webp", "sam-missile.webp"]
 license_doc = "docs/legal/LICENSE-ASSETS"
-notes = "The three OpenFront boat sprites are packed into assets/generated/units-atlas.webp and tinted by fleet owner at runtime. Projectile art remains provisional Twemoji."
+notes = "Unit icons for the HUD, building pages and wiki; sow-dist publishes them one by one. On the map only sam-missile is used: ships and warheads there come from unit-sheets. Projectile art remains provisional Twemoji."
+
+[unit_sheets]
+path = "assets/art/unit-sheets/"
+source = "Programmatic placeholders created in-repo, pending the owner's art"
+license = "AGPL-3.0-or-later"
+files = ["transport-ship.png", "trade-ship.png", "warship.png", "atom-bomb.png", "hydrogen-bomb.png", "mirv.png"]
+notes = "Ships and warheads on the map, one sheet of eight facings each. Format and how to replace them: docs/unit-sheets.md. sow-tools packs them into assets/generated/units-atlas.webp; they are never published one by one."
 
 [icons]
 path = "assets/art/icons/"

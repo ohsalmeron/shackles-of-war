@@ -36,10 +36,10 @@ pub const BLAST_KIND_FORAGE_TWIG: f32 = 25.0;
 // Cease fire on a recall: fire snuff, forage hush.
 pub const BLAST_KIND_ATTACK_SNUFF: f32 = 26.0;
 pub const BLAST_KIND_FORAGE_HUSH: f32 = 27.0;
-// Defense posts, by role; the Era rides in `outer_radius` (docs/defense-vfx.md).
+// Defense posts, by role; the Era rides in `outer_radius` (docs/defense-vfx.md). They fire the
+// Era weapons (`BLAST_KIND_ARMS_*`).
 pub const BLAST_KIND_DEFENSE_MARK: f32 = 28.0;
 pub const BLAST_KIND_DEFENSE_WALL: f32 = 29.0;
-pub const BLAST_KIND_DEFENSE_SHOT: f32 = 30.0;
 pub const BLAST_KIND_DEFENSE_HIT: f32 = 31.0;
 pub const BLAST_KIND_DEFENSE_SHARD: f32 = 32.0;
 pub const BLAST_KIND_DEFENSE_WAVE: f32 = 33.0;
@@ -67,8 +67,8 @@ pub const BLAST_KIND_SAM_DEBRIS: f32 = 49.0;
 pub const BLAST_KIND_SAM_SMOKE: f32 = 50.0;
 pub const BLAST_KIND_SAM_VAPOR: f32 = 51.0;
 
-// Annexation (docs/annex-vfx.md) and the attacker's Era weapon over the attack fire; the
-// weapon's Era rides in `outer_radius` (docs/attack-themes.md).
+// Annexation (docs/annex-vfx.md) and the Era weapons of an attack (docs/attack-themes.md) or a
+// defense post (docs/defense-vfx.md); the weapon's Era rides in `outer_radius`.
 pub const BLAST_KIND_ANNEX_PILLAR: f32 = 52.0;
 pub const BLAST_KIND_ARMS_SHOT: f32 = 53.0;
 pub const BLAST_KIND_ARMS_HIT: f32 = 54.0;
@@ -78,6 +78,10 @@ pub const BLAST_KIND_ARMS_UNIT: f32 = 55.0;
 pub const BLAST_KIND_LAUNCH_FOAM: f32 = 56.0;
 pub const BLAST_KIND_LAUNCH_SPLASH: f32 = 57.0;
 pub const BLAST_KIND_LAUNCH_DROP: f32 = 58.0;
+
+// A building changing hands (docs/capture-vfx.md): ring on the plot, flag over it.
+pub const BLAST_KIND_CAPTURE_GROUND: f32 = 59.0;
+pub const BLAST_KIND_CAPTURE_FLAG: f32 = 60.0;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]

@@ -70,6 +70,7 @@ pub struct GraphicsState {
     pub blast_renderer: Option<crate::render::gpu::BlastRenderer>,
     pub mover_renderer: Option<crate::render::gpu::MoverRenderer>,
     pub text_renderer: Option<crate::render::gpu::TextRenderer>,
+    pub post_renderer: Option<crate::render::gpu::PostProcessRenderer>,
     /// The portrait each avatar atlas slot holds this match.
     pub avatars: crate::render::avatars::AvatarSlots,
     pub prev_sync_point: Option<blade_graphics::SyncPoint>,
@@ -453,6 +454,13 @@ pub struct SimState {
     pub force_fog_upload: bool,
 }
 
+impl SimState {
+    /// Match time at `tick`, in milliseconds.
+    pub(crate) fn elapsed_ms(&self, tick: u64) -> f64 {
+        tick as f64 * f64::from(self.config.tick_rate_ms)
+    }
+}
+
 pub struct InputState {
     pub tabletop: Option<std::sync::Arc<sow_render::map_renderer::Tabletop>>,
     pub camera_x: f32,
@@ -719,7 +727,8 @@ pub(crate) struct TroopReturnPopup {
 pub struct TransportTargetMarker {
     pub tile_idx: u32,
     pub eta_seconds: Option<u32>,
-    pub eta_text: String,
+    /// The seconds shaped for drawing and the baseline offset that centres them.
+    pub prepared_eta: Option<(u32, PreparedText, f32)>,
     pub is_warship: bool,
     /// A nuke's epicenter: same ETA readout, its own beacon colour and pulse.
     pub is_nuke: bool,
@@ -950,7 +959,7 @@ impl CascadeCalloutKind {
     }
 
     /// How hard a streak callout burns at `step`: 0 (no fire) to 1. A first kill has none; kills
-    /// climb to step 8, activity tiers climb to 6, and combos stay below both.
+    /// climb to step 8, activity tiers climb to 6, and combos stay below a top kill.
     pub(crate) fn streak_heat(self, step: u8) -> f32 {
         let step = f32::from(step);
         let heat = match self {
@@ -960,7 +969,7 @@ impl CascadeCalloutKind {
             | Self::UpgradeStreak
             | Self::StructureCaptureStreak
             | Self::LandingStreak => (step - 1.0) * 0.20,
-            Self::AttackCombo => 0.15 + 0.12 * (step - 1.0),
+            Self::AttackCombo => 0.12 + 0.10 * (step - 1.0),
             _ => 0.0,
         };
         heat.clamp(0.0, 1.0)
@@ -1060,6 +1069,7 @@ impl AttackComboPosture {
 pub(crate) struct AttackComboFeedback {
     pub target_owner: u16,
     pub title: &'static str,
+    pub rank: u32,
     pub troops: f64,
     pub posture: AttackComboPosture,
     pub last_at: Instant,
@@ -1102,7 +1112,11 @@ impl CascadeCallout {
             start_time,
             chain_step: 1,
             ring_radius: 0.0,
-            screen_offset_y: -22.0,
+            // A capture reads under its building: the new owner's flag goes up above it.
+            screen_offset_y: match kind {
+                CascadeCalloutKind::Capture | CascadeCalloutKind::StructureCaptureStreak => 28.0,
+                _ => -22.0,
+            },
             sound_pending: kind.cascade_priority() != 0,
             milestone: false,
             advance_target_owner: None,
@@ -1254,8 +1268,16 @@ struct KillStreakState {
 
 #[derive(Clone, Debug, Default)]
 pub struct CombatStreakTracker {
+    /// Game-time zero, see [`CombatStreakTracker::clock`].
+    epoch: Option<Instant>,
     kills: KillStreakState,
+    /// The match already had the player's first kill.
+    first_blood: bool,
     activities: HashMap<(StreakCategory, u16), Activity>,
+    /// When the player last gave an order that feeds each streak; captures keep one per defender.
+    orders: HashMap<(StreakCategory, u16), Instant>,
+    /// Levels the player bought this turn and the tile of the last building.
+    pub(crate) upgrades_bought: Option<(u32, u32)>,
     pub(crate) rotation: Rotation,
     last_activity: Option<(Instant, u8)>,
     activity_shown: HashMap<StreakCategory, (Instant, u8)>,
@@ -1273,7 +1295,6 @@ struct AttackOrderStreak {
     orders: u32,
     peak_incoming: f64,
     posture: AttackComboPosture,
-    last_at: Instant,
     last_sim_ms: f64,
 }
 
@@ -1287,9 +1308,11 @@ struct TileAdvanceStreak {
 // Let a burst resolve to one title before its first frame.
 const ACTIVITY_GATHER: Duration = Duration::from_millis(220);
 const MULTI_KILL_WINDOW_SECS: f32 = 6.5;
+/// A kill streak ends after this long without another kill.
+const KILL_STREAK_WINDOW_SECS: f32 = 30.0;
 const ADVANCE_STREAK_WINDOW_SECS: f32 = 4.5;
 const INITIAL_ADVANCE_MILESTONE: u32 = 50;
-pub(crate) const ATTACK_COMBO_WINDOW: Duration = Duration::from_millis(850);
+pub(crate) const ATTACK_COMBO_WINDOW: Duration = Duration::from_millis(1200);
 
 impl Default for TileAdvanceStreak {
     fn default() -> Self {
@@ -1313,29 +1336,62 @@ pub(crate) fn structure_capture_priority(kind: sow_core::game::BuildingKind) -> 
     }
 }
 
-const ATTACK_COMBO_MILESTONES: [u32; 2] = [6, 12];
+/// Orders on one rival that raise the tap streak a rank, then one more every
+/// `ATTACK_COMBO_REPEAT`. A quarter-army slider can still pay for the top one.
+const ATTACK_COMBO_MILESTONES: [u32; 8] = [3, 5, 7, 9, 11, 14, 17, 20];
+const ATTACK_COMBO_REPEAT: u32 = 5;
+/// A rank stays readable this long however fast the taps come; the next title is then the
+/// highest rank they reached.
+const ATTACK_COMBO_DWELL: Duration = Duration::from_millis(600);
 
-/// Tap-streak milestones: only celebrate sustained commits (6 and 12 orders).
-fn attack_combo_tier(orders: u32) -> Option<usize> {
-    ATTACK_COMBO_MILESTONES.iter().position(|&m| m == orders)
+fn attack_combo_rank(orders: u32) -> u32 {
+    let top = ATTACK_COMBO_MILESTONES[ATTACK_COMBO_MILESTONES.len() - 1];
+    ATTACK_COMBO_MILESTONES.partition_point(|&at| at <= orders) as u32
+        + orders.saturating_sub(top) / ATTACK_COMBO_REPEAT
 }
 
-fn conquest_streak_callout(
-    streak: u16,
-    _gender: Option<sow_data::geo_entities::Gender>,
-) -> Option<(&'static str, u8)> {
-    match streak {
-        0 => None,
-        1 => Some(("KILL!", 1)),
-        2 => Some(("KILLING SPREE!", 2)),
-        3 => Some(("RAMPAGE!", 3)),
-        4 => Some(("UNSTOPPABLE!", 4)),
-        5 => Some(("MONSTER KILL!", 5)),
-        6 => Some(("GODLIKE!", 6)),
-        7 => Some(("LEGENDARY!", 7)),
-        8 => Some(("BEYOND GODLIKE!", 8)),
-        _ => None,
+fn attack_combo_pool(posture: AttackComboPosture, rank: u32) -> Pool {
+    match (posture, rank) {
+        (AttackComboPosture::Offense, 0..=2) => Pool::Flurry,
+        (AttackComboPosture::Offense, 3..=5) => Pool::Onslaught,
+        (AttackComboPosture::Offense, _) => Pool::Overkill,
+        (AttackComboPosture::Defense, 0..=3) => Pool::Defense,
+        (AttackComboPosture::Defense, _) => Pool::Rebuff,
+        (AttackComboPosture::HeavyDefense, 0..=3) => Pool::Heavy,
+        (AttackComboPosture::HeavyDefense, _) => Pool::Unbroken,
     }
+}
+
+/// The names every player knows, by kills without a `KILL_STREAK_WINDOW_SECS` pause. The kill
+/// that opens a streak stays quiet: its death row already announces it.
+fn kill_streak_title(kills: u16) -> Option<(&'static str, u8)> {
+    Some(match kills {
+        2 => ("KILLING SPREE!", 2),
+        3 => ("RAMPAGE!", 3),
+        4 => ("DOMINATING!", 4),
+        5 => ("UNSTOPPABLE!", 5),
+        6 => ("MONSTER KILL!", 6),
+        7 => ("GODLIKE!", 7),
+        8 => ("BEYOND GODLIKE!", 8),
+        9 => ("WICKED SICK!", 8),
+        10 => ("LEGENDARY!", 8),
+        _ => return None,
+    })
+}
+
+/// Kills no more than `MULTI_KILL_WINDOW_SECS` apart.
+fn multi_kill_title(kills: u8) -> Option<(&'static str, u8)> {
+    Some(match kills {
+        2 => ("DOUBLE KILL!", 2),
+        3 => ("TRIPLE KILL!", 4),
+        4 => ("QUADRA KILL!", 6),
+        5 => ("PENTA KILL!", 8),
+        6 => ("MEGA KILL!", 8),
+        7 => ("ULTRA KILL!", 8),
+        8 => ("LUDICROUS KILL!", 8),
+        n if n % 5 == 0 => ("KILLIONAIRE!", 8),
+        _ => return None,
+    })
 }
 
 fn next_advance_milestone(current: u32) -> u32 {
@@ -1355,8 +1411,25 @@ impl CombatStreakTracker {
         *self = Self::default();
     }
 
-    pub fn reset_kills(&mut self) {
+    /// The player died: every streak ends. First blood stays spent and the copy keeps rotating.
+    pub fn end_streaks(&mut self) {
         self.kills = KillStreakState::default();
+        self.activities.clear();
+        self.orders.clear();
+        self.advance_by_owner.clear();
+        self.attack_by_owner.clear();
+    }
+
+    /// Game time as an instant. Streak windows run on it, so a tab catching up or a rejoin
+    /// replaying the match never squeezes minutes of play into one streak.
+    pub(crate) fn clock(&mut self, sim_ms: f64) -> Instant {
+        *self.epoch.get_or_insert_with(Instant::now)
+            + Duration::from_secs_f64((sim_ms / 1000.0).max(0.0))
+    }
+
+    /// The player gave an order that feeds this streak (`owner`: the defender, for captures).
+    pub(crate) fn note_order(&mut self, category: StreakCategory, owner: u16, now: Instant) {
+        self.orders.insert((category, owner), now);
     }
 
     pub fn kill_streak(&self, _player_type: sow_core::player::PlayerType) -> u16 {
@@ -1370,47 +1443,41 @@ impl CombatStreakTracker {
     pub fn record_kill(
         &mut self,
         victim_type: sow_core::player::PlayerType,
-        gender: Option<sow_data::geo_entities::Gender>,
         now: web_time::Instant,
     ) -> Option<(&'static str, u8, CascadeCalloutKind, StreakCategory)> {
         let category = StreakCategory::for_victim_type(victim_type);
+        let first_blood = !std::mem::replace(&mut self.first_blood, true);
         let streak = &mut self.kills;
-        streak.count = streak.count.saturating_add(1);
-        let within_multi = streak
+        let pause = streak
             .last_kill_at
-            .is_some_and(|last| now.duration_since(last).as_secs_f32() <= MULTI_KILL_WINDOW_SECS);
-        streak.multi_kill_count = if within_multi {
+            .map_or(f32::INFINITY, |last| {
+                now.saturating_duration_since(last).as_secs_f32()
+            });
+        if pause > KILL_STREAK_WINDOW_SECS {
+            streak.count = 0;
+        }
+        streak.count = streak.count.saturating_add(1);
+        streak.multi_kill_count = if pause <= MULTI_KILL_WINDOW_SECS {
             streak.multi_kill_count.saturating_add(1)
         } else {
             1
         };
         streak.last_kill_at = Some(now);
 
-        let multi = streak.multi_kill_count;
+        let (kills, multi) = (streak.count, streak.multi_kill_count);
         // Progress follows the original achievement, independently of copy and staging.
-        if (streak.count == 3 && multi == 1) || multi == 6 {
+        if (kills == 3 && multi == 1) || multi == 6 {
             streak.rampage_earned = true;
         }
-        let rapid = match multi {
-            2 => Some((self.rotation.draw(Pool::Double), 2)),
-            3 => Some((self.rotation.draw(Pool::Triple), 4)),
-            4 => Some(("QUADRA KILL!", 6)),
-            5 => Some(("PENTA KILL!", 8)),
-            n if n == 7 || n % 10 == 0 => Some((self.rotation.draw(Pool::Multi), 8)),
-            _ => None,
-        };
-        if let Some((label, step)) = rapid {
+        // A rapid sequence has its own cadence: cumulative titles never fill its quiet beats.
+        if multi > 1 {
+            let (label, step) = multi_kill_title(multi)?;
             return Some((label, step, CascadeCalloutKind::MultiKill, category));
         }
-        // A rapid sequence has its own cadence. Don't fill its quiet beats with
-        // cumulative titles such as GODLIKE between PENTA and the seventh kill.
-        if multi > 1 {
-            return None;
-        }
-        let (label, step) = match streak.count {
-            12 | 16 => (self.rotation.draw(Pool::Legend), 8),
-            n if n >= 24 && n % 8 == 0 => (self.rotation.draw(Pool::Legend), 8),
-            _ => conquest_streak_callout(streak.count, gender)?,
+        let (label, step) = match kills {
+            _ if first_blood => ("FIRST BLOOD!", 1),
+            n if n > 10 && n % 2 == 0 => (self.rotation.draw(Pool::Legend), 8),
+            _ => kill_streak_title(kills)?,
         };
         Some((label, step, CascadeCalloutKind::KillStreak, category))
     }
@@ -1430,10 +1497,11 @@ impl CombatStreakTracker {
         if amount == 0 {
             return None;
         }
+        let ordered = self.orders.get(&(category, owner)).copied();
         self.activities
             .entry((category, owner))
             .or_default()
-            .add(category, amount, None, now)
+            .add(category, amount, None, ordered, now)
     }
 
     pub(crate) fn record_captures(
@@ -1444,10 +1512,11 @@ impl CombatStreakTracker {
         now: Instant,
     ) -> Option<Milestone> {
         let category = StreakCategory::BuildingCapture;
+        let ordered = self.orders.get(&(category, owner)).copied();
         self.activities
             .entry((category, owner))
             .or_default()
-            .add(category, count, kind, now)
+            .add(category, count, kind, ordered, now)
     }
 
     pub(crate) fn can_celebrate(&self, category: StreakCategory, step: u8, now: Instant) -> bool {
@@ -1504,10 +1573,19 @@ impl CombatStreakTracker {
         self.advance_by_owner.remove(&target_owner);
     }
 
+    /// The front moved past the player's finger: a tap that lands on their own new land sends
+    /// nothing, but it doesn't break the tap streak either.
+    pub(crate) fn hold_attack_combos(&mut self, sim_ms: f64) {
+        for streak in self.attack_by_owner.values_mut() {
+            if sim_ms - streak.last_sim_ms <= ATTACK_COMBO_WINDOW.as_millis() as f64 {
+                streak.last_sim_ms = streak.last_sim_ms.max(sim_ms);
+            }
+        }
+    }
+
     fn record_attack_order(
         &mut self,
         attack: &sow_core::intent::AttackCommitment,
-        now: Instant,
         sim_ms: f64,
     ) -> &AttackOrderStreak {
         let fresh = || AttackOrderStreak {
@@ -1516,21 +1594,17 @@ impl CombatStreakTracker {
             orders: 0,
             peak_incoming: 0.0,
             posture: AttackComboPosture::Offense,
-            last_at: now,
             last_sim_ms: sim_ms,
         };
         let streak = self
             .attack_by_owner
             .entry(attack.target_owner)
             .or_insert_with(fresh);
-        let reset = now.saturating_duration_since(streak.last_at) > ATTACK_COMBO_WINDOW
-            || sim_ms - streak.last_sim_ms > ATTACK_COMBO_WINDOW.as_millis() as f64;
-        if reset {
+        if sim_ms - streak.last_sim_ms > ATTACK_COMBO_WINDOW.as_millis() as f64 {
             *streak = fresh();
         }
         streak.troops += attack.troops;
         streak.orders = streak.orders.saturating_add(1);
-        streak.last_at = now;
         streak.last_sim_ms = sim_ms;
         let defending = attack.incoming_before > attack.outgoing_before
             && attack.incoming_before >= attack.troops * 0.25;
@@ -1802,9 +1876,7 @@ impl UiState {
         if !attack.reserve_before.is_finite() || attack.reserve_before <= 0.0 {
             return;
         }
-        let streak = self
-            .combat_streaks
-            .record_attack_order(&attack, now, sim_ms);
+        let streak = self.combat_streaks.record_attack_order(&attack, sim_ms);
         let orders = streak.orders;
         let posture = streak.posture;
         let contribution = (attack.troops / streak.initial_reserve).clamp(0.0, 1.0) as f32;
@@ -1817,31 +1889,36 @@ impl UiState {
             Some(contribution),
             now,
         );
-        // Updating the running amount must never reroll the title or replay its entrance.
-        let Some(tier) = attack_combo_tier(orders) else {
-            if let Some(index) = self.world_feedback.iter().position(|notice| {
-                matches!(notice, WorldFeedback::Callout(c) if c.attack_combo.is_some_and(|active| active.target_owner == attack.target_owner))
-            }) {
-                if orders < 3 {
-                    self.world_feedback.remove(index);
-                } else if let WorldFeedback::Callout(callout) = &mut self.world_feedback[index]
-                    && let Some(combo) = &mut callout.attack_combo
-                {
-                    combo.troops = total;
-                    combo.last_at = now;
-                    callout.prepared_label = None;
-                }
+        let rank = attack_combo_rank(orders);
+        let shown = self.world_feedback.iter().position(|notice| {
+            matches!(notice, WorldFeedback::Callout(c) if c
+                .attack_combo
+                .is_some_and(|active| active.target_owner == attack.target_owner))
+        });
+        if rank == 0 {
+            // A new streak on the same rival never adds to the last one's title.
+            if let Some(index) = shown {
+                self.world_feedback.remove(index);
             }
             return;
-        };
-        let pool = match posture {
-            AttackComboPosture::Offense => Pool::Offense,
-            AttackComboPosture::Defense => Pool::Defense,
-            AttackComboPosture::HeavyDefense => Pool::Heavy,
-        };
+        }
+        // Updating the running amount must never reroll the title or replay its entrance.
+        if let Some(index) = shown
+            && let WorldFeedback::Callout(callout) = &mut self.world_feedback[index]
+            && let Some(combo) = &mut callout.attack_combo
+            && (rank <= combo.rank
+                || now.saturating_duration_since(callout.start_time) < ATTACK_COMBO_DWELL)
+        {
+            combo.troops = total;
+            combo.last_at = now;
+            callout.prepared_label = None;
+            return;
+        }
+        let pool = attack_combo_pool(posture, rank);
         let combo = AttackComboFeedback {
             target_owner: attack.target_owner,
             title: self.combat_streaks.rotation.draw(pool),
+            rank,
             troops: total,
             posture,
             last_at: now,
@@ -1856,7 +1933,7 @@ impl UiState {
             Some(posture.icon()),
             now,
         );
-        callout.chain_step = tier as u8 + 1;
+        callout.chain_step = rank.min(8) as u8;
         callout.ring_radius = 20.0 + 22.0 * intensity;
         callout.screen_offset_y = -68.0;
         callout.sound_pending = true;
@@ -2089,10 +2166,6 @@ impl UiState {
         self.push_world_feedback(WorldFeedback::Callout(callout), now)
     }
 
-    pub(crate) fn reset_kill_streaks(&mut self) {
-        self.combat_streaks.reset_kills();
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn push_cascade_callout(
         &mut self,
@@ -2217,13 +2290,13 @@ impl UiState {
         wx: f32,
         wy: f32,
         victim_type: sow_core::player::PlayerType,
-        gender: Option<sow_data::geo_entities::Gender>,
         has_gold_reward: bool,
         pre_secs: f32,
+        sim_ms: f64,
         now: web_time::Instant,
     ) -> Option<(&'static str, bool, u16, u8)> {
-        let (label, min_step, kind, _) =
-            self.combat_streaks.record_kill(victim_type, gender, now)?;
+        let played = self.combat_streaks.clock(sim_ms);
+        let (label, min_step, kind, _) = self.combat_streaks.record_kill(victim_type, played)?;
         let streak = self.combat_streaks.kill_streak(victim_type);
         let multi_kill = self.combat_streaks.multi_kill_count(victim_type);
         let delay = Duration::from_secs_f32(
@@ -2246,7 +2319,7 @@ impl UiState {
         callout.ring_radius = 27.0 + 4.0 * f32::from(min_step.min(5));
         callout.screen_offset_y = if has_gold_reward { 62.0 } else { 25.0 };
         let staged = self.stage_cascade_callout(callout, now, |_| {
-            if kind == CascadeCalloutKind::MultiKill && multi_kill >= 7 {
+            if kind == CascadeCalloutKind::MultiKill && multi_kill > 5 {
                 format!("{label} x{multi_kill}")
             } else if kind == CascadeCalloutKind::KillStreak && streak > 8 {
                 format!("{label} x{streak}")
@@ -2260,6 +2333,7 @@ impl UiState {
     pub(crate) fn push_streak_callout(
         &mut self,
         category: StreakCategory,
+        owner: u16,
         hit: Milestone,
         bonus: Option<u32>,
         world: [f32; 2],
@@ -2291,6 +2365,9 @@ impl UiState {
             self.combat_streaks
                 .activity_shown
                 .insert(category, (now, hit.step));
+            if let Some(streak) = self.combat_streaks.activities.get_mut(&(category, owner)) {
+                streak.celebrate();
+            }
         }
         staged
     }
@@ -2550,259 +2627,44 @@ mod cascade_tests {
     #[test]
     fn kill_streak_and_multikill_escalate_cleanly() {
         use sow_core::player::PlayerType;
-        use sow_data::geo_entities::Gender;
         let mut tracker = CombatStreakTracker::default();
         let t0 = web_time::Instant::now();
+        let mut kill = |victim, secs| {
+            let hit = tracker.record_kill(victim, t0 + Duration::from_secs(secs));
+            (hit.map(|(label, ..)| label), tracker.kill_streak(victim))
+        };
 
-        // Early kills celebrate individually. The ninth kill is between milestones.
-        assert_eq!(
-            tracker.record_kill(PlayerType::Human, Some(Gender::Female), t0),
-            Some((
-                "KILL!",
-                1,
-                CascadeCalloutKind::KillStreak,
-                StreakCategory::HumanElimination
-            ))
-        );
-        assert_eq!(
-            tracker.record_kill(
-                PlayerType::Human,
-                Some(Gender::Female),
-                t0 + Duration::from_secs(2)
-            ),
-            Some((
-                "DOUBLE KILL!",
-                2,
-                CascadeCalloutKind::MultiKill,
-                StreakCategory::HumanElimination
-            ))
-        );
-        assert_eq!(
-            tracker.record_kill(
-                PlayerType::Human,
-                Some(Gender::Female),
-                t0 + Duration::from_secs(4)
-            ),
-            Some((
-                "TRIPLE KILL!",
-                4,
-                CascadeCalloutKind::MultiKill,
-                StreakCategory::HumanElimination
-            ))
-        );
-        assert_eq!(
-            tracker.record_kill(
-                PlayerType::Human,
-                Some(Gender::Female),
-                t0 + Duration::from_secs(5)
-            ),
-            Some((
-                "QUADRA KILL!",
-                6,
-                CascadeCalloutKind::MultiKill,
-                StreakCategory::HumanElimination
-            ))
-        );
-        assert_eq!(
-            tracker.record_kill(
-                PlayerType::Human,
-                Some(Gender::Female),
-                t0 + Duration::from_secs(6)
-            ),
-            Some((
-                "PENTA KILL!",
-                8,
-                CascadeCalloutKind::MultiKill,
-                StreakCategory::HumanElimination
-            ))
-        );
-
-        // Spaced kills beyond multi-conquest window fall back to streak ladder.
-        // The monster title stays MONSTER KILL! regardless of leader gender.
-        assert_eq!(
-            conquest_streak_callout(5, Some(Gender::Male)),
-            Some(("MONSTER KILL!", 5))
-        );
-        assert_eq!(
-            conquest_streak_callout(5, Some(Gender::Female)),
-            Some(("MONSTER KILL!", 5))
-        );
-        assert_eq!(conquest_streak_callout(5, None), Some(("MONSTER KILL!", 5)));
-
-        assert_eq!(
-            tracker.record_kill(
-                PlayerType::Human,
-                Some(Gender::Female),
-                t0 + Duration::from_secs(20)
-            ),
-            Some((
-                "GODLIKE!",
-                6,
-                CascadeCalloutKind::KillStreak,
-                StreakCategory::HumanElimination
-            ))
-        );
-        assert_eq!(
-            tracker.record_kill(
-                PlayerType::Human,
-                Some(Gender::Female),
-                t0 + Duration::from_secs(35)
-            ),
-            Some((
-                "LEGENDARY!",
-                7,
-                CascadeCalloutKind::KillStreak,
-                StreakCategory::HumanElimination
-            ))
-        );
-        assert_eq!(
-            tracker.record_kill(
-                PlayerType::Human,
-                Some(Gender::Female),
-                t0 + Duration::from_secs(50)
-            ),
-            Some((
-                "BEYOND GODLIKE!",
-                8,
-                CascadeCalloutKind::KillStreak,
-                StreakCategory::HumanElimination
-            ))
-        );
-        assert_eq!(
-            tracker.record_kill(
-                PlayerType::Human,
-                Some(Gender::Female),
-                t0 + Duration::from_secs(65)
-            ),
-            None
-        );
-
-        tracker.reset();
-        assert_eq!(
-            tracker.record_kill(
-                PlayerType::Human,
-                Some(Gender::Male),
-                t0 + Duration::from_secs(90)
-            ),
-            Some((
-                "KILL!",
-                1,
-                CascadeCalloutKind::KillStreak,
-                StreakCategory::HumanElimination
-            ))
-        );
+        assert_eq!(kill(PlayerType::Human, 0), (Some("FIRST BLOOD!"), 1));
+        // Every victim type feeds the same streak, and a rapid sequence keeps its own titles.
+        assert_eq!(kill(PlayerType::Bot, 2), (Some("DOUBLE KILL!"), 2));
+        assert_eq!(kill(PlayerType::Nation, 4), (Some("TRIPLE KILL!"), 3));
+        assert_eq!(kill(PlayerType::Human, 20), (Some("DOMINATING!"), 4));
+        // A long pause ends the streak. First blood never comes back.
+        assert_eq!(kill(PlayerType::Human, 60), (None, 1));
+        assert_eq!(kill(PlayerType::Human, 75), (Some("KILLING SPREE!"), 2));
     }
 
     #[test]
-    fn kills_across_victim_types_share_one_cumulative_streak() {
-        use sow_core::player::PlayerType;
+    fn activity_streaks_need_recent_orders_and_reset_when_idle() {
         let mut tracker = CombatStreakTracker::default();
         let t0 = web_time::Instant::now();
+        let sink = StreakCategory::NavalSink;
+        let at = |secs| t0 + Duration::from_secs(secs);
 
-        tracker.record_kill(PlayerType::Human, None, t0);
+        // A patrol that sinks ships alone never builds a streak.
+        assert_eq!(tracker.record_activity(sink, 0, 3, t0), None);
+        tracker.note_order(sink, 0, at(1));
+        assert_eq!(tracker.record_activity(sink, 0, 1, at(2)), None);
         assert_eq!(
-            tracker.record_kill(PlayerType::Bot, None, t0 + Duration::from_secs(2)),
-            Some((
-                "DOUBLE KILL!",
-                2,
-                CascadeCalloutKind::MultiKill,
-                StreakCategory::TribeElimination
-            ))
-        );
-        assert_eq!(
-            tracker.record_kill(PlayerType::Nation, None, t0 + Duration::from_secs(3)),
-            Some((
-                "TRIPLE KILL!",
-                4,
-                CascadeCalloutKind::MultiKill,
-                StreakCategory::NationElimination
-            ))
-        );
-        assert_eq!(tracker.kill_streak(PlayerType::Human), 3);
-        assert_eq!(tracker.kill_streak(PlayerType::Bot), 3);
-        assert_eq!(tracker.multi_kill_count(PlayerType::Nation), 3);
-
-        // Kills past 30 seconds keep climbing the match streak until reset.
-        assert_eq!(
-            tracker.record_kill(PlayerType::Human, None, t0 + Duration::from_secs(45)),
-            Some((
-                "UNSTOPPABLE!",
-                4,
-                CascadeCalloutKind::KillStreak,
-                StreakCategory::HumanElimination
-            ))
-        );
-        assert_eq!(tracker.kill_streak(PlayerType::Human), 4);
-        assert_eq!(tracker.multi_kill_count(PlayerType::Human), 1);
-    }
-
-    #[test]
-    fn activity_streaks_use_their_own_milestones_and_idle_windows() {
-        let mut tracker = CombatStreakTracker::default();
-        let t0 = web_time::Instant::now();
-
-        // Single actions no longer fire streak banners.
-        assert_eq!(
-            tracker.record_activity(StreakCategory::NavalSink, 0, 1, t0),
-            None
-        );
-        assert_eq!(
-            tracker.record_activity(StreakCategory::NavalSink, 0, 2, t0 + Duration::from_secs(5)),
+            tracker.record_activity(sink, 0, 1, at(5)),
             Some(Milestone {
                 pool: Pool::Sink,
-                step: 1,
-                count: 3
-            })
-        );
-        assert_eq!(
-            tracker.record_activity(
-                StreakCategory::BuildingUpgrade,
-                0,
-                5,
-                t0 + Duration::from_secs(1)
-            ),
-            Some(Milestone {
-                pool: Pool::Upgrade,
-                step: 1,
-                count: 5
-            })
-        );
-        // Each idle gap exceeds the respective activity window.
-        assert_eq!(
-            tracker.record_activity(
-                StreakCategory::BuildingUpgrade,
-                0,
-                1,
-                t0 + Duration::from_secs(22)
-            ),
-            None
-        );
-        assert_eq!(
-            tracker.record_activity(
-                StreakCategory::NavalSink,
-                0,
-                1,
-                t0 + Duration::from_secs(31)
-            ),
-            None
-        );
-        assert_eq!(
-            tracker.record_activity(StreakCategory::NuclearDetonation, 0, 1, t0),
-            None
-        );
-        assert_eq!(
-            tracker.record_activity(
-                StreakCategory::NuclearDetonation,
-                0,
-                1,
-                t0 + Duration::from_secs(2)
-            ),
-            Some(Milestone {
-                pool: Pool::Nuclear,
                 step: 1,
                 count: 2
             })
         );
+        // An idle gap starts over.
+        assert_eq!(tracker.record_activity(sink, 0, 1, at(30)), None);
     }
 
     #[test]
@@ -2835,7 +2697,7 @@ mod cascade_tests {
             Some(50)
         );
 
-        tracker.reset_kills();
+        tracker.end_streaks();
         assert_eq!(tracker.kill_streak(sow_core::player::PlayerType::Human), 0);
     }
 

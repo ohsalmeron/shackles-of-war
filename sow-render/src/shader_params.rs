@@ -104,6 +104,48 @@ const SKIN_BLEND_OPTIONS: &[ParamOption] = &[
     },
 ];
 
+const POST_TONEMAP_OPTIONS: &[ParamOption] = &[
+    ParamOption {
+        label: "None",
+        value: 0.0,
+    },
+    ParamOption {
+        label: "ACES",
+        value: 1.0,
+    },
+    ParamOption {
+        label: "AgX Soft",
+        value: 2.0,
+    },
+    ParamOption {
+        label: "Neutral",
+        value: 3.0,
+    },
+];
+
+const POST_LUT_OPTIONS: &[ParamOption] = &[
+    ParamOption {
+        label: "Off",
+        value: 0.0,
+    },
+    ParamOption {
+        label: "Civ VI Painterly",
+        value: 1.0,
+    },
+    ParamOption {
+        label: "Warm Atlas",
+        value: 2.0,
+    },
+    ParamOption {
+        label: "Cinema Teal & Gold",
+        value: 3.0,
+    },
+    ParamOption {
+        label: "Crisp Tactical",
+        value: 4.0,
+    },
+];
+
 macro_rules! number {
     ($id:literal, $label:literal, $section:literal, $default:expr, $min:expr, $max:expr, $step:expr, $unit:literal, $token:literal) => {
         ParamDef {
@@ -3394,44 +3436,44 @@ pub static PARAMS: &[ParamDef] = &[
         "mover.transport.minimum_px",
         "Minimum ship size",
         "Movers",
-        12.0,
+        16.0,
         1.0,
         64.0,
         0.5,
-        "screen px",
+        "CSS px",
         "MOVER_TRANSPORT_MIN_PX"
     ),
     number!(
         "mover.trade_ship.minimum_px",
         "Minimum trade ship size",
         "Movers",
-        16.0,
+        18.0,
         0.0,
         64.0,
         0.5,
-        "screen px",
+        "CSS px",
         "MOVER_TRADE_MIN_PX"
     ),
     number!(
         "mover.warship.minimum_px",
         "Minimum warship size",
         "Movers",
-        16.0,
+        22.0,
         0.0,
         64.0,
         0.5,
-        "screen px",
+        "CSS px",
         "MOVER_WARSHIP_MIN_PX"
     ),
     number!(
         "mover.nuke.minimum_px",
         "Minimum nuclear projectile size",
         "Movers",
-        16.0,
+        24.0,
         0.0,
         64.0,
         0.5,
-        "screen px",
+        "CSS px",
         "MOVER_NUKE_MIN_PX"
     ),
     number!(
@@ -3669,17 +3711,6 @@ pub static PARAMS: &[ParamDef] = &[
         "MOVER_NUKE_ARC_PEAK"
     ),
     number!(
-        "mover.nuke.arc_samples",
-        "Nuclear arc smoothness",
-        "Mover trails",
-        128.0,
-        8.0,
-        512.0,
-        1.0,
-        "segments",
-        "MOVER_NUKE_ARC_SAMPLES"
-    ),
-    number!(
         "mover.viewport_margin",
         "Mover draw margin",
         "Movers",
@@ -3689,6 +3720,371 @@ pub static PARAMS: &[ParamDef] = &[
         1.0,
         "screen px",
         "MOVER_VIEWPORT_MARGIN"
+    ),
+    // ── Post-processing ─────────────────────────────────────────────────────
+    flag!(
+        "post.enabled",
+        "Enable post-processing",
+        "Post-process",
+        0.0,
+        "POST_ENABLED"
+    ),
+    selection!(
+        "post.tonemap",
+        "Tone mapping",
+        "Post-process",
+        0.0,
+        POST_TONEMAP_OPTIONS,
+        Some("POST_TONEMAP")
+    ),
+    number!(
+        "post.highlight_rolloff",
+        "Specular soften",
+        "Post-process",
+        0.0,
+        0.0,
+        1.0,
+        0.01,
+        "",
+        "POST_HIGHLIGHT_ROLLOFF"
+    ),
+    number!(
+        "post.split_compare",
+        "Before / After split",
+        "Post-process",
+        0.0,
+        0.0,
+        1.0,
+        0.01,
+        "",
+        "POST_SPLIT_COMPARE"
+    ),
+    // ── Tone Curve ──────────────────────────────────────────────────────────
+    number!(
+        "post.exposure",
+        "Exposure",
+        "Tone Curve",
+        0.0,
+        -1.5,
+        1.5,
+        0.02,
+        "EV",
+        "POST_EXPOSURE"
+    ),
+    number!(
+        "post.contrast",
+        "Contrast",
+        "Tone Curve",
+        1.0,
+        0.5,
+        1.8,
+        0.01,
+        "×",
+        "POST_CONTRAST"
+    ),
+    number!(
+        "post.curve.blacks",
+        "Blacks",
+        "Tone Curve",
+        0.0,
+        -0.5,
+        0.5,
+        0.01,
+        "",
+        "POST_CURVE_BLACKS"
+    ),
+    number!(
+        "post.curve.shadows",
+        "Shadows",
+        "Tone Curve",
+        0.0,
+        -0.5,
+        0.5,
+        0.01,
+        "",
+        "POST_CURVE_SHADOWS"
+    ),
+    number!(
+        "post.curve.midtones",
+        "Midtones",
+        "Tone Curve",
+        0.0,
+        -0.5,
+        0.5,
+        0.01,
+        "",
+        "POST_CURVE_MIDTONES"
+    ),
+    number!(
+        "post.curve.highlights",
+        "Highlights",
+        "Tone Curve",
+        0.0,
+        -0.5,
+        0.5,
+        0.01,
+        "",
+        "POST_CURVE_HIGHLIGHTS"
+    ),
+    number!(
+        "post.curve.whites",
+        "Whites",
+        "Tone Curve",
+        0.0,
+        -0.5,
+        0.5,
+        0.01,
+        "",
+        "POST_CURVE_WHITES"
+    ),
+    // ── Color & LUT ─────────────────────────────────────────────────────────
+    selection!(
+        "post.lut.preset",
+        "LUT preset",
+        "Color & LUT",
+        0.0,
+        POST_LUT_OPTIONS,
+        Some("POST_LUT_PRESET")
+    ),
+    number!(
+        "post.lut.strength",
+        "LUT blend",
+        "Color & LUT",
+        1.0,
+        0.0,
+        1.0,
+        0.01,
+        "",
+        "POST_LUT_STRENGTH"
+    ),
+    number!(
+        "post.temperature",
+        "Temperature",
+        "Color & LUT",
+        0.0,
+        -1.0,
+        1.0,
+        0.01,
+        "",
+        "POST_TEMPERATURE"
+    ),
+    number!(
+        "post.tint",
+        "Green / Magenta tint",
+        "Color & LUT",
+        0.0,
+        -1.0,
+        1.0,
+        0.01,
+        "",
+        "POST_TINT"
+    ),
+    number!(
+        "post.vibrance",
+        "Vibrance",
+        "Color & LUT",
+        0.0,
+        -1.0,
+        1.0,
+        0.01,
+        "",
+        "POST_VIBRANCE"
+    ),
+    number!(
+        "post.saturation",
+        "Saturation",
+        "Color & LUT",
+        1.0,
+        0.0,
+        2.0,
+        0.01,
+        "×",
+        "POST_SATURATION"
+    ),
+    // ── Bloom ───────────────────────────────────────────────────────────────
+    number!(
+        "post.bloom.strength",
+        "Bloom intensity",
+        "Bloom",
+        0.0,
+        0.0,
+        1.5,
+        0.01,
+        "",
+        "POST_BLOOM_STRENGTH"
+    ),
+    number!(
+        "post.bloom.threshold",
+        "Bloom threshold",
+        "Bloom",
+        0.68,
+        0.1,
+        1.0,
+        0.01,
+        "",
+        "POST_BLOOM_THRESHOLD"
+    ),
+    number!(
+        "post.bloom.knee",
+        "Bloom soft knee",
+        "Bloom",
+        0.22,
+        0.02,
+        0.6,
+        0.01,
+        "",
+        "POST_BLOOM_KNEE"
+    ),
+    number!(
+        "post.bloom.radius",
+        "Bloom spread",
+        "Bloom",
+        1.6,
+        0.25,
+        4.0,
+        0.05,
+        "px",
+        "POST_BLOOM_RADIUS"
+    ),
+    color!(
+        "post.bloom.tint",
+        "Bloom tint",
+        "Bloom",
+        [1.0, 0.95, 0.86],
+        "POST_BLOOM_TINT"
+    ),
+    // ── Atmosphere & Vignette ───────────────────────────────────────────────
+    number!(
+        "post.vignette.strength",
+        "Vignette strength",
+        "Atmosphere & Vignette",
+        0.0,
+        0.0,
+        1.0,
+        0.01,
+        "",
+        "POST_VIGNETTE_STRENGTH"
+    ),
+    number!(
+        "post.vignette.inner",
+        "Vignette inner radius",
+        "Atmosphere & Vignette",
+        0.48,
+        0.0,
+        1.2,
+        0.01,
+        "",
+        "POST_VIGNETTE_INNER"
+    ),
+    number!(
+        "post.vignette.outer",
+        "Vignette outer radius",
+        "Atmosphere & Vignette",
+        0.92,
+        0.1,
+        1.5,
+        0.01,
+        "",
+        "POST_VIGNETTE_OUTER"
+    ),
+    number!(
+        "post.haze.strength",
+        "Horizon haze",
+        "Atmosphere & Vignette",
+        0.0,
+        0.0,
+        0.6,
+        0.01,
+        "",
+        "POST_HAZE_STRENGTH"
+    ),
+    number!(
+        "post.haze.height",
+        "Horizon haze reach",
+        "Atmosphere & Vignette",
+        0.45,
+        0.05,
+        1.0,
+        0.01,
+        "",
+        "POST_HAZE_HEIGHT"
+    ),
+    color!(
+        "post.haze.color",
+        "Horizon haze color",
+        "Atmosphere & Vignette",
+        [0.84, 0.88, 0.93],
+        "POST_HAZE_COLOR"
+    ),
+    number!(
+        "post.sharpen",
+        "Clarity / sharpen",
+        "Atmosphere & Vignette",
+        0.0,
+        0.0,
+        1.0,
+        0.02,
+        "",
+        "POST_SHARPEN"
+    ),
+    number!(
+        "post.grain",
+        "Film / paper grain",
+        "Atmosphere & Vignette",
+        0.0,
+        0.0,
+        0.12,
+        0.002,
+        "",
+        "POST_GRAIN"
+    ),
+    // ── Split-toning ────────────────────────────────────────────────────────
+    color!(
+        "post.shadow_tint",
+        "Shadow tint",
+        "Split-toning",
+        [0.18, 0.28, 0.45],
+        "POST_SHADOW_TINT"
+    ),
+    number!(
+        "post.shadow_strength",
+        "Shadow tint strength",
+        "Split-toning",
+        0.0,
+        0.0,
+        0.6,
+        0.01,
+        "",
+        "POST_SHADOW_STRENGTH"
+    ),
+    color!(
+        "post.highlight_tint",
+        "Highlight tint",
+        "Split-toning",
+        [1.0, 0.92, 0.78],
+        "POST_HIGHLIGHT_TINT"
+    ),
+    number!(
+        "post.highlight_strength",
+        "Highlight tint strength",
+        "Split-toning",
+        0.0,
+        0.0,
+        0.6,
+        0.01,
+        "",
+        "POST_HIGHLIGHT_STRENGTH"
+    ),
+    number!(
+        "post.balance",
+        "Split-tone balance",
+        "Split-toning",
+        0.0,
+        -1.0,
+        1.0,
+        0.02,
+        "",
+        "POST_BALANCE"
     ),
 ];
 
@@ -3733,6 +4129,17 @@ pub const SECTION_GROUPS: &[(&str, &[&str])] = &[
             "Fog of war",
             "Screen atmosphere",
             "Railways",
+        ],
+    ),
+    (
+        "Post Process",
+        &[
+            "Post-process",
+            "Tone Curve",
+            "Color & LUT",
+            "Bloom",
+            "Atmosphere & Vignette",
+            "Split-toning",
         ],
     ),
     ("Textures", &["Texture preview", "Material assignment", "Texture detail"]),

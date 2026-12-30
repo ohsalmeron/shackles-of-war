@@ -1,20 +1,35 @@
-//! Defense posts shown in the Era of the building that defends, only on the stretch of border
-//! where an attack meets their cover. Score: docs/defense-vfx.md.
-use super::{BlastInstanceGpu, BlastPackParams, BlastScene, Instant};
+//! Defense posts shown in the Era of the building that defends: while an attack is inside its
+//! cover the post keeps firing its weapon at the front, and its wall holds the border there.
+//! Score: docs/defense-vfx.md.
+use super::{BlastInstanceGpu, BlastPackParams, BlastScene, Instant, ruin_footprint};
 use crate::ui::settings::GraphicsQuality;
 use sow_core::building::{hex_distance, tower_range_for_level};
 use sow_core::engine::SowEngine;
 use sow_core::game::BuildingKind;
 use sow_core::protocol::{AttackSnapshot, BuildingSnapshot, DirtyTile};
 use sow_render::{
-    BLAST_KIND_DEFENSE_HIT, BLAST_KIND_DEFENSE_MARK, BLAST_KIND_DEFENSE_SHARD,
-    BLAST_KIND_DEFENSE_SHOT, BLAST_KIND_DEFENSE_WALL, BLAST_KIND_DEFENSE_WAVE,
+    BLAST_KIND_ARMS_HIT, BLAST_KIND_ARMS_SHOT, BLAST_KIND_ARMS_UNIT, BLAST_KIND_DEFENSE_HIT,
+    BLAST_KIND_DEFENSE_MARK, BLAST_KIND_DEFENSE_SHARD, BLAST_KIND_DEFENSE_WALL,
+    BLAST_KIND_DEFENSE_WAVE,
 };
 use std::collections::VecDeque;
 use web_time::Duration;
 
 const MAX_CLASHES: usize = 4;
-const MAX_FIRING: usize = 6;
+/// Posts firing at once by quality tier; the local player's fights go first.
+const MAX_POSTS: [usize; 3] = [4, 8, 12];
+/// Front tiles each post spreads its volleys over.
+const AIMS: usize = 6;
+/// Front tiles looked at per snapshot, shared by every attack on the map.
+const FRONT_SAMPLES: usize = 1024;
+/// A post stays up this long after the last attacker leaves its cover.
+const POST_LINGER: f32 = 0.35;
+/// A shot shorter than this on screen, in CSS pixels, is noise.
+const MIN_SHOT_PX: f32 = 14.0;
+/// However many posts fire, one volley is heard this often.
+const VOLLEY_SOUND_GAP: f32 = 0.9;
+/// How long a post's recoil lasts (`BlastScene::post_recoil`).
+const RECOIL_SECS: f32 = 0.22;
 const SEGMENTS: usize = 8;
 /// Half-width of the sampled stretch, in tiles, either side of the front anchor.
 const SPAN: i32 = 6;
@@ -27,62 +42,103 @@ const RAISE_FLASH: f32 = 0.5;
 const MAX_WAVES: usize = 6;
 const WAVE_GAP: f32 = 0.09;
 const BREACH_GAP: f32 = 0.8;
-const POOL: [usize; 3] = [64, 128, 192];
+const POOL: [usize; 3] = [64, 160, 256];
 const RAISE_SEGMENTS: [usize; 3] = [10, 16, 24];
 const SHARDS: [usize; 3] = [6, 10, 14];
-const SHOT_MULT: [usize; 3] = [1, 2, 3];
 
-/// How one Era's post fires. The look lives in blast.wgsl, keyed by the same era index.
+/// How one Era's post fires. The look is the Era weapon of blast.wgsl (kinds 53–55).
 struct Volley {
-    /// Tiles per second.
+    /// Tiles per second. The laser is there at once: see `FUTURE`.
     speed: f32,
-    /// Seconds between volleys from one post, before the seeded jitter.
+    /// Seconds between volleys from one post: the least, and the seeded extra.
     cadence: [f32; 2],
+    /// Shots per volley by quality tier.
+    shots: [usize; 3],
     /// Seconds between the shots of one volley.
     stagger: f32,
+    /// Seconds its impact lasts.
+    hit: f32,
+    /// Seconds the flash and smoke stay at its mouth; 0 = the weapon has none.
+    muzzle: f32,
 }
+
+const FUTURE: u8 = 7;
+/// The laser burns this long and marks its target soon after it lights.
+const BEAM_SECS: f32 = 0.34;
 
 /// Ancient … Future, indexed by `building level − 1` (`Era::level`).
 const VOLLEYS: [Volley; 8] = [
+    // Arrows.
+    Volley {
+        speed: 13.0,
+        cadence: [0.7, 0.3],
+        shots: [2, 3, 5],
+        stagger: 0.06,
+        hit: 0.4,
+        muzzle: 0.0,
+    },
+    // Fire arrows.
     Volley {
         speed: 14.0,
-        cadence: [0.6, 0.3],
-        stagger: 0.08,
+        cadence: [0.7, 0.3],
+        shots: [2, 3, 5],
+        stagger: 0.05,
+        hit: 0.55,
+        muzzle: 0.0,
     },
+    // Fire pots, lobbed.
+    Volley {
+        speed: 10.0,
+        cadence: [0.95, 0.35],
+        shots: [1, 1, 2],
+        stagger: 0.24,
+        hit: 0.8,
+        muzzle: 0.0,
+    },
+    // Muskets.
+    Volley {
+        speed: 55.0,
+        cadence: [0.65, 0.3],
+        shots: [2, 3, 4],
+        stagger: 0.07,
+        hit: 0.35,
+        muzzle: 0.8,
+    },
+    // Cannon.
+    Volley {
+        speed: 20.0,
+        cadence: [0.85, 0.3],
+        shots: [1, 1, 2],
+        stagger: 0.22,
+        hit: 0.75,
+        muzzle: 1.0,
+    },
+    // Heavy gun.
+    Volley {
+        speed: 42.0,
+        cadence: [0.55, 0.25],
+        shots: [1, 2, 3],
+        stagger: 0.13,
+        hit: 0.6,
+        muzzle: 0.55,
+    },
+    // Missiles.
     Volley {
         speed: 18.0,
-        cadence: [0.7, 0.3],
-        stagger: 0.03,
-    },
-    Volley {
-        speed: 34.0,
-        cadence: [0.55, 0.3],
-        stagger: 0.06,
-    },
-    Volley {
-        speed: 22.0,
         cadence: [0.8, 0.3],
+        shots: [1, 2, 3],
         stagger: 0.12,
+        hit: 0.6,
+        muzzle: 0.6,
     },
+    // Laser.
     Volley {
-        speed: 60.0,
-        cadence: [0.5, 0.2],
-        stagger: 0.04,
-    },
-    Volley {
-        speed: 30.0,
-        cadence: [0.7, 0.3],
-        stagger: 0.1,
-    },
-    Volley {
-        speed: 48.0,
-        cadence: [0.5, 0.3],
-        stagger: 0.05,
-    },
-    Volley {
-        speed: 90.0,
+        speed: 0.0,
         cadence: [0.5, 0.25],
-        stagger: 0.05,
+        shots: [1, 1, 2],
+        stagger: 0.16,
+        hit: 0.45,
+        muzzle: 0.0,
     },
 ];
 
@@ -128,15 +184,12 @@ struct Clash {
     target: u16,
     era: u8,
     strength: f32,
-    /// Neither side is the local player: half-strength wall and no volleys.
+    /// Neither side is the local player: half-strength wall.
     third: bool,
-    post: [f32; 2],
-    post_tile: u32,
     /// World angle from the wall toward the attacker.
     facing: f32,
     segs: [Option<Segment>; SEGMENTS],
     seen: Instant,
-    next_volley: Instant,
 }
 
 impl Clash {
@@ -150,12 +203,39 @@ impl Clash {
     }
 }
 
+/// A Tower or defending City with attackers inside its cover.
+#[derive(Clone, Copy)]
+struct Post {
+    tile: u32,
+    era: u8,
+    /// The middle of the building and half its drawn size, in tiles.
+    world: [f32; 2],
+    half: f32,
+    /// Front tiles inside its cover this snapshot (the last `AIMS` of `seen_tiles`).
+    aims: [[f32; 2]; AIMS],
+    seen_tiles: usize,
+    /// The local player attacks or defends here.
+    local: bool,
+    seen: Instant,
+    next_volley: Instant,
+    fired: Option<Instant>,
+}
+
 #[derive(Clone, Copy)]
 enum Size {
+    /// The radius Era weapons are drawn in.
+    Weapon,
     /// Times the composition radius R.
     R(f32),
     /// World units.
     World(f32),
+}
+
+/// Where a post's weapon points: the target, and how far from the post's middle it leaves.
+#[derive(Clone, Copy)]
+struct Aim {
+    at: [f32; 2],
+    from: f32,
 }
 
 /// One timed instance: marks, raise flashes, shots, hits and shards.
@@ -170,14 +250,17 @@ struct Fx {
     size: Size,
     angle: f32,
     code: f32,
-    /// Opacity for marks, flashes and hits; speed (R/s) for shards; world distance for shots.
+    /// Opacity for marks, flashes and breach hits; speed (R/s) for shards.
     value: f32,
     seed: f32,
+    /// Shots and muzzles: `pack` turns it into their angle and distance on screen.
+    aim: Option<Aim>,
 }
 
 #[derive(Default)]
 pub(super) struct DefenseFx {
     clashes: Vec<Clash>,
+    posts: Vec<Post>,
     fx: VecDeque<Fx>,
     /// Owners whose Cities already defend (Hold the Line), to wave once when it is taken.
     city_posts: Vec<u16>,
@@ -188,6 +271,7 @@ pub(super) struct DefenseFx {
     reduced: bool,
     /// The loudest local defense moment since the last [`BlastScene::take_defense_sound`].
     sound: Option<DefenseSound>,
+    last_volley_sound: Option<Instant>,
 }
 
 /// What the defense just did, for the Era's sound school (`AudioCue::Defense`).
@@ -301,6 +385,7 @@ impl DefenseFx {
             code: code(era, 1.0),
             value: 1.0,
             seed,
+            aim: None,
         });
         if self.tier() > 0 && range > 0 {
             let seed = self.rand();
@@ -316,6 +401,7 @@ impl DefenseFx {
                 code: code(era, 1.0),
                 value: 1.0,
                 seed,
+                aim: None,
             });
         }
         // Rank border tiles by a hash so the chosen ones spread evenly, without allocation churn.
@@ -363,59 +449,167 @@ impl DefenseFx {
                 code: code(era, 0.4),
                 value: 0.4,
                 seed: hash(idx),
+                aim: None,
             });
         }
     }
 
-    fn volley(&mut self, i: usize, now: Instant) {
-        let c = self.clashes[i];
-        let segs: Vec<Segment> = c.segs.iter().flatten().copied().collect();
-        if segs.is_empty() {
+    /// Every post with attackers on screen inside its cover, aimed at tiles of the real front.
+    fn find_posts(
+        &mut self,
+        engine: &SowEngine,
+        view: Option<([f32; 4], f32)>,
+        my_id: u16,
+        now: Instant,
+    ) {
+        self.posts
+            .retain(|post| secs(now, post.seen) < POST_LINGER && !self.reduced);
+        for post in &mut self.posts {
+            post.seen_tiles = 0;
+        }
+        let Some(([min_x, max_x, min_y, max_y], _)) = view.filter(|_| !self.reduced) else {
             return;
+        };
+        let map = &engine.state.map;
+        let grid = &engine.defense_grid;
+        let cap = MAX_POSTS[self.tier()];
+        let fronts = || {
+            engine
+                .attacks
+                .iter()
+                .filter(|attack| !attack.retreating && attack.target_owner != 0)
+        };
+        let tiles: usize = fronts().map(|attack| attack.to_conquer.len()).sum();
+        let step = (tiles / FRONT_SAMPLES).max(1);
+        for attack in fronts() {
+            let target = attack.target_owner;
+            let local = my_id != 0 && (attack.owner_id == my_id || target == my_id);
+            for front in attack.to_conquer.iter().step_by(step) {
+                let at = [front.x as f32 + 0.5, front.y as f32 + 0.5];
+                let seen =
+                    (min_x..=max_x).contains(&at[0]) && (min_y..=max_y).contains(&at[1]);
+                // The queue keeps tiles that already fell.
+                if !seen || map.owner_id(front.x, front.y) != target {
+                    continue;
+                }
+                let Some(cover) = grid.strongest_post(front.x, front.y, target) else {
+                    continue;
+                };
+                let tile = cover.y * map.width + cover.x;
+                let index = match self.posts.iter().position(|post| post.tile == tile) {
+                    Some(index) => index,
+                    None => {
+                        if self.posts.len() >= cap {
+                            let other = self.posts.iter().position(|post| !post.local);
+                            let Some(other) = other.filter(|_| local) else {
+                                continue;
+                            };
+                            self.posts.swap_remove(other);
+                        }
+                        let Some(building) =
+                            engine.buildings.iter().find(|b| b.tile_idx == tile)
+                        else {
+                            continue;
+                        };
+                        let wait = 0.35 * self.rand();
+                        self.posts.push(Post {
+                            tile,
+                            era: 0,
+                            world: crate::render::world::overlays::building_world_center(
+                                building.kind,
+                                tile,
+                                map.width,
+                            ),
+                            half: ruin_footprint(building.kind, cover.active_level),
+                            aims: [[0.0; 2]; AIMS],
+                            seen_tiles: 0,
+                            local,
+                            seen: now,
+                            next_volley: after(now, wait),
+                            fired: None,
+                        });
+                        self.posts.len() - 1
+                    }
+                };
+                let post = &mut self.posts[index];
+                post.era = era_of(cover.active_level);
+                post.local |= local;
+                post.aims[post.seen_tiles % AIMS] = at;
+                post.seen_tiles += 1;
+                post.seen = now;
+            }
         }
-        let v = &VOLLEYS[usize::from(c.era)];
-        let shots = (1 + (3.0 * c.strength).round() as usize) * SHOT_MULT[self.tier()];
-        for k in 0..shots {
-            let seg = segs[(self.rand() * segs.len() as f32) as usize % segs.len()];
-            let jitter = [self.rand() - 0.5, self.rand() - 0.5];
-            let hit = [seg.world[0] + jitter[0], seg.world[1] + jitter[1]];
-            let dx = hit[0] - c.post[0];
-            let dy = hit[1] - c.post[1];
-            let dist = dx.hypot(dy).max(0.5);
-            let flight = (dist / v.speed).clamp(0.2, 1.2);
-            let delay = k as f32 * v.stagger;
-            let code = code(c.era, c.strength);
-            let seed = self.rand();
-            self.push(Fx {
-                kind: BLAST_KIND_DEFENSE_SHOT,
-                world: c.post,
-                tile: c.post_tile,
-                born: now,
-                delay,
-                life: flight,
-                size: Size::R(0.12),
-                angle: dy.atan2(dx),
-                code,
-                value: dist,
-                seed,
-            });
-            self.push(Fx {
-                kind: BLAST_KIND_DEFENSE_HIT,
-                world: hit,
-                tile: seg.tile,
-                born: now,
-                delay: delay + flight,
-                life: 0.3 + 0.35 * seed * seed,
-                size: Size::R(0.45),
-                angle: c.facing,
-                code,
-                value: 1.0,
-                seed,
-            });
+    }
+
+    /// Volleys run on the snapshot clock so each one can be heard.
+    fn fire_posts(&mut self, map_w: u32, now: Instant) {
+        for i in 0..self.posts.len() {
+            let post = self.posts[i];
+            if post.seen_tiles == 0 || now < post.next_volley {
+                continue;
+            }
+            let volley = &VOLLEYS[usize::from(post.era)];
+            // A strength over 0.25 tells the shader that a post fires, not an attack.
+            let code = code(post.era, 0.5);
+            let aims = post.seen_tiles.min(AIMS);
+            for shot in 0..volley.shots[self.tier()] {
+                let aim = post.aims[(self.rand() * aims as f32) as usize % aims];
+                let (dx, dy) = (aim[0] - post.world[0], aim[1] - post.world[1]);
+                let dist = dx.hypot(dy).max(0.5);
+                let (dx, dy) = (dx / dist, dy / dist);
+                // It lands among the attackers, just past the tile they are taking.
+                let past = 0.4 + 0.9 * self.rand();
+                let side = 1.6 * (self.rand() - 0.5);
+                let at = [
+                    aim[0] + dx * past - dy * side,
+                    aim[1] + dy * past + dx * side,
+                ];
+                let delay = shot as f32 * volley.stagger * (0.7 + 0.6 * self.rand());
+                let (flight, lands) = if post.era == FUTURE {
+                    (BEAM_SECS, 0.2 * BEAM_SECS)
+                } else {
+                    let reach = (dist + past - post.half).max(0.5);
+                    let secs = (reach / volley.speed).clamp(0.12, 1.5) * (0.9 + 0.2 * self.rand());
+                    (secs, secs)
+                };
+                let mut fire = |kind: f32, world, tile, delay, life, from: Option<f32>| {
+                    let seed = self.rand();
+                    self.push(Fx {
+                        kind,
+                        world,
+                        tile,
+                        born: now,
+                        delay,
+                        life,
+                        size: Size::Weapon,
+                        angle: 0.0,
+                        code,
+                        value: 0.0,
+                        seed,
+                        aim: from.map(|from| Aim { at, from }),
+                    });
+                };
+                let from = Some(post.half);
+                if volley.muzzle > 0.0 {
+                    let life = volley.muzzle;
+                    fire(BLAST_KIND_ARMS_UNIT, post.world, post.tile, delay, life, from);
+                }
+                fire(BLAST_KIND_ARMS_SHOT, post.world, post.tile, delay, flight, from);
+                let tile = aim[1] as u32 * map_w + aim[0] as u32;
+                fire(BLAST_KIND_ARMS_HIT, at, tile, delay + lands, volley.hit, None);
+            }
+            let gap = volley.cadence[0] + volley.cadence[1] * self.rand();
+            self.posts[i].next_volley = after(now, gap);
+            self.posts[i].fired = Some(now);
+            if post.local
+                && self
+                    .last_volley_sound
+                    .is_none_or(|last| secs(now, last) >= VOLLEY_SOUND_GAP)
+            {
+                self.last_volley_sound = Some(now);
+                self.hear(post.era, DefenseSoundKind::Volley, post.world);
+            }
         }
-        let gap = v.cadence[0] + v.cadence[1] * self.rand();
-        self.clashes[i].next_volley = after(now, gap);
-        self.hear(c.era, DefenseSoundKind::Volley, segs[0].world);
     }
 
     fn breach(&mut self, c: Clash, tile: u32, w: u32, my_id: u16, now: Instant) {
@@ -434,6 +628,7 @@ impl DefenseFx {
             code,
             value: 1.0,
             seed,
+            aim: None,
         });
         for _ in 0..SHARDS[self.tier()] {
             let b = self.rand();
@@ -452,6 +647,7 @@ impl DefenseFx {
                 code,
                 value: speed,
                 seed,
+                aim: None,
             });
         }
         if c.attacker == my_id || c.target == my_id {
@@ -486,6 +682,18 @@ fn city_posts(engine: &SowEngine, owner: u16) -> bool {
 impl BlastScene {
     pub(crate) fn take_defense_sound(&mut self) -> Option<DefenseSound> {
         self.defense.sound.take()
+    }
+
+    /// The kick of the post at `tile`: 1 as it fires, 0 once it is over.
+    pub(crate) fn post_recoil(&self, tile: u32, now: Instant) -> f32 {
+        self.defense
+            .posts
+            .iter()
+            .find(|post| post.tile == tile)
+            .and_then(|post| post.fired)
+            .map_or(0.0, |fired| {
+                (1.0 - secs(now, fired) / RECOIL_SECS).clamp(0.0, 1.0).powi(2)
+            })
     }
 
     /// A post finished, levelled up, or a City became a post: its wall greets its border.
@@ -535,6 +743,7 @@ impl BlastScene {
         my_id: u16,
         now: Instant,
     ) {
+        let view = self.view;
         let fx = &mut self.defense;
         let map = &engine.state.map;
         let w = map.width;
@@ -646,7 +855,6 @@ impl BlastScene {
             }
             let third = attack.owner_id != my_id && target != my_id;
             let facing = (-dir[1]).atan2(-dir[0]);
-            let post_tile = post.y * w + post.x;
             let slot = fx
                 .clashes
                 .iter()
@@ -657,19 +865,15 @@ impl BlastScene {
                     if fx.clashes.len() >= MAX_CLASHES {
                         continue;
                     }
-                    let seed = fx.rand();
                     fx.clashes.push(Clash {
                         attacker: attack.owner_id,
                         target,
                         era: 0,
                         strength: 0.0,
                         third,
-                        post: [0.0; 2],
-                        post_tile,
                         facing,
                         segs: [None; SEGMENTS],
                         seen: now,
-                        next_volley: after(now, 0.15 + 0.3 * seed),
                     });
                     fx.clashes.len() - 1
                 }
@@ -678,8 +882,6 @@ impl BlastScene {
             c.era = era_of(post.active_level);
             c.strength = strength.clamp(0.0, 1.0);
             c.third = third;
-            c.post = [post.x as f32 + 0.5, post.y as f32 + 0.5];
-            c.post_tile = post_tile;
             c.facing = facing;
             c.seen = now;
             // A wall already standing on a tile keeps its age; new tiles rise.
@@ -728,20 +930,8 @@ impl BlastScene {
                 fx.breach(c, tile.index, w, my_id, now);
             }
         }
-        // Volleys run on the snapshot clock so each one can be heard.
-        if !fx.reduced {
-            let mut firing = 0;
-            for i in 0..fx.clashes.len() {
-                let c = fx.clashes[i];
-                let live = secs(now, c.seen) < CLASH_LINGER;
-                if !c.third && live && c.strength > 0.15 && firing < MAX_FIRING {
-                    firing += 1;
-                    if now >= c.next_volley {
-                        fx.volley(i, now);
-                    }
-                }
-            }
-        }
+        fx.find_posts(engine, view, my_id, now);
+        fx.fire_posts(w, now);
         let walls: Vec<[f32; 2]> = self.defense.walls().collect();
         self.attack.set_walls(walls);
     }
@@ -764,6 +954,8 @@ impl DefenseFx {
 
         let zoom = p.camera_zoom.max(0.0001);
         let r = (4.0 * zoom).clamp(26.0, 64.0) / zoom;
+        let css = (crate::web_canvas::device_pixel_ratio() as f32).max(0.01);
+        let weapon = (3.4 * zoom).clamp(22.0 * css, 56.0 * css) / zoom;
         let shown = |tile: u32, world: [f32; 2], extent: f32| {
             if p.fog_of_war && !p.fog_visible.contains(tile) {
                 return false;
@@ -814,32 +1006,47 @@ impl DefenseFx {
                 continue;
             }
             let bound = match f.size {
+                Size::Weapon => weapon,
                 Size::R(k) => r * k,
                 Size::World(world) => world,
             };
-            let extent = if f.kind == BLAST_KIND_DEFENSE_SHOT {
-                f.value + r
-            } else {
-                bound.max(r)
-            };
-            if !shown(f.tile, f.world, extent) {
+            let mut world = f.world;
+            let mut angle = f.angle;
+            let mut value = f.value;
+            let mut extent = bound.max(r);
+            if let Some(aim) = f.aim {
+                // The weapon leaves the edge of the building. The air pass draws in screen
+                // space, so angle and distance come from where the board puts both ends.
+                let (dx, dy) = (aim.at[0] - world[0], aim.at[1] - world[1]);
+                let dist = dx.hypot(dy).max(0.001);
+                let from = aim.from.max(10.0 * css / zoom).min(0.6 * dist) / dist;
+                world = [world[0] + dx * from, world[1] + dy * from];
+                let (a, b) = (p.world_to_screen(world), p.world_to_screen(aim.at));
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let px = dx.hypot(dy);
+                if px < MIN_SHOT_PX * css {
+                    continue;
+                }
+                angle = dy.atan2(dx);
+                extent += px / zoom;
+                if f.kind == BLAST_KIND_ARMS_SHOT {
+                    // The shader runs the shot this many of its own radii.
+                    value = px / (zoom * bound);
+                }
+            }
+            if !shown(f.tile, world, extent) {
                 continue;
             }
-            let value = if f.kind == BLAST_KIND_DEFENSE_SHOT {
-                // The shader runs the shot this many of its own radii.
-                f.value / bound
-            } else if f.kind == BLAST_KIND_DEFENSE_WALL {
+            if f.kind == BLAST_KIND_DEFENSE_WALL {
                 // A raise flash fades in and out over its life.
-                f.value * (age / f.life * std::f32::consts::PI).sin()
-            } else {
-                f.value
-            };
+                value *= (age / f.life * std::f32::consts::PI).sin();
+            }
             push(
                 f.kind != BLAST_KIND_DEFENSE_WAVE,
                 BlastInstanceGpu {
-                    world_pos: f.world,
+                    world_pos: world,
                     bound_radius: bound,
-                    inner_radius: f.angle,
+                    inner_radius: angle,
                     outer_radius: f.code,
                     age_secs: age,
                     expand_dur: if f.kind == BLAST_KIND_DEFENSE_WALL

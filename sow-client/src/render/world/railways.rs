@@ -1958,6 +1958,7 @@ mod tests {
             railway_tracks: std::sync::Arc::clone(&tracks),
             projectiles: Vec::new(),
             nuke_alerts: Vec::new(),
+            fallout_zones: Vec::new(),
             resource_transfers: Vec::new(),
             resource_rejections: Vec::new(),
             help_call_rejections: Vec::new(),

@@ -165,6 +165,7 @@ impl SowApp {
                 blast_renderer: None,
                 mover_renderer,
                 text_renderer,
+                post_renderer: None,
                 avatars: crate::render::avatars::AvatarSlots::new(),
                 prev_sync_point,
                 needs_first_upload,

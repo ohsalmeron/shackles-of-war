@@ -133,15 +133,18 @@ pub struct MapRenderer {
     pub terrain_profile: MapTerrainProfile,
     pub terrain: Vec<u8>,
     pub owners: Vec<u16>,
-    /// Per-tile visual clocks (Rg32Uint): x = flash start tick (bit 31 = ability),
-    /// y = tick the tile became hidden (0 = visible, `FADE_HIDDEN_SENTINEL` = dark
-    /// from the first frame). Stored tightly in CPU memory (`width * height * 2` u32s)
-    /// and copied into a 3-frame staging ring on dirty 2D blocks only.
+    /// Per-tile visual clocks (Rgba32Uint): x = flash start tick (bit 31 = ability,
+    /// bit 30 = annex), y = tick the tile became hidden (0 = visible,
+    /// `FADE_HIDDEN_SENTINEL` = dark from the first frame), z = fallout start tick
+    /// (bits 0..30) | (kind << 30), w = fallout duration (bits 0..16) | (r_norm << 16).
+    /// Stored tightly in CPU memory (`width * height * 4` u32s) and copied into a
+    /// 3-frame staging ring on dirty 2D blocks only.
     pub clock_texture: gpu::Texture,
     pub clock_view: gpu::TextureView,
     clock_cpu: Vec<u32>,
     pub clock_bytes_per_row: u32,
     pub dirty_clock_chunks: Vec<bool>,
+    active_fallout: Vec<sow_core::map::FalloutZone>,
     /// Per-tile conquest ramp (R32Uint): bits 0..15 = owner before the change,
     /// 16..31 = when it changed in `CAPTURE_UNITS_PER_TICK` units (wrapping). 0 = settled.
     capture_ramp_enabled: bool,
@@ -198,7 +201,7 @@ const CAPTURE_EXPIRE_DELAY_UNITS: u64 = CAPTURE_UNITS_PER_TICK * 8;
 const CAPTURE_FORCE_EXPIRE_UNITS: u64 = CAPTURE_UNITS_PER_TICK * 32;
 /// Longest colour delay of an annexed tile; map.wgsl reads stamps this far ahead as future.
 const CAPTURE_WAVE_MAX_UNITS: u64 = CAPTURE_UNITS_PER_TICK * 60;
-/// 2D block size in texels: 64*4=256B (owner/capture) and 64*8=512B (clock) align rows to 256B
+/// 2D block size in texels: 64*4=256B (owner/capture) and 64*16=1024B (clock) align rows to 256B
 /// without setting UNPACK_ROW_LENGTH on interior spans.
 const UPLOAD_BLOCK_W: u32 = 64;
 const UPLOAD_BLOCK_H: u32 = 32;
@@ -206,6 +209,9 @@ const UPLOAD_RING_LEN: usize = 3;
 const UPLOAD_RING_DEFAULT_CAPACITY: u64 = 1024 * 1024;
 /// Owner texture bit 27: this tile or one of its 8 neighbors is still ramping.
 const CAPTURE_NEAR_BIT: u32 = 1 << 27;
+/// Owner texture bit 28: active radioactive fallout on this land tile.
+const FALLOUT_BIT: u32 = 1 << 28;
+const FALLOUT_TICK_MASK: u32 = 0x3FFF_FFFF;
 /// High bit of the flash texel marks a hero-ability flash (localized shader pulse).
 const FLASH_ABILITY_BIT: u32 = 0x8000_0000;
 /// Next bit marks an annexed tile: map.wgsl scorches it whoever took it (docs/annex-vfx.md).
@@ -427,13 +433,13 @@ impl MapRenderer {
         let blocks_y = height.div_ceil(UPLOAD_BLOCK_H).max(1);
         let num_blocks = (blocks_x * blocks_y) as usize;
 
-        // Per-tile visual clocks (Rg32Uint): x = flash start tick, y = fog hidden
-        // tick. 8 bytes per texel. Ticks are full u32 so a tile that stays hidden
-        // for a whole match never wraps back to "visible".
-        let clock_bytes_per_row = (width * 8 + 255) & !255;
+        // Per-tile visual clocks (Rgba32Uint): x = flash start tick, y = fog hidden
+        // tick, z = fallout start | (kind << 30), w = fallout duration | (r_norm << 16).
+        // 16 bytes per texel.
+        let clock_bytes_per_row = (width * 16 + 255) & !255;
         let clock_texture = context.create_texture(gpu::TextureDesc {
             name: "tile_clocks",
-            format: gpu::TextureFormat::Rg32Uint,
+            format: gpu::TextureFormat::Rgba32Uint,
             size: gpu::Extent {
                 width,
                 height,
@@ -450,7 +456,7 @@ impl MapRenderer {
             clock_texture,
             gpu::TextureViewDesc {
                 name: "tile_clocks_view",
-                format: gpu::TextureFormat::Rg32Uint,
+                format: gpu::TextureFormat::Rgba32Uint,
                 dimension: gpu::ViewDimension::D2,
                 subresources: &gpu::TextureSubresources::default(),
             },
@@ -566,9 +572,10 @@ impl MapRenderer {
             capture_now: 0.0,
             clock_texture,
             clock_view,
-            clock_cpu: vec![0; total * 2],
+            clock_cpu: vec![0; total * 4],
             clock_bytes_per_row,
             dirty_clock_chunks: vec![false; num_blocks],
+            active_fallout: Vec::new(),
             flash_epoch: web_time::Instant::now(),
             flash_now_tick: 0,
             flash_duration_ticks: 1.0,
@@ -1103,6 +1110,8 @@ impl MapRenderer {
         force_full_upload: bool,
         camera_zoom: f32,
         capture_ramp_min_zoom: f32,
+        sim_tick: u64,
+        fallout_zones: &[sow_core::map::FalloutZone],
     ) {
         let now = web_time::Instant::now();
         // The first update loads the whole map cleanly, and macro views skip sub-pixel ramps.
@@ -1188,6 +1197,7 @@ impl MapRenderer {
         let terrain_guide = &self.frontier_guide;
         let pack = |slice: &mut [u32],
                     capture: &[u32],
+                    clock: &[u32],
                     owners: &[u16],
                     crater_reveals: &CraterRevealQueue,
                     capture_ramps_active: bool,
@@ -1211,6 +1221,9 @@ impl MapRenderer {
                     | frontier_flags(tile_idx, owner, owner_at, terrain, guide, width, height);
             }
             val |= u32::from(guide & FRONTIER_WATER_NEIGHBOR != 0) << 25;
+            if clock[i * 4 + 2] != 0 {
+                val |= FALLOUT_BIT;
+            }
             let (x0, x1) = (x.saturating_sub(1), (x + 1).min(width - 1));
             let (y0, y1) = (y.saturating_sub(1), (y + 1).min(height - 1));
             if capture_ramp_enabled
@@ -1362,6 +1375,113 @@ impl MapRenderer {
             }
         }
 
+        // 2b. Sync radioactive fallout zones into clock z/w and owner FALLOUT_BIT.
+        if self.active_fallout != fallout_zones {
+            let prev_zones = std::mem::replace(&mut self.active_fallout, fallout_zones.to_vec());
+            // Clear tiles that belonged to removed zones and are no longer in any active zone.
+            for old in &prev_zones {
+                if fallout_zones.contains(old) {
+                    continue;
+                }
+                let r = i32::from(old.radius);
+                let r_sq = i64::from(old.radius) * i64::from(old.radius);
+                let cx = i32::from(old.x);
+                let cy = i32::from(old.y);
+                let x0 = (cx - r).max(0) as u32;
+                let x1 = (cx + r).min(width.saturating_sub(1) as i32) as u32;
+                let y0 = (cy - r).max(0) as u32;
+                let y1 = (cy + r).min(height.saturating_sub(1) as i32) as u32;
+                for y in y0..=y1 {
+                    let dy = y as i64 - cy as i64;
+                    let row = (y * width) as usize;
+                    for x in x0..=x1 {
+                        let dx = x as i64 - cx as i64;
+                        if dx * dx + dy * dy > r_sq {
+                            continue;
+                        }
+                        let idx = row + x as usize;
+                        let dst = idx * 4;
+                        if clock[dst + 2] == 0 {
+                            continue;
+                        }
+                        if sow_core::map::fallout_zones_contain(fallout_zones, x, y) {
+                            continue;
+                        }
+                        clock[dst + 2] = 0;
+                        clock[dst + 3] = 0;
+                        slice[idx] &= !FALLOUT_BIT;
+                        mark_dirty_block(&mut self.dirty_clock_chunks, idx as u32, width, blocks_x);
+                        mark_dirty_block(&mut self.dirty_chunks, idx as u32, width, blocks_x);
+                    }
+                }
+            }
+            // Stamp newly added or updated fallout zones.
+            for zone in fallout_zones {
+                if prev_zones.contains(zone) {
+                    continue;
+                }
+                let r = i32::from(zone.radius);
+                let r_f = f32::from(zone.radius).max(1.0);
+                let r_sq = i64::from(zone.radius) * i64::from(zone.radius);
+                let cx = i32::from(zone.x);
+                let cy = i32::from(zone.y);
+                let elapsed_secs =
+                    sim_tick.saturating_sub(zone.start_tick) as f32 * tick_secs.max(0.001);
+                let tile_start = now_tick
+                    .saturating_sub((elapsed_secs * FLASH_TICK_HZ as f32) as u32)
+                    .max(1)
+                    & FALLOUT_TICK_MASK;
+                let dur_secs =
+                    zone.end_tick.saturating_sub(zone.start_tick) as f32 * tick_secs.max(0.001);
+                let dur_64 = ((dur_secs * FLASH_TICK_HZ as f32).round() as u32).clamp(1, 0xFFFF);
+                let new_kind = u32::from(zone.kind & 3);
+                let new_end = tile_start.saturating_add(dur_64);
+                let x0 = (cx - r).max(0) as u32;
+                let x1 = (cx + r).min(width.saturating_sub(1) as i32) as u32;
+                let y0 = (cy - r).max(0) as u32;
+                let y1 = (cy + r).min(height.saturating_sub(1) as i32) as u32;
+                for y in y0..=y1 {
+                    let dy = y as i64 - cy as i64;
+                    let row = (y * width) as usize;
+                    for x in x0..=x1 {
+                        let dx = x as i64 - cx as i64;
+                        let dist_sq = dx * dx + dy * dy;
+                        if dist_sq > r_sq {
+                            continue;
+                        }
+                        let idx = row + x as usize;
+                        if !playable_land(terrain[idx]) {
+                            continue;
+                        }
+                        let r_norm_u16 =
+                            (((dist_sq as f32).sqrt() / r_f).clamp(0.0, 1.0) * 65535.0) as u32;
+                        let dst = idx * 4;
+                        let (merged_start, merged_kind, merged_dur, merged_r_norm) =
+                            if clock[dst + 2] != 0 {
+                                let old_start = clock[dst + 2] & FALLOUT_TICK_MASK;
+                                let old_kind = (clock[dst + 2] >> 30) & 3;
+                                let old_dur = clock[dst + 3] & 0xFFFF;
+                                let old_r_norm = clock[dst + 3] >> 16;
+                                let old_end = old_start.saturating_add(old_dur);
+                                let (st, du) = if new_end >= old_end {
+                                    (tile_start, dur_64)
+                                } else {
+                                    (old_start, old_dur)
+                                };
+                                (st, old_kind.max(new_kind), du, old_r_norm.min(r_norm_u16))
+                            } else {
+                                (tile_start, new_kind, dur_64, r_norm_u16)
+                            };
+                        clock[dst + 2] = merged_start | (merged_kind << 30);
+                        clock[dst + 3] = merged_dur | (merged_r_norm << 16);
+                        slice[idx] |= FALLOUT_BIT;
+                        mark_dirty_block(&mut self.dirty_clock_chunks, idx as u32, width, blocks_x);
+                        mark_dirty_block(&mut self.dirty_chunks, idx as u32, width, blocks_x);
+                    }
+                }
+            }
+        }
+
         let active_capture_ramps = self.capture_batches[self.capture_batch_head..]
             .iter()
             .fold(0usize, |acc, b| {
@@ -1375,6 +1495,7 @@ impl MapRenderer {
                 pack(
                     slice,
                     capture,
+                    clock,
                     &self.owners,
                     &self.crater_reveals,
                     capture_ramps_active,
@@ -1403,6 +1524,7 @@ impl MapRenderer {
                     pack(
                         slice,
                         capture,
+                        clock,
                         &self.owners,
                         &self.crater_reveals,
                         capture_ramps_active,
@@ -1420,6 +1542,7 @@ impl MapRenderer {
                             pack(
                                 slice,
                                 capture,
+                                clock,
                                 &self.owners,
                                 &self.crater_reveals,
                                 capture_ramps_active,
@@ -1500,7 +1623,7 @@ impl MapRenderer {
                 blocks_y,
                 width,
                 height,
-                8,
+                16,
             );
         }
         if capture_chunks > 0 {
@@ -1545,7 +1668,7 @@ impl MapRenderer {
                         copy_rect_to_staging(&self.owner_cpu, width, 1, staging_ptr, run);
                     }
                     DirtyTex::Clock => {
-                        copy_rect_to_staging(&self.clock_cpu, width, 2, staging_ptr, run);
+                        copy_rect_to_staging(&self.clock_cpu, width, 4, staging_ptr, run);
                     }
                     DirtyTex::Capture => {
                         copy_rect_to_staging(&self.capture_cpu, width, 1, staging_ptr, run);
@@ -1797,7 +1920,7 @@ fn start_flash_at(
     width: u32,
     blocks_x: u32,
 ) {
-    let dst = (tile as usize) * 2;
+    let dst = (tile as usize) * 4;
     clock[dst] = tick.max(1) | flags;
     mark_dirty_block(dirty_blocks, tile, width, blocks_x);
 }
@@ -1817,7 +1940,7 @@ fn set_tile_visibility(
     width: u32,
     blocks_x: u32,
 ) {
-    let dst = (tile as usize) * 2 + 1;
+    let dst = (tile as usize) * 4 + 1;
     let prev = clock[dst];
     let new = if visible {
         0

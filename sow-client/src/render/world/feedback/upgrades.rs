@@ -5,7 +5,7 @@ use crate::app::{InputState, MapContextMenuView, SimState, UiState};
 use crate::render::dev_feedback_text_style;
 use crate::render::gpu::{TextPaintStyle, TextRenderer, building_sprite_uv};
 use crate::render::world::overlays::{
-    ActiveWorkEntry, building_lod, building_screen_anchor_bottom_with_lod, construction_progress,
+    ActiveWorkEntry, building_lod, building_screen_anchor_bottom_with_lod, work_progress,
 };
 use crate::theme::dev_config::DevConfig;
 use sow_core::game::{BuildingKind, CityArsenalKind};
@@ -28,9 +28,10 @@ const GOLD: [f32; 4] = [1.0, 0.73, 0.30, 1.0];
 const MAX_PROGRESS_BARS_VISIBLE: usize = 32;
 const PROGRESS_BAR_SIZE: [f32; 2] = [132.0, 26.0];
 const PROGRESS_ICON_SIZE: f32 = 40.0;
-const WORK_FILL: [f32; 3] = [1.0, 0.56, 0.10];
-/// A captured building on its way back to full output.
-const RECOVERY_FILL: [f32; 3] = [0.86, 0.24, 0.20];
+const PROGRESS_STATUS_ICON_SIZE: f32 = 28.0;
+const PROGRESS_CARD_RADIUS: f32 = 6.5;
+const WORK_ACCENT: [f32; 3] = [0.95, 0.38, 0.04];
+const WORK_ACCENT_SEA: [f32; 3] = [0.06, 0.54, 0.98];
 const PROGRESS_ICON_OFFSET_X: f32 = -51.0;
 const TOAST_ICON_SIZE: f32 = 38.0;
 const TOAST_ICON_OFFSET_X: f32 = -26.0;
@@ -284,8 +285,8 @@ fn draw_upgrade_card(
         center,
         size,
         0.30,
-        [0.012, 0.014, 0.019, alpha * 0.97],
-        [accent[0], accent[1], accent[2], alpha * 0.72],
+        [0.0032, 0.0038, 0.0056, alpha * 0.97],
+        [accent[0], accent[1], accent[2], alpha * 0.78],
         outline_thickness,
     );
 }
@@ -296,11 +297,11 @@ fn label_style(dev: &DevConfig, sf: f32) -> TextPaintStyle {
 
 fn bar_label_style(sf: f32, alpha: f32) -> TextPaintStyle {
     TextPaintStyle {
-        face_dilate: 0.04,
+        face_dilate: 0.05,
         outline: sow_render::text::OutlineStyle {
-            color: [0.03, 0.02, 0.01, 0.82 * alpha],
-            thickness: (1.0 * sf).max(0.9),
-            shadow_y: 0.45 * sf,
+            color: [0.004, 0.003, 0.002, 0.90 * alpha],
+            thickness: (1.15 * sf).max(1.0),
+            shadow_y: 0.5 * sf,
             ..sow_render::text::OutlineStyle::default()
         },
         underlay_softness: 0.2,
@@ -422,8 +423,7 @@ struct Progress {
     icon: Icon,
     seconds: u32,
     ratio: f32,
-    /// Track fill: gold for paid work, `RECOVERY_FILL` for a captured building.
-    fill: [f32; 3],
+    is_warship: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -484,39 +484,13 @@ fn resolve_progress(
     if building.owner_id != owner {
         return None;
     }
-    if entry.recovering {
-        let engine = sim.engine.as_ref()?;
-        let captured = engine.recovering_building(entry.id)?;
-        let tick = engine.state.tick;
-        return Some(Progress {
-            id: entry.id,
-            icon: Icon::building(building.kind, building.level),
-            seconds: captured.seconds_left(tick),
-            ratio: captured.progress(tick) as f32,
-            fill: RECOVERY_FILL,
-        });
-    }
-    let (icon, ticks, ratio) = if building.under_construction {
-        let ratio = construction_progress(
-            building.kind,
-            building.active_level(),
-            building.reserved_level(),
-            building.ticks_until_complete,
-            sim.config.tutorial,
-        )?;
-        let next_ratio = construction_progress(
-            building.kind,
-            building.active_level(),
-            building.reserved_level(),
-            building.ticks_until_complete.saturating_sub(1),
-            sim.config.tutorial,
-        )
-        .unwrap_or(1.0);
+    let ratio = work_progress(building, sim.config.tutorial, alpha_t)?;
+    let (icon, ticks, is_warship) = if building.under_construction {
         (
             // `level` is this in-flight step; `reserved_level()` may be a later queued target.
             Icon::building(building.kind, building.level),
             building.ticks_until_complete,
-            (ratio + (next_ratio - ratio) * alpha_t).clamp(0.0, 1.0),
+            false,
         )
     } else {
         let job = building
@@ -529,11 +503,10 @@ fn resolve_progress(
             CityArsenalKind::Nuke => NameplateStatusSprite::Radiation,
             CityArsenalKind::AntiNuke => NameplateStatusSprite::Shield,
         };
-        let remaining = (job.ticks_until_complete as f32 - alpha_t).max(0.0);
         (
             Icon::Status(sprite),
             job.ticks_until_complete,
-            (1.0 - remaining / job.total_ticks.max(1) as f32).clamp(0.0, 1.0),
+            job.kind == CityArsenalKind::Warship,
         )
     };
     let remaining_ticks = (ticks as f32 - alpha_t).max(0.0);
@@ -545,7 +518,7 @@ fn resolve_progress(
         icon,
         seconds,
         ratio,
-        fill: WORK_FILL,
+        is_warship,
     })
 }
 
@@ -642,7 +615,7 @@ fn draw_bar(
     reduced_motion: bool,
 ) {
     let alpha = ease_out(bar.visibility);
-    if alpha <= 0.001 || text.remaining_instance_capacity() < bar.label.instance_count() + 3 {
+    if alpha <= 0.001 || text.remaining_instance_capacity() < bar.label.instance_count() + 2 {
         return;
     }
     let mut center = bar.center;
@@ -650,55 +623,43 @@ fn draw_bar(
         center[1] += 3.5 * sf * (1.0 - alpha);
     }
     let p = bar.progress;
-    let border_px = (1.0 * sf).max(0.8);
-    let accent_color = [accent[0], accent[1], accent[2], alpha];
-    // Use the existing rounded-rect and rect primitives for the progress track. These are the
-    // same GPU text pipeline used by the visible feedback cards, so this stays independent of
-    // the custom progress-bar shader dispatch.
-    draw_upgrade_card(
-        text,
+    let border_px = (if bar.focused { 1.35 } else { 1.05 }) * sf;
+    let base_accent = if p.is_warship {
+        WORK_ACCENT_SEA
+    } else {
+        WORK_ACCENT
+    };
+    let accent_rgb = if bar.focused {
+        [
+            (base_accent[0] * 0.72 + accent[0] * 0.28).min(1.0),
+            (base_accent[1] * 0.72 + accent[1] * 0.28).min(1.0),
+            (base_accent[2] * 0.72 + accent[2] * 0.28).min(1.0),
+        ]
+    } else {
+        base_accent
+    };
+    text.push_progress_bar(
         center,
         size,
-        accent_color,
-        alpha,
-        (if bar.focused { 1.35 } else { 1.0 }) * sf,
-    );
-    let track_size = [
-        (PROGRESS_TRACK_UV[2] - PROGRESS_TRACK_UV[0]) * size[0],
-        (PROGRESS_TRACK_UV[3] - PROGRESS_TRACK_UV[1]) * size[1],
-    ];
-    let track_center = [
-        center[0] + ((PROGRESS_TRACK_UV[0] + PROGRESS_TRACK_UV[2]) * 0.5 - 0.5) * size[0],
-        center[1] + ((PROGRESS_TRACK_UV[1] + PROGRESS_TRACK_UV[3]) * 0.5 - 0.5) * size[1],
-    ];
-    let track_radius = (PROGRESS_TRACK_RADIUS * sf / track_size[1].max(1.0)).clamp(0.0, 0.5);
-    text.push_rounded_rect(
-        track_center,
-        track_size,
-        track_radius,
-        [0.006, 0.008, 0.012, alpha],
-        [0.24, 0.15, 0.05, alpha],
+        PROGRESS_TRACK_UV,
+        p.ratio,
+        PROGRESS_CARD_RADIUS * sf,
+        PROGRESS_TRACK_RADIUS * sf,
         border_px,
+        [accent_rgb[0], accent_rgb[1], accent_rgb[2], alpha],
+        sf,
+        bar.focused,
+        reduced_motion,
+        p.is_warship,
     );
-    let fill_width = (track_size[0] - 2.0 * border_px).max(0.0) * p.ratio.clamp(0.0, 1.0);
-    if fill_width > 0.5 * sf && text.remaining_instance_capacity() > bar.label.instance_count() + 1
-    {
-        text.push_rounded_rect(
-            [
-                track_center[0] - track_size[0] * 0.5 + border_px + fill_width * 0.5,
-                track_center[1],
-            ],
-            [fill_width, (track_size[1] - 2.0 * border_px).max(0.0)],
-            track_radius,
-            [p.fill[0], p.fill[1], p.fill[2], alpha],
-            [1.0, 0.82, 0.46, alpha * 0.55],
-            (0.5 * sf).max(0.5),
-        );
-    }
+    let icon_size = match p.icon {
+        Icon::Building(_) => PROGRESS_ICON_SIZE * sf,
+        Icon::Status(_) => PROGRESS_STATUS_ICON_SIZE * sf,
+    };
     p.icon.draw(
         text,
         [center[0] + PROGRESS_ICON_OFFSET_X * sf, center[1]],
-        PROGRESS_ICON_SIZE * sf,
+        icon_size,
         alpha,
     );
     let font_size = PROGRESS_TEXT_FONT_SIZE * sf;
@@ -751,6 +712,7 @@ pub(super) fn render(
     // Bars cover the building sprites: none while the tutorial asks to tap a building.
     let tap_target = ui.tutorial_active && ui.tutorial_building_glow.is_some();
     let show_bars = lod.shows_progress_bars() && !tap_target;
+    let focused_bars = if tap_target { 0 } else { 2 };
     let max_bars = if show_bars {
         MAX_PROGRESS_BARS_VISIBLE
     } else {
@@ -765,13 +727,10 @@ pub(super) fn render(
     let center_wy = (view_min[1] + view_max[1]) * 0.5;
 
     let cache = &ui.building_render_cache;
-    let selected_entry = selected_tile
-        .and_then(|tile| cache.work_entry_at_tile(tile))
-        .filter(|entry| !entry.in_port_panel);
+    let selected_entry = selected_tile.and_then(|tile| cache.work_entry_at_tile(tile));
     let hovered_entry = hovered_tile
         .filter(|&tile| Some(tile) != selected_tile)
-        .and_then(|tile| cache.work_entry_at_tile(tile))
-        .filter(|entry| !entry.in_port_panel);
+        .and_then(|tile| cache.work_entry_at_tile(tile));
 
     let reduced_motion = layout.reduced_motion;
     let feedback = &mut ui.upgrade_feedback;
@@ -790,7 +749,7 @@ pub(super) fn render(
         let Some(entry) = focused_opt else {
             continue;
         };
-        if placed_count >= max_bars {
+        if placed_count >= focused_bars {
             break;
         }
         let Some(progress) = resolve_progress(entry, snapshot, owner, sim, alpha_t) else {
@@ -816,10 +775,7 @@ pub(super) fn render(
     if placed_count < max_bars {
         let mut worst: Option<(usize, CandidateWork)> = None;
         for &entry in cache.active_work() {
-            // Its own color already shows the recovery; the seconds wait for a tap or hover.
-            if entry.in_port_panel
-                || entry.recovering
-                || Some(entry.id) == selected_id
+            if Some(entry.id) == selected_id
                 || Some(entry.id) == hovered_id
                 || entry.bx < view_min[0]
                 || entry.bx > view_max[0]

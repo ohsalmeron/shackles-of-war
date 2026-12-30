@@ -25,10 +25,11 @@ const ATTACK_STALLED_GAP: Duration = Duration::from_millis(550);
 const CASCADE_GAP: Duration = Duration::from_millis(95);
 const LAND_EXPAND_GAP: Duration = Duration::from_millis(1400);
 const KILL_STREAK_GAP: Duration = Duration::from_millis(450);
-const PLACEMENT_GAP: Duration = Duration::from_millis(180);
-const UPGRADE_PROGRESS_GAP: Duration = Duration::from_millis(950);
+const STREAK_STINGER_GAP: Duration = Duration::from_millis(450);
+const PLACEMENT_GAP: Duration = Duration::from_millis(260);
+const UPGRADE_PROGRESS_GAP: Duration = Duration::from_millis(1350);
 const BUILDING_SELECT_GAP: Duration = Duration::from_millis(100);
-const COMPLETION_GAP: Duration = Duration::from_millis(320);
+const COMPLETION_GAP: Duration = Duration::from_millis(420);
 const UNDER_ATTACK_GAP: Duration = Duration::from_secs(7);
 const ELIMINATION_GAP: Duration = Duration::from_millis(550);
 const NUKE_GAP: Duration = Duration::from_millis(320);
@@ -92,6 +93,7 @@ pub(crate) struct SfxDirector {
     last_attack_stalled: Option<Instant>,
     last_cascade: Option<Instant>,
     last_kill_streak: Option<Instant>,
+    last_streak_stinger: Option<Instant>,
     last_placement: Option<Instant>,
     last_upgrade_progress: Option<Instant>,
     last_building_select: Option<Instant>,
@@ -140,6 +142,7 @@ impl Default for SfxDirector {
             last_attack_stalled: None,
             last_cascade: None,
             last_kill_streak: None,
+            last_streak_stinger: None,
             last_placement: None,
             last_upgrade_progress: None,
             last_building_select: None,
@@ -525,7 +528,7 @@ impl SfxDirector {
     ) {
         if !self.client_active
             || self.result_played
-            || !Self::open_gap(&mut self.last_cascade, now, CASCADE_GAP)
+            || !Self::open_gap(&mut self.last_streak_stinger, now, STREAK_STINGER_GAP)
         {
             return;
         }
@@ -762,7 +765,6 @@ impl SfxDirector {
             return;
         }
         self.push_spatial(AudioCue::BuildingPlace, kind as u8, spatial, 0.85, None);
-        self.play_gold_spend(now, Some(spatial));
     }
 
     pub(crate) fn play_upgrade_start(
@@ -777,7 +779,6 @@ impl SfxDirector {
         }
         self.last_upgrade_progress = Some(now);
         self.push_spatial(AudioCue::BuildingUpgrade, kind as u8, spatial, 0.85, None);
-        self.play_gold_spend(now, Some(spatial));
     }
 
     pub(crate) fn take_upgrade_progress_sample(&mut self, now: Instant) -> bool {
@@ -829,6 +830,7 @@ impl SfxDirector {
         {
             return;
         }
+        self.last_upgrade_progress = Some(now);
         self.push_spatial(AudioCue::BuildingComplete, kind as u8, spatial, 0.9, None);
     }
 

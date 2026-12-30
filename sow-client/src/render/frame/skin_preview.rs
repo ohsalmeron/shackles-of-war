@@ -214,6 +214,8 @@ impl SkinPreview {
                 true,
                 1.0,
                 f32::MAX,
+                0,
+                &[],
             );
         }
         let [left, top, wide, high_part] = self.stage;

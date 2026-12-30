@@ -13,6 +13,7 @@ pub(crate) enum Splash {
     Warship,
     BoatOut,
     BoatIn,
+    ShellHit,
 }
 
 /// One hull's numbers. Boats are a lighter take on the Warship's launch.
@@ -54,6 +55,14 @@ impl Splash {
                 splash_secs: 0.6,
                 height: 0.8,
                 drops: [4, 8, 14],
+            },
+            Self::ShellHit => &Score {
+                tiles: 0.95,
+                px: [18.0, 48.0],
+                foam_secs: 0.65,
+                splash_secs: 0.36,
+                height: 0.55,
+                drops: [2, 5, 9],
             },
         }
     }

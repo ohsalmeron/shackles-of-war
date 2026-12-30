@@ -314,9 +314,9 @@ function renderNukeImpact(level: number, intensity: number): StereoPcm {
     const w = 0.72 + 0.28 * clamp(intensity, 0.2, 1);
     const pre = hydrogen ? 0.06 : 0;
     // When the wave reaches the outer radius: `nuke_wave_time(1, crater_expand_duration(inner))`
-    // in the client, 0.91 s for inner 12 and 1.05 s for the Hydrogen's 30.
-    const waveEnd = hydrogen ? 1.05 : 0.91;
-    const tail = hydrogen ? 2.5 : 1.5;
+    // in the client, ~0.62 s for inner 12 and ~0.78 s for the Hydrogen's 30.
+    const waveEnd = hydrogen ? 0.78 : 0.62;
+    const tail = hydrogen ? 1.55 : 0.95;
     const { left, right, length } = createStereo(split ? 0.92 : 0.5 + tail + 0.15);
     if (hydrogen) {
         addNoiseSweep(left, right, length, 3200, 1400, 2.0, 0.05, 0.3 * w, -0.15, 0.15, 7431, 0, 0.05);

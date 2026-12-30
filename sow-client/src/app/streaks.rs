@@ -21,39 +21,41 @@ pub(crate) enum Pool {
     Nuclear,
     Fallout,
     Legend,
-    Double,
-    Triple,
-    Multi,
-    Offense,
+    Flurry,
+    Onslaught,
+    Overkill,
     Defense,
+    Rebuff,
     Heavy,
+    Unbroken,
 }
 
 impl Pool {
+    /// Two to sixteen lines each: `Rotation` deals them from a `u16` bag without repeats.
     fn lines(self) -> &'static [&'static str] {
         match self {
             Self::Capture => &[
-                "CONQUEROR!",
+                "FINDERS KEEPERS!",
                 "NEW MANAGEMENT!",
-                "DEEDS, PLEASE!",
-                "WE KEPT THE KEYS!",
-                "SOLD!",
-                "RENT'S DUE!",
-                "VACANCY FILLED!",
-                "FURNISHED, TOO!",
+                "MINE NOW!",
+                "YOINK!",
                 "CHANGED THE LOCKS!",
-                "NO DEPOSIT!",
-                "CLOSING DAY!",
+                "RENT'S DUE!",
+                "SOLD!",
+                "FREE REAL ESTATE!",
+                "THANKS FOR BUILDING IT!",
+                "UNDER NEW OWNERSHIP!",
+                "DIBS!",
             ],
             Self::Takeover => &[
-                "DOMINATOR!",
                 "HOSTILE TAKEOVER!",
-                "LAND GRAB!",
-                "PRIME REAL ESTATE!",
-                "SIGN RIGHT HERE!",
-                "ALL THIS WAS YOURS?",
-                "WE'LL TAKE THE BLOCK!",
+                "SHOPPING SPREE!",
                 "EVICTION NOTICE!",
+                "LAND GRAB!",
+                "ALL THIS WAS YOURS?",
+                "I'LL TAKE THE LOT!",
+                "EVERYTHING MUST GO!",
+                "MOVING DAY!",
                 "WE OWN THE STREET!",
             ],
             Self::Empire => &[
@@ -62,33 +64,34 @@ impl Pool {
                 "CROWN REPOSSESSED!",
                 "WHAT BORDER?!",
                 "REPRINT THE MAP!",
-                "IMPERIAL AUCTION!",
-                "THE DEED IS DONE!",
+                "ALL YOUR BASE!",
                 "WHOLESALE CONQUEST!",
+                "HISTORY BOOKS UPDATED!",
             ],
             Self::Farms => &[
                 "CROP ROTATION!",
-                "FRESHLY PICKED!",
+                "FARM TO TABLE!",
                 "GRAIN RAID!",
                 "HOSTILE HARVEST!",
+                "FRESHLY PICKED!",
             ],
             Self::Ports => &[
-                "PORT AUTHORITY!",
+                "PIER PRESSURE!",
                 "DOCKS AND ALL!",
                 "CUSTOMS SEIZED!",
-                "PIER PRESSURE!",
+                "PORT AUTHORITY!",
             ],
             Self::Upgrade => &[
-                "INDUSTRIAL RUSH!",
+                "BUILDING SPREE!",
                 "NIGHT SHIFT!",
-                "UP TO CODE!",
+                "HAMMER TIME!",
                 "PERMITS APPROVED!",
-                "SCAFFOLDS DOWN!",
-                "NOW WITH STAIRS!",
-                "WET CEMENT!",
+                "GLOW UP!",
                 "ONE MORE FLOOR!",
-                "HARD HAT AREA!",
-                "MIND YOUR HEAD!",
+                "HARD HATS ON!",
+                "NEW AND IMPROVED!",
+                "WET CEMENT!",
+                "NOW WITH STAIRS!",
             ],
             Self::Industry => &[
                 "MASTER BUILDER!",
@@ -97,162 +100,167 @@ impl Pool {
                 "UNDER BUDGET?!",
                 "DOUBLE SHIFT!",
                 "MORE BRICKS!",
-                "PAYDAY FOR THE GUILD!",
                 "BRIBE THE INSPECTOR!",
-                "SEND MORE MASONS!",
                 "ZONING? WHAT ZONING?",
+                "PAYDAY FOR THE GUILD!",
             ],
             Self::Megaproject => &[
                 "MEGAPROJECT!",
                 "SKYSCRAPER FEVER!",
-                "CONCRETE EMPIRE!",
-                "TAXES WELL SPENT!",
-                "ARCHITECT GONE WILD!",
                 "WHAT BUDGET?!",
                 "VISIBLE FROM ORBIT!",
-                "PARDON THE DUST!",
+                "TAXES WELL SPENT!",
                 "WE RAN OUT OF SKY!",
                 "ANOTHER WONDER?!",
+                "ARCHITECT GONE WILD!",
+                "PARDON THE DUST!",
                 "THE QUARRY'S EMPTY!",
-                "WORTH EVERY COIN!",
             ],
             Self::Landing => &[
-                "BEACHHEAD!",
-                "WE BROUGHT FRIENDS!",
-                "SHORE LEAVE!",
-                "NO PASSPORTS!",
-                "SPECIAL DELIVERY!",
-                "FEET DRY!",
-                "WET BOOTS!",
-                "UNINVITED GUESTS!",
-                "CARRY-ON ONLY!",
+                "LAND HO!",
                 "KNOCK KNOCK!",
+                "SURPRISE!",
+                "BEACHHEAD!",
+                "SPECIAL DELIVERY!",
+                "WE BROUGHT FRIENDS!",
+                "UNINVITED GUESTS!",
+                "NO PASSPORTS!",
+                "WET BOOTS!",
                 "WHO PACKED THE HORSE?",
             ],
             Self::Invasion => &[
                 "INVASION FORCE!",
-                "AMPHIBIOUS DOMINANCE!",
                 "BEACH PARTY!",
-                "CLEAR THE RAMPS!",
-                "HIGH TIDE!",
-                "ROOM ON THE BEACH?",
-                "MORE ON THE WAY!",
+                "STORM THE BEACH!",
                 "SURF'S UP!",
-                "OPEN A NEW FRONT!",
+                "MORE ON THE WAY!",
+                "HIGH TIDE!",
                 "THERE GOES THE BEACH!",
+                "ROOM ON THE BEACH?",
             ],
             Self::Armada => &[
-                "AMPHIBIOUS OVERLORD!",
-                "COASTLINE CONQUEROR!",
-                "WATERWAY TYRANT!",
+                "ARMADA!",
                 "THE SEA IS YOURS!",
+                "WE NEED A BIGGER BEACH!",
                 "WHO NEEDS ROADS?!",
-                "THE HORIZON MOVES!",
+                "SO MANY BOATS!",
                 "OUT OF DOCK SPACE!",
-                "A FOREST OF MASTS!",
+                "COASTLINE CONQUEROR!",
                 "ALL HANDS ASHORE!",
-                "THE BEACH IS FULL!",
             ],
             Self::Sink => &[
-                "FLEET HUNTER!",
-                "FREE REEF!",
-                "MIND THE LEAK!",
-                "UNSINKABLE, HUH?",
-                "MAN OVERBOARD!",
-                "LOST AT SEA!",
                 "FISH FOOD!",
+                "GLUB GLUB!",
+                "MAN OVERBOARD!",
+                "UNSINKABLE, HUH?",
                 "ABANDON SHIP!",
-                "THERE GOES THE KEEL!",
                 "DOWN SHE GOES!",
+                "MIND THE LEAK!",
+                "NOW A SUBMARINE!",
+                "FREE REEF!",
             ],
             Self::Fleet => &[
                 "FLEET WRECKER!",
                 "BOTTOMS UP!",
                 "SUNK COSTS!",
-                "WATERY GRAVE!",
-                "ANCHORS DOWN!",
-                "SALVAGE RIGHTS!",
-                "CHECK THE BOTTOM!",
-                "DEEP SIX!",
+                "DAVY JONES SAYS HI!",
                 "SEND A LIFEGUARD!",
+                "FULL OF HOLES!",
+                "DEEP SIX!",
+                "WATERY GRAVE!",
             ],
             Self::Admiral => &[
-                "ADMIRAL!",
-                "GRAVEYARD OF SHIPS!",
-                "THE SEA COLLECTS!",
+                "RELEASE THE KRAKEN!",
+                "LORD OF THE SEAS!",
                 "FLEET? WHAT FLEET?",
-                "SHIPWRECK COAST!",
-                "A REEF WITH CANNONS!",
+                "GRAVEYARD OF SHIPS!",
                 "NEW DIVING SPOT!",
+                "TERROR OF THE SEAS!",
             ],
             Self::Nuclear => &[
                 "NUCLEAR STRIKE!",
                 "DIPLOMACY FAILED!",
                 "SECOND SUN!",
                 "DUCK AND COVER!",
+                "BRING SUNSCREEN!",
                 "CHECK THE WIND!",
                 "HOT ZONE!",
-                "FALLOUT FORECAST!",
-                "BRING SUNSCREEN!",
             ],
             Self::Fallout => &[
                 "ARMAGEDDON!",
-                "DAYLIGHT AT MIDNIGHT!",
+                "GEIGER GOES BRRR!",
                 "THE SKY IS ON FIRE!",
-                "THE COUNTER MELTED!",
-                "TO THE BUNKERS!",
                 "SAND TO GLASS!",
-                "LONG WINTER!",
+                "TO THE BUNKERS!",
+                "DAYLIGHT AT MIDNIGHT!",
                 "SUNRISE AGAIN?!",
+                "LONG WINTER!",
             ],
             Self::Legend => &[
-                "NO HEIRS LEFT!",
-                "ANOTHER EMPTY THRONE!",
-                "NEXT IN LINE!",
-                "CARVE IT IN STONE!",
-                "WHO'S KEEPING SCORE?",
-                "THE REST IS HISTORY!",
-                "ANOTHER FLAG FALLS!",
-                "CALL THE SCRIBES!",
-                "CROWN COLLECTOR!",
+                "UNTOUCHABLE!",
+                "INVINCIBLE!",
+                "MERCILESS!",
+                "INCONCEIVABLE!",
+                "RELENTLESS!",
+                "RUTHLESS!",
             ],
-            Self::Double => &[
-                "DOUBLE KILL!",
-                "TWO FOR ONE!",
-                "A PAIR OF CROWNS!",
-                "BOTH OF YOU?!",
-                "SECOND HELPING!",
-            ],
-            Self::Triple => &["TRIPLE KILL!", "THREE DOWN!", "HAT TRICK!", "TRIPLE CROWN!"],
-            Self::Multi => &[
-                "ROYAL ROUT!",
-                "LINE THEM UP!",
-                "THRONES TO SPARE!",
-                "NO TIME TO MOURN!",
-                "WHO'S NEXT?!",
-            ],
-            Self::Offense => &[
+            Self::Flurry => &[
+                "FLURRY!",
                 "BARRAGE!",
                 "STAMPEDE!",
                 "SEND IT!",
                 "PRESS ON!",
-                "BREAK THROUGH!",
+                "CHARGE!",
+                "COMING THROUGH!",
+            ],
+            Self::Onslaught => &[
+                "ONSLAUGHT!",
+                "NO BRAKES!",
+                "FULL SEND!",
+                "KNOCK HARDER!",
+                "EVERYBODY IN!",
+                "THEY NEVER SAW IT COMING!",
+                "WHO LEFT THE GATE OPEN?",
+            ],
+            Self::Overkill => &[
+                "OVERKILL!",
+                "IS THIS EVEN LEGAL?!",
+                "SOMEBODY CALL THE UN!",
+                "LEAVE SOME FOR US!",
+                "THE MAP IS SCARED!",
+                "SEND EVEN MORE!",
             ],
             Self::Defense => &[
                 "HOLD THE LINE!",
+                "BRICK WALL!",
                 "NOT ONE STEP BACK!",
                 "DIG IN!",
                 "SHIELDS UP!",
-                "STAND FAST!",
                 "LOCK SHIELDS!",
+            ],
+            Self::Rebuff => &[
+                "NICE TRY, BUDDY!",
+                "WRONG HOUSE, PAL!",
+                "TRY AGAIN NEXT CENTURY!",
+                "NOT TODAY!",
+                "GET OFF MY LAWN!",
+                "NOBODY'S HOME!",
             ],
             Self::Heavy => &[
                 "BRACE FOR IMPACT!",
+                "HOLD EVERYTHING!",
                 "LAST STAND!",
-                "NO WAY THROUGH!",
-                "HOLD THE GATE!",
                 "TO THE LAST!",
                 "CLOSE RANKS!",
+                "NO WAY THROUGH!",
+            ],
+            Self::Unbroken => &[
+                "STILL STANDING!",
+                "I DIDN'T HEAR NO BELL!",
+                "THEY SENT THE WHOLE MAP!",
+                "IS THAT ALL?!",
+                "THIS IS FINE!",
+                "WALL OF LEGENDS!",
             ],
         }
     }
@@ -266,7 +274,7 @@ struct Bag {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Rotation {
-    bags: [Bag; Pool::Heavy as usize + 1],
+    bags: [Bag; Pool::Unbroken as usize + 1],
     pub seed: u64,
 }
 
@@ -285,12 +293,6 @@ impl Rotation {
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
         let skip = ((self.seed >> 32) * u64::from(choices.count_ones())) >> 32;
-        // The first double and triple keep their recognizable cues.
-        let skip = if bag.last == 0 && matches!(pool, Pool::Double | Pool::Triple) {
-            0
-        } else {
-            skip
-        };
         for _ in 0..skip {
             choices &= choices - 1;
         }
@@ -301,8 +303,13 @@ impl Rotation {
     }
 }
 
+/// Both clocks run on game time (`CombatStreakTracker::clock`).
 struct Ladder {
+    /// The streak ends after this long without another one.
     idle_secs: u64,
+    /// It also ends this long after the player's last order for it, so nothing the Council, a
+    /// patrol or a forgotten attack does alone ever builds a streak.
+    order_secs: u64,
     milestones: &'static [(u32, Pool)],
     repeat: Option<u32>,
 }
@@ -319,7 +326,8 @@ impl StreakCategory {
         use Pool::*;
         Some(match self {
             Self::BuildingCapture => Ladder {
-                idle_secs: 30,
+                idle_secs: 15,
+                order_secs: 45,
                 milestones: &[
                     (3, Capture),
                     (6, Takeover),
@@ -330,18 +338,22 @@ impl StreakCategory {
                 repeat: Some(15),
             },
             Self::BuildingUpgrade => Ladder {
-                idle_secs: 20,
+                // Each order is one, so both clocks are the same.
+                idle_secs: 12,
+                order_secs: 12,
                 milestones: &[
-                    (5, Upgrade),
+                    (4, Upgrade),
+                    (8, Upgrade),
                     (15, Industry),
                     (30, Megaproject),
                     (60, Megaproject),
-                    (100, Megaproject),
                 ],
-                repeat: Some(100),
+                repeat: Some(60),
             },
             Self::TransportLanding => Ladder {
-                idle_secs: 30,
+                idle_secs: 15,
+                // Boats can take a while to cross.
+                order_secs: 150,
                 milestones: &[
                     (2, Landing),
                     (3, Invasion),
@@ -352,7 +364,8 @@ impl StreakCategory {
                 repeat: Some(6),
             },
             Self::NavalSink => Ladder {
-                idle_secs: 25,
+                idle_secs: 12,
+                order_secs: 45,
                 milestones: &[
                     (2, Sink),
                     (4, Fleet),
@@ -363,7 +376,8 @@ impl StreakCategory {
                 repeat: Some(10),
             },
             Self::NuclearDetonation => Ladder {
-                idle_secs: 30,
+                idle_secs: 20,
+                order_secs: 60,
                 milestones: &[(2, Nuclear), (3, Nuclear), (5, Fallout), (8, Fallout)],
                 repeat: None,
             },
@@ -375,6 +389,9 @@ impl StreakCategory {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Activity {
     count: u32,
+    /// The highest milestone that reached the screen. One that another banner covered waits
+    /// here for the next event instead of being lost.
+    celebrated: u32,
     last_at: Option<Instant>,
     uniform_kind: Option<sow_core::game::BuildingKind>,
 }
@@ -385,13 +402,19 @@ impl Activity {
         category: StreakCategory,
         amount: u32,
         kind: Option<sow_core::game::BuildingKind>,
+        ordered: Option<Instant>,
         now: Instant,
     ) -> Option<Milestone> {
         let ladder = category.ladder()?;
-        if self.last_at.is_some_and(|last| {
-            now.saturating_duration_since(last) >= Duration::from_secs(ladder.idle_secs)
-        }) {
-            self.count = 0;
+        let over = |since: Option<Instant>, secs| {
+            since.is_none_or(|at| now.saturating_duration_since(at) >= Duration::from_secs(secs))
+        };
+        if over(ordered, ladder.order_secs) {
+            *self = Self::default();
+            return None;
+        }
+        if over(self.last_at, ladder.idle_secs) {
+            *self = Self::default();
         }
         self.last_at = Some(now);
         if self.count == 0 {
@@ -399,8 +422,7 @@ impl Activity {
         } else if self.uniform_kind != kind {
             self.uniform_kind = None;
         }
-        let before = self.count;
-        self.count = before.saturating_add(amount);
+        self.count = self.count.saturating_add(amount);
         // A sweep can skip several thresholds. Only the highest earns a banner.
         let (index, &(threshold, pool)) = ladder
             .milestones
@@ -419,10 +441,14 @@ impl Activity {
             (Pool::Capture, Some(BuildingKind::Port)) => Pool::Ports,
             _ => pool,
         };
-        (before < reached).then_some(Milestone {
+        (self.celebrated < reached).then_some(Milestone {
             pool,
             step: (index as u32 + 1 + extra).min(6) as u8,
             count: self.count,
         })
+    }
+
+    pub fn celebrate(&mut self) {
+        self.celebrated = self.count;
     }
 }

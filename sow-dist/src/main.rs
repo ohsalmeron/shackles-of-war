@@ -471,7 +471,7 @@ impl ArtPipeline {
     ) -> Result<()> {
         let profile = self.profile(profile_name)?;
         // The building atlas and its manifest address the same pixel rectangles.
-        let exact_size = if profile_name == "atlas_buildings" {
+        let exact_size = if matches!(profile_name, "atlas_buildings" | "atlas_units") {
             Some(image::image_dimensions(source)?)
         } else {
             exact_size
@@ -1035,6 +1035,9 @@ fn profile_for_distribution_path(path: &Path) -> Option<&'static str> {
     if path.starts_with("gameplay/avatars/") {
         return Some("avatar_portrait_256");
     }
+    if path == "gameplay/units/atlas.webp" {
+        return Some("atlas_units");
+    }
     if path.starts_with("gameplay/units/") {
         return Some(
             if ["trade-ship.webp", "transport-ship.webp", "warship.webp"].contains(&name.as_ref()) {
@@ -1241,6 +1244,7 @@ fn collect_art_preview_assets(root: &Path) -> Result<Vec<ArtPreviewAsset>> {
     }
     for (name, profile) in [
         ("buildings-atlas.webp", "atlas_buildings"),
+        ("units-atlas.webp", "atlas_units"),
         ("badges-atlas.webp", "atlas_badges"),
         ("msdf-atlas.webp", "atlas_lossless"),
     ] {
@@ -1386,10 +1390,11 @@ const GAMEPLAY_UNIT_ART: [&str; 7] = [
 /// Arabic shaping font for nameplates, published beside the text atlas.
 const ARABIC_FONT_PATH: &str = "gameplay/text/noto-sans-arabic-regular.ttf";
 /// Tool output in assets/generated: (file, published path).
-const GENERATED_FILES: [(&str, &str); 4] = [
+const GENERATED_FILES: [(&str, &str); 5] = [
     ("msdf-atlas.webp", "gameplay/text/msdf-atlas-v3.webp"),
     ("buildings-atlas.webp", "gameplay/buildings/atlas.webp"),
     ("buildings-atlas.json", "gameplay/buildings/atlas.json"),
+    ("units-atlas.webp", "gameplay/units/atlas.webp"),
     (
         "badges-atlas.webp",
         "gameplay/icons/nameplate_status_atlas.webp",
@@ -1468,6 +1473,7 @@ fn validate_runtime_source_rasters(root: &Path) -> Result<()> {
     let building_sources = root.join("assets/art/buildings");
     let ranked_sources = root.join("assets/art/ranked");
     let unit_sources = root.join("assets/art/units");
+    let unit_sheets = root.join("assets/art/unit-sheets");
     let map_assets = root.join("assets/maps");
     let map_sources = root.join("assets/maps/_sources");
     for entry in walkdir::WalkDir::new(root.join("assets")) {
@@ -1480,6 +1486,9 @@ fn validate_runtime_source_rasters(root: &Path) -> Result<()> {
         let packed_building_png = entry.file_type().is_file()
             && ext.eq_ignore_ascii_case("png")
             && entry.path().parent() == Some(building_sources.as_path());
+        let packed_unit_sheet = entry.file_type().is_file()
+            && ext.eq_ignore_ascii_case("png")
+            && entry.path().parent() == Some(unit_sheets.as_path());
         // The ten ranked source badges are packed into one optimized WebP atlas.
         let packed_ranked_png = entry.file_type().is_file()
             && ext.eq_ignore_ascii_case("png")
@@ -1520,6 +1529,7 @@ fn validate_runtime_source_rasters(root: &Path) -> Result<()> {
         if entry.file_type().is_file()
             && ["png", "jpg", "jpeg"].contains(&ext.to_ascii_lowercase().as_str())
             && !packed_building_png
+            && !packed_unit_sheet
             && !packed_ranked_png
             && !map_source_png
             && !map_terrain_tile
@@ -2064,6 +2074,7 @@ fn asset_versions(paths: &Paths, locales_dir: &Path) -> Result<serde_json::Value
                     // Text, building and status atlases the loader fetches for the engine.
                     || s == "gameplay/text/msdf-atlas-v3.webp"
                     || s == "gameplay/buildings/atlas.webp"
+                    || s == "gameplay/units/atlas.webp"
                     || s == "gameplay/icons/nameplate_status_atlas.webp"
                     || s == ARABIC_FONT_PATH
                     || s == "shell/loader/sow-splash-desktop.webp"
@@ -3211,7 +3222,7 @@ fn prune_qs(root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Packs assets/art/{buildings,badges} into assets/generated. Runs before
+/// Packs assets/art/{buildings,icons,units,unit-sheets} into assets/generated. Runs before
 /// anything reads the atlases (tests and the WASM build), so replacing art and
 /// running the pipeline is always enough.
 fn pack_art_atlases(paths: &Paths) -> Result<()> {
@@ -5270,6 +5281,7 @@ fn package_native_web(
             .is_file()
         && out.join("assets/gameplay/buildings/atlas.webp").is_file()
         && out.join("assets/gameplay/buildings/atlas.json").is_file()
+        && out.join("assets/gameplay/units/atlas.webp").is_file()
         && out.join("assets/gameplay/avatars").is_dir()
         && GAMEPLAY_UNIT_ART
             .iter()
@@ -5979,6 +5991,7 @@ fn local_file_requires_wasm(paths: &Paths, path: &Path) -> bool {
     if path.starts_with(paths.root.join("assets/art/buildings"))
         || path.starts_with(paths.root.join("assets/art/icons"))
         || path.starts_with(paths.root.join("assets/art/units"))
+        || path.starts_with(paths.root.join("assets/art/unit-sheets"))
         || path.starts_with(paths.root.join("assets/art/avatars"))
     {
         return true;
@@ -6264,6 +6277,7 @@ fn package_local_preview(paths: &Paths, out: &Path, version: &str, _compile: boo
             .is_file()
         && out.join("assets/gameplay/buildings/atlas.webp").is_file()
         && out.join("assets/gameplay/buildings/atlas.json").is_file()
+        && out.join("assets/gameplay/units/atlas.webp").is_file()
         && out.join("assets/gameplay/avatars").is_dir()
         && GAMEPLAY_UNIT_ART
             .iter()

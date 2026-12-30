@@ -10,7 +10,7 @@ El motor del ataque (seguir el frente, spam, pool, reloj, instancias) está en `
 
 **Apagadas para los jugadores** hasta que su arte convenza al owner: todo ataque a un rival muestra solo el fuego. Para verlas, panel de desarrollo, "Attack weapon Era" (`vfx_weapon_era`): una era concreta o "Player's Era" (9). El valor por defecto es "Off" (0).
 
-Kinds por papel, con la era en `outer_radius`: 53 disparo, 54 impacto, 55 unidad o boca de fuego. Salvas mientras el frente está vivo, y otra al cerrar un cerco (`docs/annex-vfx.md`).
+Kinds por papel, con la era en `outer_radius`: 53 disparo, 54 impacto, 55 unidad o boca de fuego. Salvas mientras el frente está vivo, y otra al cerrar un cerco (`docs/annex-vfx.md`). Las torres disparan con estos mismos kinds, siempre encendidos (`docs/defense-vfx.md`).
 
 | Era | Arma | Cadencia | Por salva (baja/media/alta) |
 | --- | --- | --- | --- |
@@ -46,7 +46,7 @@ Las vidas son de cada kind, en `timing()`, siempre con sesgo `mín + rango · b�
 ### Construir un tema
 
 1. Escribir su sección aquí: papel por papel, kind, vida, movimiento, material, suelo, cámara y escuela de sonido.
-2. Reservar kinds consecutivos en `sow-render/src/blast_renderer.rs`. Ocupados: Fuego 16–21 y 26, Forage 22–25 y 27, defensa 28–33 (`docs/defense-vfx.md`), 34–51 nukes, ciudades y SAM (`docs/nuke-vfx.md`, `docs/city-wipe-vfx.md`, `docs/sam-vfx.md`), 52 rodeo, 53–55 armas y 56–58 botadura (`docs/warship-launch-vfx.md`). El siguiente libre es 59.
+2. Reservar kinds consecutivos en `sow-render/src/blast_renderer.rs`. Ocupados: Fuego 16–21 y 26, Forage 22–25 y 27, defensa 28–33 sin el 30 (`docs/defense-vfx.md`), 34–51 nukes, ciudades y SAM (`docs/nuke-vfx.md`, `docs/city-wipe-vfx.md`, `docs/sam-vfx.md`), 52 rodeo, 53–55 armas, 56–58 botadura (`docs/warship-launch-vfx.md`) y 59–60 conquista (`docs/capture-vfx.md`). El 30 quedó libre; después, el siguiente es 61.
 3. Añadir sus rangos a `timing()`.
 4. En `blast.wgsl`: movimiento en `attack_offset` (o un `<tema>_offset` como `forage_offset`) y material en `shade_attack` (o un `shade_<tema>`). Revisar en `vs_main` las dos condiciones por rango de kind: las partículas fijan opacidad 1 (su `lifetime_secs` es velocidad) y todo menos la luz va vertical en pantalla.
 5. Declarar su `Look`, añadirlo a `look()` y a su brazo de `pick`.

@@ -571,13 +571,11 @@ pub(crate) fn building_select_motion(elapsed: f32, reduced_motion: bool) -> Buil
     }
 }
 
-pub(crate) const BUILDING_DRAIN_SECS: f32 = 0.8;
-pub(crate) const BUILDING_REFILL_SECS: f32 = 0.85;
+pub(crate) const BUILDING_CAPTURED_SECS: f32 = 0.8;
+pub(crate) const BUILDING_RESTORED_SECS: f32 = 0.85;
 
-/// A captured building losing its color and getting it back.
-pub(crate) struct BuildingPowerMotion {
-    /// How much of it is in color, from the ground up, `0..=1`.
-    pub power: f32,
+/// A captured building when it is taken and when it pays in full again.
+pub(crate) struct BuildingCaptureMotion {
     pub scale: [f32; 2],
     /// Sideways, in building widths.
     pub shake: f32,
@@ -585,56 +583,55 @@ pub(crate) struct BuildingPowerMotion {
     pub lift: f32,
     /// Extra light, `0..=1`.
     pub flash: f32,
+    /// Size of its clock, 1 at rest.
+    pub clock: f32,
 }
 
-impl BuildingPowerMotion {
-    pub fn still(power: f32) -> Self {
-        Self {
-            power,
-            scale: [1.0; 2],
-            shake: 0.0,
-            lift: 0.0,
-            flash: 0.0,
-        }
-    }
+impl BuildingCaptureMotion {
+    pub const REST: Self = Self {
+        scale: [1.0; 2],
+        shake: 0.0,
+        lift: 0.0,
+        flash: 0.0,
+        clock: 1.0,
+    };
 }
 
-/// Just captured: a jolt and a blink of light, then the color runs down to `share`.
-pub(crate) fn building_drain_motion(elapsed: f32, share: f32) -> BuildingPowerMotion {
+/// Just captured: a jolt and a blink of light, then its clock pops in.
+pub(crate) fn building_captured_motion(elapsed: f32) -> BuildingCaptureMotion {
     let t = elapsed.max(0.0);
     let jolt = smoothstep(t / 0.05) * (-7.0 * t).exp();
     let height = 1.0 - 0.17 * jolt * (t * 17.0).cos();
-    BuildingPowerMotion {
-        power: lerp(
-            1.0,
-            share,
-            smoothstep((t - 0.12) / (BUILDING_DRAIN_SECS - 0.12)),
-        ),
+    BuildingCaptureMotion {
         scale: [1.0 + (1.0 - height) * 0.7, height],
         shake: 0.05 * jolt * (t * 48.0).sin(),
         lift: 0.0,
         flash: smoothstep(t / 0.05) * (1.0 - smoothstep((t - 0.07) / 0.22)),
+        clock: if t < 0.2 {
+            0.0
+        } else {
+            spring_overshoot((t - 0.2) * 1.8)
+        },
     }
 }
 
-/// Full output again: the color fills up and it hops. An upgrade brings its own bounce.
-pub(crate) fn building_refill_motion(
-    elapsed: f32,
-    share: f32,
-    upgraded: bool,
-) -> BuildingPowerMotion {
+/// Full output again: its clock goes and it hops. An upgrade brings its own bounce.
+pub(crate) fn building_restored_motion(elapsed: f32, upgraded: bool) -> BuildingCaptureMotion {
     let t = elapsed.max(0.0);
-    let power = lerp(share, 1.0, smoothstep(t / 0.3));
+    let clock = 1.0 - smoothstep(t / 0.18);
     if upgraded {
-        return BuildingPowerMotion::still(power);
+        return BuildingCaptureMotion {
+            clock,
+            ..BuildingCaptureMotion::REST
+        };
     }
     let hop = building_select_motion(t, false);
-    BuildingPowerMotion {
-        power,
+    BuildingCaptureMotion {
         scale: hop.scale,
         shake: 0.0,
         lift: hop.lift,
         flash: hop.flash,
+        clock,
     }
 }
 

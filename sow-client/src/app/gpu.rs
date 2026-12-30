@@ -53,6 +53,9 @@ impl SowApp {
             if let Some(mut text) = self.gfx.text_renderer.take() {
                 text.destroy(render_ctx);
             }
+            if let Some(mut post) = self.gfx.post_renderer.take() {
+                post.destroy(render_ctx);
+            }
             render_ctx.context.destroy_surface(&mut s);
         }
     }
@@ -119,6 +122,9 @@ impl Drop for SowApp {
         }
         if let Some(mut text) = self.gfx.text_renderer.take() {
             text.destroy(render_ctx);
+        }
+        if let Some(mut post) = self.gfx.post_renderer.take() {
+            post.destroy(render_ctx);
         }
         if let Some(mut s) = self.gfx.surface.take() {
             render_ctx.context.destroy_surface(&mut s);

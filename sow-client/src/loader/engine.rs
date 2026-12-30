@@ -418,10 +418,13 @@ impl SowApp {
                             self.gfx.map_renderer = Some(map_renderer);
                             if self.gfx.mover_renderer.is_none() {
                                 self.gfx.mover_renderer =
-                                    Some(crate::render::gpu::MoverRenderer::new(
-                                        &render_ctx.context,
-                                        format,
-                                    ));
+                                    crate::render::text_atlases::units().map(|images| {
+                                        crate::render::gpu::MoverRenderer::new(
+                                            &render_ctx.context,
+                                            format,
+                                            &images,
+                                        )
+                                    });
                                 self.gfx.mover_atlas_uploaded = false;
                             }
                             if self.gfx.text_renderer.is_none() {

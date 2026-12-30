@@ -12,8 +12,6 @@ const BUILDING_CULL_FLOOR: f32 = 0.05;
 const BUILDING_MIN_MARKER_SIZE: f32 = 14.0;
 /// Quantized zoom bands per octave for world-anchored spatial thinning (zero panning flicker).
 const BUILDING_ZOOM_STEPS_PER_OCTAVE: f32 = 4.0;
-/// Keep work bars through readable building LODs; hide only the final far bands.
-const BUILDING_PROGRESS_HIDE_LOD_BANDS: i16 = 3;
 /// Captured buildings that light up at once when they reach full output.
 const RESTORED_GLOW_BUDGET: usize = 12;
 const BUILDING_FOOTPRINT_FILL: f32 = 0.9;
@@ -22,8 +20,16 @@ const BUILDING_UPGRADE_SCALES: [f32; 4] = [1.0, 1.15, 1.3, 1.5];
 const BUILDING_DIFF_OWNER_SPACING_RATIO: f32 = 0.45;
 const BUILDING_MARKER_TRANSITION_RATIO: f32 = 0.65;
 const BUILDING_LEVEL_LABELS: [&str; 9] = ["", "1", "2", "3", "4", "5", "6", "7", "8"];
-const BUILDING_CELEBRATION_OFFSETS: [[f32; 2]; 4] =
-    [[-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]];
+const BUILDING_CELEBRATION_OFFSETS: [[f32; 2]; 8] = [
+    [-0.95, -0.35],
+    [0.95, -0.35],
+    [-0.72, -0.82],
+    [0.72, -0.82],
+    [-0.36, -1.02],
+    [0.36, -1.02],
+    [-1.08, 0.12],
+    [1.08, 0.12],
+];
 
 #[inline]
 pub(crate) fn world_to_screen(world_x: f32, world_y: f32, input: &InputState, sf: f32) -> [f32; 2] {
@@ -88,7 +94,18 @@ pub(crate) fn render_overlays(
         render_warship_selection_overlays(text, snapshot, sim, ui, input, sf, now);
         if dev.vfx_world_buildings {
             let buildings_started_at = crate::diag::startup_perf_timer();
-            render_buildings(text, snapshot, sim, ui, input, dev, sf, zoom_scaled, now);
+            render_buildings(
+                text,
+                snapshot,
+                sim,
+                ui,
+                input,
+                dev,
+                sf,
+                zoom_scaled,
+                now,
+                linear_alpha,
+            );
             if let Some(started_at) = buildings_started_at {
                 crate::diag::record_startup_perf(
                     crate::diag::StartupMetric::BuildingsRender,
@@ -321,10 +338,6 @@ impl BuildingLod {
         let dot_zoom = (setting("lod.building.dot_zoom").max(0.0) / boost) * quality_scale;
         let district_zoom =
             (setting("lod.building.district_zoom").max(0.0) / boost) * quality_scale;
-        // Work markers bypass dot_zoom in metrics(..., keep_visible = true), so use their real cull floor.
-        let cull_floor = BUILDING_CULL_FLOOR * quality_scale;
-        let last_visible_building_band =
-            (cull_floor.log2() * BUILDING_ZOOM_STEPS_PER_OCTAVE).floor() as i16;
         Self {
             band,
             quantized_zoom,
@@ -335,8 +348,8 @@ impl BuildingLod {
             show_districts: zoom_scaled >= district_zoom
                 && (quality != crate::ui::settings::GraphicsQuality::Low
                     || zoom_scaled >= sprite_zoom),
-            show_progress_bars: band
-                >= last_visible_building_band + BUILDING_PROGRESS_HIDE_LOD_BANDS,
+            show_progress_bars: zoom_scaled
+                >= sprite_zoom * (1.0 + BUILDING_MARKER_TRANSITION_RATIO) * 0.5,
             icon_px: setting("lod.building.icon_px").max(8.0),
             dot_px: setting("lod.building.dot_px").max(6.0),
             min_spacing_px: setting("lod.building.min_spacing_px").max(0.0),
@@ -435,7 +448,7 @@ impl BuildingLod {
         }
     }
 
-    /// Progress bars stay visible while building markers remain visible at this zoom.
+    /// Bars belong to building art; from where icons take over, work is a ring around them.
     #[inline]
     pub(super) fn shows_progress_bars(self) -> bool {
         self.show_progress_bars
@@ -456,7 +469,8 @@ struct RenderedBuilding {
     level: u8,
     under_construction: bool,
     local_construction: bool,
-    local_work: bool,
+    /// The local player's work site whose ring it wears: its own, or a neighbor it hides.
+    work_tile: Option<u32>,
     owner_id: u16,
     tile_idx: u32,
     owner_rgb: [f32; 3],
@@ -473,9 +487,8 @@ pub(super) struct ActiveWorkEntry {
     pub anchor_kind: BuildingKind,
     pub anchor_level: u8,
     pub priority: u8,
-    pub in_port_panel: bool,
-    /// No work in progress: a captured building climbing back to full output.
-    pub recovering: bool,
+    /// Tile of the City that shows this work while districts are hidden; its own without one.
+    pub city_tile: u32,
 }
 
 #[derive(Default)]
@@ -498,6 +511,8 @@ pub(crate) struct BuildingRenderCache {
     active_work: Vec<ActiveWorkEntry>,
     recovery: super::recovery::CapturedRecovery,
     work_by_tile: HashMap<u32, usize>,
+    /// This frame's progress rings `(progress, is_warship)`, by the tile of the icon that wears them.
+    work_rings: HashMap<u32, (f32, bool)>,
     work_tick: Option<u64>,
     work_owner: Option<u16>,
     work_map_w: u32,
@@ -572,7 +587,56 @@ impl BuildingRenderCache {
         fp
     }
 
-    fn sync_building_index(&mut self, snapshot: &SimSnapshot, map_w: u32, my_id: u16) -> u64 {
+    /// Progress of every work site while buildings are icons. Once districts are hidden, a City
+    /// wears the ring of the job closest to done around it.
+    fn sync_work_rings(
+        &mut self,
+        snapshot: &SimSnapshot,
+        lod: BuildingLod,
+        tutorial: bool,
+        alpha_t: f32,
+    ) {
+        self.work_rings.clear();
+        if lod.shows_progress_bars() {
+            return;
+        }
+        for entry in &self.active_work {
+            let Some(building) = snapshot
+                .buildings
+                .get(entry.building_idx)
+                .filter(|building| building.id == entry.id)
+            else {
+                continue;
+            };
+            let Some(progress) = work_progress(building, tutorial, alpha_t) else {
+                continue;
+            };
+            let is_warship = !building.under_construction
+                && building
+                    .warship_queue
+                    .first()
+                    .copied()
+                    .or(building.arsenal_build)
+                    .is_some_and(|job| job.kind == sow_core::game::CityArsenalKind::Warship);
+            let tile = if lod.show_districts {
+                entry.tile_idx
+            } else {
+                entry.city_tile
+            };
+            let ring = self.work_rings.entry(tile).or_insert((0.0, false));
+            if progress >= ring.0 {
+                *ring = (progress, is_warship);
+            }
+        }
+    }
+
+    fn sync_building_index(
+        &mut self,
+        snapshot: &SimSnapshot,
+        map_w: u32,
+        my_id: u16,
+        cfg: &sow_core::game_config::GameConfig,
+    ) -> u64 {
         let map_w = map_w.max(1);
         let buildings_fp = self.cached_buildings_fingerprint(snapshot);
         if self.work_tick == Some(snapshot.tick)
@@ -582,7 +646,7 @@ impl BuildingRenderCache {
         {
             return buildings_fp;
         }
-        self.rebuild_building_index(snapshot, map_w, my_id, buildings_fp);
+        self.rebuild_building_index(snapshot, map_w, my_id, buildings_fp, cfg);
         buildings_fp
     }
 
@@ -592,6 +656,7 @@ impl BuildingRenderCache {
         map_w: u32,
         my_id: u16,
         buildings_fp: u64,
+        cfg: &sow_core::game_config::GameConfig,
     ) {
         let map_w = map_w.max(1);
         self.active_work.clear();
@@ -614,8 +679,6 @@ impl BuildingRenderCache {
                 }
             } else if building.arsenal_build.is_some() || !building.warship_queue.is_empty() {
                 1
-            } else if self.recovery.is_recovering(building.id) {
-                0
             } else {
                 continue;
             };
@@ -632,8 +695,7 @@ impl BuildingRenderCache {
                         anchor_kind: building.kind,
                         anchor_level: building_visual_level(building),
                         priority,
-                        in_port_panel: false,
-                        recovering: priority == 0,
+                        city_tile: building.tile_idx,
                     });
                 }
                 std::collections::hash_map::Entry::Occupied(slot) => {
@@ -645,14 +707,29 @@ impl BuildingRenderCache {
                         existing.anchor_kind = building.kind;
                         existing.anchor_level = building_visual_level(building);
                         existing.priority = priority;
-                        existing.recovering = false;
                     }
                 }
             }
         }
+        let cities = if self.active_work.is_empty() {
+            Vec::new()
+        } else {
+            sow_core::building::city_anchors_from_snapshots(&snapshot.buildings, map_w)
+        };
         for entry in &mut self.active_work {
             let building = &snapshot.buildings[entry.building_idx];
             let city_level = self.city_levels.get(&entry.tile_idx).copied();
+            if city_level.is_none()
+                && let Some(city) = sow_core::building::owning_city_for_coord(
+                    my_id,
+                    entry.tile_idx % map_w,
+                    entry.tile_idx / map_w,
+                    &cities,
+                    cfg,
+                )
+            {
+                entry.city_tile = city.y * map_w + city.x;
+            }
             let (anchor_kind, anchor_level) = city_level
                 .map_or((building.kind, building_visual_level(building)), |level| {
                     (BuildingKind::City, level)
@@ -662,19 +739,6 @@ impl BuildingRenderCache {
             entry.by = by;
             entry.anchor_kind = anchor_kind;
             entry.anchor_level = anchor_level;
-            entry.in_port_panel = if building.under_construction {
-                false
-            } else {
-                building.kind == BuildingKind::Port
-                    && building.active_level() > 0
-                    && city_level.is_none()
-                    && building
-                        .warship_queue
-                        .first()
-                        .copied()
-                        .or(building.arsenal_build)
-                        .is_some_and(|job| job.kind == sow_core::game::CityArsenalKind::Warship)
-            };
         }
         self.work_tick = Some(snapshot.tick);
         self.work_owner = Some(my_id);
@@ -731,6 +795,35 @@ pub(crate) fn construction_progress(
         .then(|| 1.0 - (ticks_until_complete as f32 / total_ticks as f32).clamp(0.0, 1.0))
 }
 
+/// How far along a building's current job is, `0..=1`, eased between ticks.
+pub(super) fn work_progress(
+    building: &sow_core::protocol::BuildingSnapshot,
+    tutorial: bool,
+    alpha_t: f32,
+) -> Option<f32> {
+    if building.under_construction {
+        let at = |ticks_left| {
+            construction_progress(
+                building.kind,
+                building.active_level(),
+                building.reserved_level(),
+                ticks_left,
+                tutorial,
+            )
+        };
+        let now = at(building.ticks_until_complete)?;
+        let next = at(building.ticks_until_complete.saturating_sub(1)).unwrap_or(1.0);
+        return Some((now + (next - now) * alpha_t).clamp(0.0, 1.0));
+    }
+    let job = building
+        .warship_queue
+        .first()
+        .copied()
+        .or(building.arsenal_build)?;
+    let remaining = (job.ticks_until_complete as f32 - alpha_t).max(0.0);
+    Some((1.0 - remaining / job.total_ticks.max(1) as f32).clamp(0.0, 1.0))
+}
+
 pub(crate) fn building_visual_level(building: &sow_core::protocol::BuildingSnapshot) -> u8 {
     let active_level = building.active_level();
     if building.kind == BuildingKind::City && active_level == 0 {
@@ -750,6 +843,7 @@ fn render_buildings(
     sf: f32,
     zoom_scaled: f32,
     now: Instant,
+    linear_alpha: f32,
 ) {
     let my_id = sim.my_player_id.unwrap_or(ui.app.hud_state.my_player_id);
     ui.building_render_cache
@@ -760,7 +854,7 @@ fn render_buildings(
     let cull_floor = BUILDING_CULL_FLOOR * quality.building_cull_zoom_scale();
     if zoom_scaled < cull_floor {
         ui.building_render_cache
-            .sync_building_index(snapshot, sim.map_w, my_id);
+            .sync_building_index(snapshot, sim.map_w, my_id, &sim.config);
         ui.hovered_building = None;
         ui.prev_hovered_building = None;
         return;
@@ -813,7 +907,7 @@ fn render_buildings(
         ui.building_render_cache.flash_tick = Some(snapshot.tick);
     }
     ui.building_upgrade_flashes
-        .retain(|_, started| now.duration_since(*started) < Duration::from_millis(420));
+        .retain(|_, started| now.duration_since(*started) < Duration::from_millis(950));
     ui.building_action_pulses
         .retain(|_, started| now.duration_since(*started) < Duration::from_millis(320));
     ui.building_celebrations
@@ -843,10 +937,19 @@ fn render_buildings(
         my_id,
         dev.fog_of_war,
         selected_tile,
+        &sim.config,
+    );
+    ui.building_render_cache.sync_work_rings(
+        snapshot,
+        lod,
+        sim.config.tutorial,
+        linear_alpha.clamp(0.0, 1.0),
     );
     let buildings = ui.building_render_cache.buildings.as_slice();
     let level_labels = ui.building_render_cache.level_labels.as_ref();
     let recovery = &ui.building_render_cache.recovery;
+    let work_rings = &ui.building_render_cache.work_rings;
+    let blast_scene = &ui.blast_scene;
     let (next_hovered_building, next_exiting_hover) = if desktop_hover_enabled {
         let [wx, wy] =
             input.screen_to_world([input.last_mouse_x as f32, input.last_mouse_y as f32]);
@@ -908,12 +1011,7 @@ fn render_buildings(
             else {
                 continue;
             };
-            let metrics = lod.metrics(
-                building.kind,
-                building.level,
-                zoom_scaled,
-                building.local_work,
-            );
+            let metrics = lod.metrics(building.kind, building.level, zoom_scaled, false);
             let building_size = [metrics.size_css[0] * sf, metrics.size_css[1] * sf];
             let (ring_center, base_radius) =
                 building_ground_ring_geometry(building.bx, building.by, building_size, input, sf);
@@ -951,6 +1049,8 @@ fn render_buildings(
     let mut selected_instance = None;
     let mut restored = [None; RESTORED_GLOW_BUDGET];
     let mut restored_count = 0usize;
+    // Center, size and, once it is selected or hovered, the seconds left.
+    let mut clocks: Vec<([f32; 2], f32, Option<u32>)> = Vec::new();
 
     let mut celebration_budget = 24usize;
     let hovered_tile = next_hovered_building.map(|(tile, _)| tile);
@@ -981,7 +1081,7 @@ fn render_buildings(
             building.kind,
             building.level,
             zoom_scaled,
-            is_selected || building.local_work || is_glow_target,
+            is_selected || is_glow_target,
         );
         if !metrics.visible {
             continue;
@@ -1057,22 +1157,43 @@ fn render_buildings(
                     );
                 }
             }
-            // Queue 3: Upgrade completed — celebratory elastic double-bounce + golden flash.
+            // Queue 3: Upgrade completed — anticipation dip, elastic overshoot + radiant golden flash.
             if let Some(started) = building_upgrade_flashes.get(&tile_idx) {
-                let t = (now.duration_since(*started).as_secs_f32() / 0.42).clamp(0.0, 1.0);
-                let env = (-5.0 * t).exp();
-                let osc = (t * 18.0).sin();
-                let bounce = 1.0 + env * osc * 0.24;
-                sx *= bounce;
-                sy *= bounce;
-                lift_y -= (env * osc).max(0.0) * building_size[1] * 0.16;
-                let flash = (1.0 - t * 1.4).max(0.0);
-                sprite_tint[0] += 0.32 * flash;
-                sprite_tint[1] += 0.26 * flash;
-                sprite_tint[2] += 0.08 * flash;
+                let elapsed = now.duration_since(*started).as_secs_f32();
+                if !reduced_motion && elapsed < 0.52 {
+                    let t = (elapsed / 0.52).clamp(0.0, 1.0);
+                    let bounce = if t < 0.08 {
+                        let dip = (t / 0.08).sin();
+                        1.0 - dip * 0.09
+                    } else {
+                        let u = (t - 0.08) / 0.92;
+                        1.0 + (-5.2 * u).exp() * (u * 17.5).sin() * 0.24
+                    };
+                    let sx_boost = if t < 0.08 { 2.0 - bounce } else { bounce };
+                    sx *= sx_boost;
+                    sy *= bounce;
+                    lift_y -= (bounce - 1.0).max(0.0) * building_size[1] * 0.18;
+                }
+                if elapsed < 0.46 {
+                    let f = 1.0 - (elapsed / 0.46).clamp(0.0, 1.0);
+                    let flash = f * f;
+                    sprite_tint[0] += 0.55 * flash;
+                    sprite_tint[1] += 0.44 * flash;
+                    sprite_tint[2] += 0.18 * flash;
+                }
+            }
+            // A Tower, or a City that defends like one, kicks and lights up with every volley.
+            if matches!(building.kind, BuildingKind::Tower | BuildingKind::City) {
+                let kick = blast_scene.post_recoil(tile_idx, now);
+                sx *= 1.0 + 0.05 * kick;
+                sy *= 1.0 - 0.08 * kick;
+                lift_y += building_size[1] * 0.04 * kick;
+                sprite_tint[0] += 0.55 * kick;
+                sprite_tint[1] += 0.45 * kick;
+                sprite_tint[2] += 0.25 * kick;
             }
         }
-        // Captured by the player and still paying less: its color shows how much.
+        // Captured by the player and still paying less: it wears a clock.
         let recovering = (building.owner_id == my_id)
             .then(|| recovery.paint(building.id, now, reduced_motion))
             .flatten();
@@ -1097,6 +1218,29 @@ fn render_buildings(
         if let Some(uv_rect) =
             crate::render::gpu::building_sprite_uv(building.kind, building.level.max(1))
         {
+            // Work seen from afar: one thin ring under the icon.
+            let ring_alpha = ((0.5 - metrics.sprite_blend) * 5.0).clamp(0.0, 1.0);
+            if ring_alpha > 0.0
+                && building.owner_id == my_id
+                && let Some(&(progress, is_warship)) =
+                    work_rings.get(&building.work_tile.unwrap_or(building.tile_idx))
+            {
+                let icon = marker_extent / building_shape_scale(building.kind);
+                let ring_rgb = if is_warship {
+                    [0.04, 0.48, 0.96, ring_alpha]
+                } else {
+                    [0.94, 0.22, 0.012, ring_alpha]
+                };
+                text.push_progress_ring(
+                    building_center,
+                    (icon * 0.72 + 2.0) * sf,
+                    4.0 * sf,
+                    1.0 * sf,
+                    progress,
+                    ring_rgb,
+                    [0.0025, 0.0032, 0.0052, 0.88 * ring_alpha],
+                );
+            }
             let building_instance = text.instance_count();
             if is_pure_sprite {
                 text.push_building_sprite(animated_center, animated_size, uv_rect, sprite_tint);
@@ -1181,15 +1325,37 @@ fn render_buildings(
                     }
                 }
             }
-            if let Some(paint) = &recovering {
-                text.set_building_power(building_instance, paint.motion.power);
-                if let Some(elapsed) = paint.restored
-                    && !is_low_gfx
-                    && restored_count < RESTORED_GLOW_BUDGET
-                {
-                    restored[restored_count] = Some((building_instance, elapsed));
-                    restored_count += 1;
-                }
+            if let Some(elapsed) = recovering.as_ref().and_then(|paint| paint.restored)
+                && !is_low_gfx
+                && restored_count < RESTORED_GLOW_BUDGET
+            {
+                restored[restored_count] = Some((building_instance, elapsed));
+                restored_count += 1;
+            }
+            let from_afar = metrics.sprite_blend < 0.5;
+            let focused = is_selected || is_hovered;
+            if building.owner_id == my_id
+                && let Some((scale, seconds)) = recovery
+                    .clock(building.id, recovering.as_ref(), from_afar)
+                    .or_else(|| {
+                        focused
+                            .then(|| recovery.clock(building.id, recovering.as_ref(), false))
+                            .flatten()
+                    })
+            {
+                let (reach, size) = if from_afar {
+                    (0.46, (marker_extent * 0.7).clamp(14.0, 20.0))
+                } else {
+                    (0.36, (marker_extent * 0.5).clamp(16.0, 34.0))
+                };
+                clocks.push((
+                    [
+                        animated_center[0] + animated_size[0] * reach,
+                        animated_center[1] - animated_size[1] * reach,
+                    ],
+                    size * scale * sf,
+                    focused.then_some(seconds),
+                ));
             }
             text.track_building_outline(
                 building_instance,
@@ -1213,16 +1379,63 @@ fn render_buildings(
             );
         }
 
-        if is_pure_sprite && let Some(started) = building_upgrade_flashes.get(&tile_idx) {
-            let t = (now.duration_since(*started).as_secs_f32() / 0.3).clamp(0.0, 1.0);
-            let flash_alpha = 1.0 - t;
-            text.push_status_sprite(
-                NameplateStatusSprite::UpgradeSparkle,
-                [center[0] * sf, center[1] * sf],
-                2.0 * marker_extent * sf * (0.5 + 0.35 * t),
-                [1.0, 0.88, 0.46, flash_alpha],
-            );
-            if building.owner_id == my_id && !reduced_motion && celebration_budget > 0 {
+        if let Some(started) = building_upgrade_flashes.get(&tile_idx) {
+            let elapsed = now.duration_since(*started).as_secs_f32();
+            let is_own = building.owner_id == my_id;
+            let (ring_center, base_radius) =
+                building_ground_ring_geometry(building.bx, building.by, building_size, input, sf);
+            // Layer 1: Grounded SDF shockwave & prestige halo rings (visible at all zoom levels).
+            if elapsed < 0.68 {
+                let t = (elapsed / 0.68).clamp(0.0, 1.0);
+                let ease = 1.0 - (1.0 - t).powi(3);
+                let scale = 0.55 + ease * 1.40;
+                let alpha_r = (1.0 - t) * (1.0 - t * 0.35) * if is_own { 0.95 } else { 0.65 };
+                text.push_selection_ring(
+                    ring_center,
+                    [base_radius[0] * scale, base_radius[1] * scale],
+                    sf,
+                    1.0,
+                    t * 0.35,
+                    1.0 - t,
+                    (t * 2.4).min(1.0),
+                    [1.0, 0.90, 0.50, alpha_r],
+                    [1.0, 0.94, 0.72, 1.35 * (1.0 - t * 0.5)],
+                );
+            }
+            if is_own && !reduced_motion && elapsed > 0.10 && elapsed < 0.85 {
+                let t2 = ((elapsed - 0.10) / 0.75).clamp(0.0, 1.0);
+                let ease2 = 1.0 - (1.0 - t2).powi(3);
+                let scale2 = 0.68 + ease2 * 0.74;
+                let alpha2 = (1.0 - t2) * 0.82;
+                text.push_selection_ring(
+                    ring_center,
+                    [base_radius[0] * scale2, base_radius[1] * scale2],
+                    sf,
+                    1.0,
+                    -t2 * 0.45,
+                    1.0 - t2,
+                    (t2 * 2.0).min(1.0),
+                    [1.0, 0.80, 0.28, alpha2],
+                    [1.0, 0.96, 0.78, 1.2 * (1.0 - t2 * 0.4)],
+                );
+            }
+            // Layer 2: Fast-peaking central starburst flash.
+            if is_pure_sprite && elapsed < 0.38 {
+                let t = (elapsed / 0.38).clamp(0.0, 1.0);
+                let env = if t < 0.08 {
+                    t / 0.08
+                } else {
+                    (1.0 - (t - 0.08) / 0.92).powi(2)
+                };
+                text.push_status_sprite(
+                    NameplateStatusSprite::UpgradeSparkle,
+                    [center[0] * sf, center[1] * sf],
+                    2.15 * marker_extent * sf * (0.48 + 0.52 * t),
+                    [1.0, 0.94, 0.68, env],
+                );
+            }
+            // Layer 3: Rising staggered starlight motes.
+            if is_pure_sprite && is_own && !reduced_motion && celebration_budget > 0 && elapsed >= 0.04 {
                 let stride = if crate::web_canvas::is_mobile_pointer() {
                     2
                 } else {
@@ -1230,17 +1443,37 @@ fn render_buildings(
                 };
                 let count = BUILDING_CELEBRATION_OFFSETS.len().div_ceil(stride);
                 if celebration_budget >= count {
-                    let radius = marker_extent * sf * (0.3 + 0.55 * t);
-                    let sparkle_size = (marker_extent * sf * 0.18).clamp(4.0 * sf, 14.0 * sf);
-                    for offset in BUILDING_CELEBRATION_OFFSETS.iter().step_by(stride) {
+                    let spread = marker_extent * sf;
+                    let base_size = (spread * 0.17).clamp(4.0 * sf, 14.0 * sf);
+                    for (idx, offset) in BUILDING_CELEBRATION_OFFSETS
+                        .iter()
+                        .step_by(stride)
+                        .enumerate()
+                    {
+                        let delay = 0.04 + (idx as f32) * 0.048;
+                        if elapsed < delay {
+                            continue;
+                        }
+                        let mt = ((elapsed - delay) / 0.58).clamp(0.0, 1.0);
+                        if mt >= 1.0 {
+                            continue;
+                        }
+                        let ease_out = 1.0 - (1.0 - mt).powi(2);
+                        let pulse_s = (std::f32::consts::PI * mt).sin();
+                        let rise = spread * (0.28 + 0.68 * ease_out);
+                        let color = if idx % 2 == 0 {
+                            [1.0, 0.86, 0.42, (1.0 - mt * mt) * 0.95]
+                        } else {
+                            [1.0, 0.97, 0.80, (1.0 - mt * mt) * 0.92]
+                        };
                         text.push_status_sprite(
                             NameplateStatusSprite::UpgradeSparkle,
                             [
-                                center[0] * sf + offset[0] * radius,
-                                center[1] * sf + offset[1] * radius,
+                                center[0] * sf + offset[0] * spread * (0.34 + 0.56 * ease_out),
+                                center[1] * sf + offset[1] * spread * (0.24 + 0.28 * ease_out) - rise * 0.42,
                             ],
-                            2.0 * sparkle_size,
-                            [1.0, 0.84, 0.36, flash_alpha * 0.9],
+                            2.0 * base_size * (0.55 + 0.70 * pulse_s),
+                            color,
                         );
                     }
                     celebration_budget -= count;
@@ -1248,9 +1481,50 @@ fn render_buildings(
             }
         }
     }
+    // Over every building, so a neighbor never hides one.
+    for (center, size, seconds) in clocks {
+        let outline = sow_render::text::OutlineStyle {
+            color: [0.02, 0.03, 0.05, 0.9],
+            thickness: (1.4 * sf).max(1.0),
+            shadow_y: 1.2 * sf,
+            reference_diameter: 16.0 * sf,
+        };
+        text.push_icon(
+            NameplateStatusSprite::Clock,
+            center,
+            size * 0.5,
+            [1.0; 4],
+            outline,
+        );
+        if let Some(seconds) = seconds {
+            let label = format!("{seconds}s");
+            let font_size = 14.0 * sf;
+            let baseline = feedback::transport_eta_baseline_y(
+                &text.font_atlas_desc,
+                &label,
+                center[1],
+                font_size,
+            );
+            text.push_string(
+                &label,
+                [center[0] + size * 0.4, baseline],
+                font_size,
+                [1.0, 0.95, 0.78, 1.0],
+                sow_render::text::TextPaintStyle {
+                    face_dilate: 0.08,
+                    outline: sow_render::text::OutlineStyle {
+                        thickness: (2.0 * sf).max(1.2),
+                        ..outline
+                    },
+                    underlay_softness: 0.25,
+                },
+                (0.0, 0.0),
+            );
+        }
+    }
     for (instance, elapsed) in restored.into_iter().flatten() {
         let hop = crate::render::motion::building_select_motion(elapsed, false);
-        let fade = 1.0 - elapsed / crate::render::motion::BUILDING_REFILL_SECS;
+        let fade = 1.0 - elapsed / crate::render::motion::BUILDING_RESTORED_SECS;
         text.push_building_glow(
             instance,
             building_scale,
@@ -1652,7 +1926,7 @@ fn pick_owned_building_at_pointer(
             building.kind,
             building.level,
             zoom_scaled,
-            selected_tile == Some(building.tile_idx) || building.local_work,
+            selected_tile == Some(building.tile_idx),
         );
         if !metrics.visible {
             continue;
@@ -1682,6 +1956,7 @@ fn pick_owned_building_at_pointer(
 pub(crate) fn warship_at_pointer(
     snapshot: &SimSnapshot,
     sim: &SimState,
+    movers: &super::movers::MoverScene,
     input: &InputState,
     x: f64,
     y: f64,
@@ -1694,7 +1969,6 @@ pub(crate) fn warship_at_pointer(
     }
     let pointer_x = x as f32 / sf;
     let pointer_y = y as f32 / sf;
-    let map_w = sim.map_w as usize;
     let hit_radius_sq = radius_css * radius_css;
     let mut closest: Option<(f32, u64)> = None;
 
@@ -1705,9 +1979,10 @@ pub(crate) fn warship_at_pointer(
         {
             continue;
         }
-        let tile = fleet.current_tile as usize;
-        let wx = (tile % map_w) as f32 + 0.5;
-        let wy = (tile / map_w) as f32 + 0.5;
+        // The hull sails a smooth course beside its tiles: pick it where it is drawn.
+        let [wx, wy] = movers
+            .fleet_render_pos(fleet.id, snapshot.tick)
+            .unwrap_or_else(|| super::movers::fleet_world_pos(fleet, sim.map_w).into());
         let center = world_to_screen(wx, wy, input, sf);
         let dx = pointer_x - center[0];
         let dy = pointer_y - center[1];
@@ -2488,6 +2763,7 @@ fn render_placement_conflicts(
                 && !building_grid
                     .iter_all_in_range(x, y, 0)
                     .any(|building| building.x == x && building.y == y)
+                && !map.is_irradiated(x, y)
             {
                 continue;
             }
@@ -2770,6 +3046,7 @@ fn ensure_cached_buildings(
     my_id: u16,
     fog_of_war: bool,
     selected_tile: Option<u32>,
+    cfg: &sow_core::game_config::GameConfig,
 ) {
     let map_w = map_w.max(1);
     let buildings_fp = cache.cached_buildings_fingerprint(snapshot);
@@ -2792,6 +3069,7 @@ fn ensure_cached_buildings(
             fog_visible,
             selected_tile,
             buildings_fp,
+            cfg,
             cache,
         );
         cache.tick = fog_tick;
@@ -2822,6 +3100,7 @@ fn cached_buildings<'a>(
         my_id,
         fog_of_war,
         selected_tile,
+        &sim.config,
     );
     &ui.building_render_cache.buildings
 }
@@ -2831,11 +3110,18 @@ fn building_sort_key(
     b: &RenderedBuilding,
     my_id: u16,
     selected_tile: Option<u32>,
-) -> (bool, bool, u8, u8, bool, std::cmp::Reverse<u32>) {
+) -> (bool, u8, bool, u8, bool, std::cmp::Reverse<u32>) {
+    let works = b.work_tile.is_some();
+    // Work goes first among its peers but never hides a City; whoever hides it takes its ring.
+    let floor = if works {
+        building_priority_rank(BuildingKind::SAM)
+    } else {
+        0
+    };
     (
         selected_tile == Some(b.tile_idx),
-        b.local_work,
-        building_priority_rank(b.kind),
+        building_priority_rank(b.kind).max(floor),
+        works,
         b.level,
         b.owner_id == my_id,
         std::cmp::Reverse(b.tile_idx),
@@ -2852,6 +3138,7 @@ fn collect_buildings(
     fog_visible: &sow_core::bitset::DenseBitSet,
     selected_tile: Option<u32>,
     buildings_fp: u64,
+    cfg: &sow_core::game_config::GameConfig,
     cache: &mut BuildingRenderCache,
 ) {
     const FALLBACK_OWNER_RGB: [f32; 3] = [0.62, 0.64, 0.68];
@@ -2864,7 +3151,7 @@ fn collect_buildings(
         || cache.work_map_w != map_w
         || cache.work_fp != buildings_fp
     {
-        cache.rebuild_building_index(snapshot, map_w, my_id, buildings_fp);
+        cache.rebuild_building_index(snapshot, map_w, my_id, buildings_fp, cfg);
     }
 
     cache.owner_colors.fill(None);
@@ -2903,11 +3190,11 @@ fn collect_buildings(
         };
         let local_construction = (building.owner_id == my_id && building.under_construction)
             || local_job.is_some_and(|entry| entry.priority > 1);
-        let local_work = local_construction || local_job.is_some_and(|entry| !entry.recovering);
+        // Hidden districts leave their work to the ring of their City, if they have one.
         if !lod.show_districts
             && building.kind.is_non_city()
             && selected_tile != Some(building.tile_idx)
-            && !local_work
+            && local_job.is_none_or(|entry| entry.city_tile != entry.tile_idx)
         {
             continue;
         }
@@ -2926,7 +3213,7 @@ fn collect_buildings(
             level: building_visual_level(building),
             under_construction: building.under_construction,
             local_construction,
-            local_work,
+            work_tile: local_job.map(|entry| entry.tile_idx),
             owner_id: building.owner_id,
             tile_idx: building.tile_idx,
             owner_rgb,
@@ -2991,6 +3278,7 @@ fn collect_buildings(
                         if dist_sq < limit_sq {
                             if same_owner {
                                 kept.stack_hint = true;
+                                kept.work_tile = kept.work_tile.or(candidate.work_tile);
                             }
                             suppressed = true;
                             break 'neighbors;

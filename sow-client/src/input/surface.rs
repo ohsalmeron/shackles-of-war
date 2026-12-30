@@ -199,6 +199,13 @@ impl SowApp {
                     },
                 );
             }
+            if let Some(post_r) = self.gfx.post_renderer.as_mut() {
+                post_r.resize(
+                    &render_ctx.context,
+                    physical_size.width,
+                    physical_size.height,
+                );
+            }
         }
 
         if needs_reconfigure {

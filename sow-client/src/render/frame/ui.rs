@@ -550,6 +550,7 @@ impl SowApp {
         sf: f32,
         frame: blade_graphics::Frame,
         dt: f32,
+        post_active: bool,
     ) {
         self.ui.app.splash_state.frames_drawn =
             self.ui.app.splash_state.frames_drawn.saturating_add(1);
@@ -654,11 +655,53 @@ impl SowApp {
             .as_ref()
             .is_some_and(crate::render::gpu::MoverRenderer::has_deferred_nukes);
         let mut nuke_trails_drawn = false;
+        let mut post_passes = 0u32;
+        let mut post_composited = false;
+        let post_time = self.time.start_time.elapsed().as_secs_f32() % 1000.0;
+        let is_tabletop = self.input.tabletop.is_some();
         if let Some(text) = &mut self.gfx.text_renderer {
             let text_draw_started_at = crate::diag::startup_perf_timer();
             crate::theme::dev_config::DevConfig::with(|dev| {
                 let screen_size = [self.input.screen_w, self.input.screen_h];
-                if deferred_nuke_trails && let Some(foreground_start) = foreground_text_start {
+                if post_active
+                    && let Some(post_r) = self.gfx.post_renderer.as_mut()
+                {
+                    text.draw(
+                        &mut render_ctx.command_encoder,
+                        post_r.scene_view(),
+                        screen_size,
+                        &dev.shader_params,
+                        &render_ctx.context,
+                    );
+                    if deferred_nuke_trails
+                        && let Some(movers) = self.gfx.mover_renderer.as_ref()
+                    {
+                        let globals = crate::render::gpu::MoverGlobals {
+                            camera_pos: [self.input.camera_x, self.input.camera_y],
+                            zoom: self.input.camera_zoom,
+                            sprite_count: 0,
+                            screen_size,
+                            trail_count: 0,
+                            time: crate::render::world::movers::trail_clock(),
+                            shader_params: dev.shader_params,
+                        };
+                        movers.draw_deferred_nukes(
+                            &mut render_ctx.command_encoder,
+                            post_r.scene_view(),
+                            globals,
+                        );
+                        nuke_trails_drawn = true;
+                    }
+                    post_passes = post_r.draw(
+                        &mut render_ctx.command_encoder,
+                        frame.texture_view(),
+                        post_time,
+                        is_tabletop,
+                        dev.shader_params,
+                    );
+                    post_composited = true;
+                } else if deferred_nuke_trails && let Some(foreground_start) = foreground_text_start
+                {
                     let text_count = text.instance_count();
                     text.prepare_draw(&render_ctx.context);
                     text.draw_range(
@@ -706,6 +749,40 @@ impl SowApp {
             if let Some(started_at) = text_draw_started_at {
                 crate::diag::record_startup_perf(crate::diag::StartupMetric::TextDraw, started_at);
             }
+        }
+        if post_active
+            && !post_composited
+            && let Some(post_r) = self.gfx.post_renderer.as_mut()
+        {
+            crate::theme::dev_config::DevConfig::with(|dev| {
+                if deferred_nuke_trails
+                    && !nuke_trails_drawn
+                    && let Some(movers) = self.gfx.mover_renderer.as_ref()
+                {
+                    let globals = crate::render::gpu::MoverGlobals {
+                        camera_pos: [self.input.camera_x, self.input.camera_y],
+                        zoom: self.input.camera_zoom,
+                        sprite_count: 0,
+                        screen_size: [self.input.screen_w, self.input.screen_h],
+                        trail_count: 0,
+                        time: crate::render::world::movers::trail_clock(),
+                        shader_params: dev.shader_params,
+                    };
+                    movers.draw_deferred_nukes(
+                        &mut render_ctx.command_encoder,
+                        post_r.scene_view(),
+                        globals,
+                    );
+                    nuke_trails_drawn = true;
+                }
+                post_passes = post_r.draw(
+                    &mut render_ctx.command_encoder,
+                    frame.texture_view(),
+                    post_time,
+                    is_tabletop,
+                    dev.shader_params,
+                );
+            });
         }
         if deferred_nuke_trails && !nuke_trails_drawn {
             crate::theme::dev_config::DevConfig::with(|dev| {
@@ -765,7 +842,8 @@ impl SowApp {
                 } else {
                     0
                 }
-                + u32::from(deferred_nuke_trails);
+                + u32::from(deferred_nuke_trails)
+                + post_passes;
             crate::diag::record_gpu_frame_stats(crate::diag::GpuFrameStats {
                 text_instances,
                 text_bytes,

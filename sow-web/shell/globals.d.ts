@@ -89,7 +89,12 @@ declare global {
         SOW_INITIAL_LOADER_READY?: boolean;
         SOW_loadArabicFont: () => Promise<void>;
         SOW_ARABIC_FONT?: ArrayBuffer;
-        SOW_TEXT_ATLASES?: { text: ImageBitmap; buildings: ImageBitmap; badges: ImageBitmap };
+        SOW_TEXT_ATLASES?: {
+            text: ImageBitmap;
+            buildings: ImageBitmap;
+            badges: ImageBitmap;
+            units: [ImageBitmap, ImageBitmap, ImageBitmap];
+        };
         SOW_leaderArtUrl: (slug: string, variant?: string) => string;
         SOW_prepareLeaderArt: (slug: string, priority?: string, menuBackdrop?: boolean) => Promise<boolean>;
         SOW_warmLeaderArt: (slugs: string[]) => void;

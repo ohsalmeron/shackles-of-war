@@ -2,7 +2,7 @@ use crate::context::RenderContext;
 use crate::text::msdf::{FontAtlas, MsdfChar};
 use crate::text::texture::{AvatarAtlasTexture, FontAtlasTexture, TextAtlasImages};
 use crate::text::types::{
-    BuildingMarkerInstance, BuildingMarkerShape, KIND_BUILDING_GLOW, KIND_BUILDING_MARKER,
+    BuildingMarkerInstance, BuildingMarkerShape, KIND_ARC, KIND_BUILDING_GLOW, KIND_BUILDING_MARKER,
     KIND_BUILDING_OUTLINE, KIND_BUILDING_SPRITE, KIND_CROSS, KIND_DISC, KIND_GLYPH, KIND_ICON,
     KIND_LANDING_BEACON, KIND_ORDER_LINE, KIND_ORDER_PING, KIND_PROGRESS_BAR, KIND_RANGE_FIELD,
     KIND_RECT, KIND_RING, KIND_ROUNDED_RECT, KIND_ROUTE, KIND_ROUTE_JUNCTION, KIND_SELECTION_RING,
@@ -688,7 +688,7 @@ impl TextRenderer {
         let text_vertex_layout = <TextInstanceGpu as gpu::Vertex>::layout();
         let blend = gpu::BlendState {
             color: gpu::BlendComponent {
-                src_factor: gpu::BlendFactor::SrcAlpha,
+                src_factor: gpu::BlendFactor::One,
                 dst_factor: gpu::BlendFactor::OneMinusSrcAlpha,
                 operation: gpu::BlendOperation::Add,
             },
@@ -1185,6 +1185,36 @@ impl TextRenderer {
         });
     }
 
+    /// Progress ring in one quad: a `track` band `thickness` wide, inward from `radius`, with
+    /// `progress` (0–1) painted in `color` along its middle, clockwise from 12 o'clock and `rim`
+    /// short of both edges. All lengths are physical pixels.
+    #[allow(clippy::too_many_arguments)]
+    pub fn push_progress_ring(
+        &mut self,
+        center: [f32; 2],
+        radius: f32,
+        thickness: f32,
+        rim: f32,
+        progress: f32,
+        color: [f32; 4],
+        track: [f32; 4],
+    ) {
+        let (screen_pos, size, content_rect) = ring_geometry(center, radius);
+        self.push_inst(TextInstanceGpu {
+            screen_pos,
+            size,
+            uv_rect: [progress.clamp(0.0, 1.0), 0.0, 0.0, 0.0],
+            content_rect,
+            color,
+            outline_color: track,
+            face_dilate: 0.0,
+            outline_thickness: thickness,
+            underlay_offset_y: rim,
+            underlay_softness: 0.0,
+            kind: KIND_ARC,
+        });
+    }
+
     /// Ground area of influence (city build area, tower or SAM range, blocked area).
     /// The quad is padded for the rim bloom; the circle maps to `content_rect`.
     pub fn push_range_field(&mut self, field: RangeField) {
@@ -1576,20 +1606,6 @@ impl TextRenderer {
             underlay_softness: marker.icon_uv[1],
             kind: KIND_BUILDING_MARKER,
         });
-    }
-
-    /// Leave only the lower `power` (0–1) of a queued building in color, the rest drained: a
-    /// captured building that pays less for now.
-    pub fn set_building_power(&mut self, instance: usize, power: f32) {
-        let Some(sprite) = self.upload_instances.get_mut(instance) else {
-            return;
-        };
-        let drained = 1.0 - power.clamp(0.0, 1.0);
-        if sprite.kind == KIND_BUILDING_SPRITE {
-            sprite.content_rect[0] = drained;
-        } else if sprite.kind == KIND_BUILDING_MARKER && sprite.outline_color[3] <= 0.0 {
-            sprite.outline_color[3] = -drained;
-        }
     }
 
     /// Retain the atlas geometry already queued for a visible world building.
@@ -2003,11 +2019,18 @@ impl TextRenderer {
         sf: f32,
         focused: bool,
         reduced_motion: bool,
+        maritime: bool,
     ) {
+        let sf = sf.max(0.5);
+        let pad = 5.0 * sf;
         let size = [size[0].max(0.0), size[1].max(0.0)];
+        let quad_size = [size[0] + pad * 2.0, size[1] + pad * 2.0];
         self.push_inst(TextInstanceGpu {
-            screen_pos: [center[0] - size[0] * 0.5, center[1] - size[1] * 0.5],
-            size,
+            screen_pos: [
+                center[0] - quad_size[0] * 0.5,
+                center[1] - quad_size[1] * 0.5,
+            ],
+            size: quad_size,
             uv_rect: [
                 if progress.is_finite() {
                     progress.clamp(0.0, 1.0)
@@ -2021,8 +2044,8 @@ impl TextRenderer {
             content_rect: track_uv,
             color: accent_color,
             outline_color: [0.0; 4],
-            face_dilate: sf.max(0.5),
-            outline_thickness: 0.0,
+            face_dilate: sf,
+            outline_thickness: if maritime { 1.0 } else { 0.0 },
             underlay_offset_y: if focused { 1.0 } else { 0.0 },
             underlay_softness: if reduced_motion { 1.0 } else { 0.0 },
             kind: KIND_PROGRESS_BAR,

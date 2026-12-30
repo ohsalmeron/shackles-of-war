@@ -240,6 +240,18 @@ lossless = false
 max_bytes = 1572864
 recipe_version = 5
 
+[profiles.atlas_units]
+format = "webp"
+max_width = 1024
+max_height = 3584
+quality = 74
+alpha = "preserve"
+alpha_quality = 82
+resample = "mitchell"
+lossless = false
+max_bytes = 1200000
+recipe_version = 1
+
 [profiles.atlas_badges]
 format = "webp"
 max_width = 1728
