@@ -1095,11 +1095,19 @@ pub fn parse_catalog(data: &[u8]) -> Result<MapCatalog, MapFileError> {
 
 /// Build catalog from map folder keys and parsed headers.
 /// Frequency comes from the folder's `info.toml` (written by sow-tools).
+/// A map without its baked terrain and water is left out: `load_map_from_payload` refuses
+/// it, so a listed one could be picked for a room whose match can never start.
 pub fn catalog_from_headers(
     items: impl IntoIterator<Item = (String, MapHeader, u32)>,
 ) -> MapCatalog {
     let mut entries: Vec<MapCatalogEntry> = items
         .into_iter()
+        .filter(|(key, h, _)| {
+            if h.bake_record.is_none() {
+                log::warn!("Map {key} left out of the catalog: no baked terrain and water");
+            }
+            h.bake_record.is_some()
+        })
         .map(|(key, h, frequency)| MapCatalogEntry {
             key,
             display_name: h.display_name,

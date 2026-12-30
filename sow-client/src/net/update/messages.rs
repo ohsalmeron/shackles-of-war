@@ -501,8 +501,11 @@ impl SowApp {
                             crate::web_menu::wake_event_loop_after(500);
                             break;
                         }
+                        // Only a room the player was already in can lose its host. A first try
+                        // still has its start time; JoinAck takes it.
                         let reconnect_failed = self.ui.app.main_menu_state.is_waiting
-                            && self.ui.app.main_menu_state.pending_join_lobby_id.is_some();
+                            && self.ui.app.main_menu_state.pending_join_lobby_id.is_some()
+                            && self.portal_join_started_at.is_none();
                         self.ui.app.main_menu_state.ranked_matchup = None;
                         let reason_category = match fail.reason.as_str() {
                             "VERSION_MISMATCH" => "version_mismatch",

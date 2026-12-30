@@ -363,7 +363,9 @@ impl SowApp {
             }
         }
 
-        let allow_ws_spawn = self.wasm_doc_was_visible;
+        // A hidden tab reopens the menu connection when the player comes back. A match does
+        // not wait that long: without a connection the relay gives up the player's seat.
+        let allow_ws_spawn = self.wasm_doc_was_visible || self.ws_on_relay();
 
         if allow_ws_spawn
             && !self.finished_relay_match()

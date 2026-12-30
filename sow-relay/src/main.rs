@@ -1429,8 +1429,10 @@ async fn tick_task(
                             .is_some_and(|connected_at: Instant| connected_at.elapsed() >= LEGACY_CLIENT_PROBE);
                     let entry_expired = match_started.elapsed() >= MATCH_ENTRY_GRACE;
                     // An admitted casual client can still leave explicitly before its first turn.
+                    // One that is still loading keeps its match: a browser does not draw a hidden
+                    // tab, so its loader finishes when the player comes back.
                     if tracked && (end_requested || (ranked && already_finalized)
-                        || (entry_expired && !all_ready && (ranked || ready == 0) && !legacy_fallback))
+                        || (entry_expired && !all_ready && (ranked || clients.is_empty()) && !legacy_fallback))
                     {
                         // Close admission under the same lock used by ticket validation.
                         state.closing.store(true, Ordering::Release);

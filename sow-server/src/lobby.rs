@@ -564,6 +564,10 @@ fn spawn_waiting_lobby(
             c.map_width = entry.width;
             c.map_height = entry.height;
             c.map_name = entry.key.clone();
+        } else if !crate::map_catalog::entries().is_empty() {
+            // Its match could never be registered, so the room would close at Start.
+            log::warn!("[LOBBY] Custom room refused: no map '{}' here", c.map_name);
+            return Err("Unknown map");
         }
         (c, entry)
     } else {
@@ -928,6 +932,15 @@ pub fn ranked_human_pair(
     None
 }
 
+/// The seat a person takes in a full Custom room: the last ghost to arrive.
+/// Ghosts fill a listed room in seconds, so a click on a nearly full room can
+/// reach a full one; without this it was refused.
+fn ghost_seat(lobby: &ServerLobby) -> Option<usize> {
+    (lobby.kind == LobbyKind::Custom)
+        .then(|| lobby.players.iter().rposition(|p| p.is_internal_bot))
+        .flatten()
+}
+
 fn resolve_join_target(
     requested: Option<u64>,
     games: &[ServerLobby],
@@ -939,7 +952,7 @@ fn resolve_join_target(
                 && g.kind != LobbyKind::Ranked1v1
                 && (allow_ranked_ffa || g.kind != LobbyKind::RankedFFA)
                 && g.joinable()
-                && g.players.len() < g.config.max_players as usize
+                && (g.players.len() < g.config.max_players as usize || ghost_seat(g).is_some())
         }) {
             return Some(id);
         }
@@ -1236,6 +1249,12 @@ fn join_player_inner(
         ));
     }
 
+    if lobby.players.len() >= max
+        && let Some(seat) = ghost_seat(lobby)
+    {
+        let ghost = lobby.players.remove(seat);
+        lobby.ready_players.remove(&ghost.player_id);
+    }
     if lobby.players.len() >= max {
         log::warn!(
             "[JOIN] {} tried to join lobby {} but it is full ({}/{})",
@@ -1590,8 +1609,14 @@ pub fn master_tick(
     }
     promote_countdown(games, draining);
 
+    static SYNC_TICK: AtomicU64 = AtomicU64::new(0);
+    let tick = SYNC_TICK.fetch_add(1, Ordering::Relaxed);
     for lobby in games.iter() {
-        sync_host_lobby_to_members(lobby);
+        // A sync carries every name, and each one redraws the member's waiting room. Up to
+        // 100 players it goes out every tick; a room of 1,024 sends about one per second.
+        if tick % (1 + lobby.players.len() as u64 / 100) == 0 {
+            sync_host_lobby_to_members(lobby);
+        }
     }
 
     let mut i = 0;
@@ -1757,7 +1782,8 @@ fn lobby_info(g: &ServerLobby, players: Vec<sow_core::protocol::LobbyPlayerSyncS
 }
 
 /// All joinable lobbies (Matchmaking or Custom) push roster/timer updates to all members.
-/// Called every tick so all players see joiners and countdown in real time.
+/// `master_tick` calls it at the pace the roster size allows, so all players see joiners
+/// and countdown in real time.
 pub fn sync_host_lobby_to_members(lobby: &ServerLobby) {
     if !lobby.joinable() || lobby.players.iter().all(|p| p.is_internal_bot) {
         return;
