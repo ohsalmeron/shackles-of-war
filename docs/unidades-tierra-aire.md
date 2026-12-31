@@ -83,7 +83,7 @@ El rastro es lo que da vida al ejército sin simular a nadie: un solo ejército 
 ### Costo
 
 - La simulación sigue en casillas enteras y es igual para todos. Lo suave vive en el cliente.
-- Como mucho son 8 ejércitos y 6 aviones por jugador: con 128 jugadores, menos de 1,800 unidades. El movimiento nuevo mueve 5,000 en ≈ 1 ms por tick (medido en WASM en PC; falta teléfono).
+- Como mucho son 8 ejércitos y 6 aviones por jugador: con 128 jugadores, menos de 1,800 unidades. El movimiento nuevo mueve 3,000 en ≈ 1 ms por tick (medido en WASM en PC; falta teléfono).
 - Conquistar sale más barato que hoy: se revisa el frente de cada ejército, no toda la frontera.
 
 ## Arte

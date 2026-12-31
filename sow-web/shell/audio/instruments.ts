@@ -1375,6 +1375,35 @@ export function playLuteStrum(
     }
 }
 
+/**
+ * Shared "something good happened" phrase for rewards and buildings: a rolled lute
+ * chord with a quiet harp doubling each note. Plucked only, never horns or strings.
+ */
+export function playPluckedRise(
+    v: VoiceRenderCtx,
+    notes: readonly number[],
+    opt: { delay?: number; stepSec?: number; gain: number; decay?: number },
+): void {
+    const baseDelay = opt.delay ?? 0;
+    const step = opt.stepSec ?? 0.058;
+    const decay = opt.decay ?? 0.6;
+    const lastIdx = Math.max(1, notes.length - 1);
+    for (let i = 0; i < notes.length; i++) {
+        const u = i / lastIdx;
+        const delay = baseDelay + i * step;
+        const pan = -0.26 + 0.52 * u;
+        playLutePluck(v, { freq: notes[i], delay, decay: decay + u * 0.24, gain: opt.gain, pan, hall: true });
+        playHarpPluck(v, {
+            freq: notes[i],
+            delay: delay + 0.006,
+            decay: decay + u * 0.34,
+            gain: opt.gain * 0.5,
+            pan: -pan,
+            shimmerSend: 0.3,
+        });
+    }
+}
+
 // ── 23. Medieval Blacksmith Anvil & Oak Craft ────────────────────────────────
 
 export interface AnvilCraftOptions {

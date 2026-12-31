@@ -8,6 +8,12 @@ import {
     vary,
 } from "./dsp.ts";
 import { VoiceBudgetGate } from "./engine.ts";
+import {
+    renderNavalImpactPcm,
+    renderNavalShotPcm,
+    renderNavalSinkPcm,
+    renderSamInterceptPcm,
+} from "./naval_sam_fx.ts";
 import { CATEGORY_VOICE_BUDGET, CUE_REGISTRY, MAX_TOTAL_VOICES, MAX_VOICE_LOAD } from "./registry.ts";
 import {
     createStereoPair,
@@ -218,6 +224,43 @@ describe("AudioResourceBank Seamless Loops & Transient Starts", () => {
         }
         for (const buf of [...bank.timpaniHit, bank.anvilStrike]) {
             expect(Math.abs(buf.getChannelData(0)[0])).toBeLessThan(0.01);
+        }
+    });
+});
+
+describe("Layered Stereo Naval & SAM SFX", () => {
+    it("renders finite, non-silent, stereo-decorrelated PCM within safe peak bounds", () => {
+        const cases = [
+            { name: "NavalShot", pcm: renderNavalShotPcm(), scale: CUE_REGISTRY[AudioCue.NavalShot].gain * 0.85, minRmsDb: -32, maxRmsDb: -24, maxPeakDb: -12 },
+            { name: "NavalImpact", pcm: renderNavalImpactPcm(), scale: CUE_REGISTRY[AudioCue.NavalImpact].gain * 0.85, minRmsDb: -31, maxRmsDb: -23, maxPeakDb: -11 },
+            { name: "NavalSink", pcm: renderNavalSinkPcm(), scale: CUE_REGISTRY[AudioCue.NavalSink].gain * 0.9, minRmsDb: -28, maxRmsDb: -19, maxPeakDb: -8 },
+            { name: "SamIntercept:Atom", pcm: renderSamInterceptPcm(0), scale: CUE_REGISTRY[AudioCue.SamIntercept].gain * 0.9, minRmsDb: -28, maxRmsDb: -20, maxPeakDb: -8 },
+            { name: "SamIntercept:Hydrogen", pcm: renderSamInterceptPcm(1), scale: CUE_REGISTRY[AudioCue.SamIntercept].gain * 0.9, minRmsDb: -27, maxRmsDb: -19, maxPeakDb: -8 },
+            { name: "SamIntercept:MIRV", pcm: renderSamInterceptPcm(2), scale: CUE_REGISTRY[AudioCue.SamIntercept].gain * 0.9, minRmsDb: -31, maxRmsDb: -23, maxPeakDb: -8.5 },
+        ];
+        for (const c of cases) {
+            const { left, right } = c.pcm;
+            expect(left.length).toBe(right.length);
+            expect(left.length).toBeGreaterThan(0);
+            let sq = 0;
+            let peak = 0;
+            let diff = 0;
+            for (let i = 0; i < left.length; i++) {
+                expect(Number.isFinite(left[i])).toBe(true);
+                expect(Number.isFinite(right[i])).toBe(true);
+                const l = left[i] * c.scale;
+                const r = right[i] * c.scale;
+                sq += (l * l + r * r) * 0.5;
+                peak = Math.max(peak, Math.abs(l), Math.abs(r));
+                diff += Math.abs(l - r);
+            }
+            const rmsDb = 20 * Math.log10(Math.sqrt(sq / left.length) + 1e-12);
+            const peakDb = 20 * Math.log10(peak + 1e-12);
+            expect(peak).toBeLessThanOrEqual(0.98);
+            expect(diff).toBeGreaterThan(1e-2);
+            expect(rmsDb).toBeGreaterThanOrEqual(c.minRmsDb);
+            expect(rmsDb).toBeLessThanOrEqual(c.maxRmsDb);
+            expect(peakDb).toBeLessThanOrEqual(c.maxPeakDb);
         }
     });
 });

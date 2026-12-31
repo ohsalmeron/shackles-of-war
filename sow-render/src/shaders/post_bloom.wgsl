@@ -71,8 +71,7 @@ fn soft_threshold(color: vec3<f32>) -> vec3<f32> {
     let knee = max(bloom.knee, 0.02);
     let thr = bloom.threshold;
     let weight = smoothstep(thr - knee, thr + knee, br);
-    let excess = max(br - thr + knee, 0.0) / max(1.0 - thr + knee, 0.15);
-    return max(color * weight * clamp(0.65 + excess * 0.95, 0.0, 2.2), vec3<f32>(0.0));
+    return max(color * weight, vec3<f32>(0.0));
 }
 
 @fragment

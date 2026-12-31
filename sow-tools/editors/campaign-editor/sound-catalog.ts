@@ -266,21 +266,21 @@ const CUE_META: Partial<Record<AudioCueId, RawCueMeta>> = {
     defaultIntensity: 0.8,
   },
   [AudioCue.NavalShot]: {
-    description: "Disparo de cañón de buque de guerra en combate naval.",
+    description: "Disparo naval estéreo de 4 capas (cierre metálico, retroceso grave, estruendo de boca y eco sobre agua).",
     recipeFile: "recipes/naval.ts",
     defaultIntensity: 0.75,
     burstIntervalMs: 210,
     burstCount: 4,
   },
   [AudioCue.NavalImpact]: {
-    description: "Impacto de artillería naval en agua o casco enemigo.",
+    description: "Impacto naval estéreo de 4 capas (casco metálico/madera, golpe grave, columna de agua y metralla).",
     recipeFile: "recipes/naval.ts",
     defaultIntensity: 0.75,
     burstIntervalMs: 240,
     burstCount: 4,
   },
   [AudioCue.NavalSink]: {
-    description: "Hundimiento de un buque en batalla naval.",
+    description: "Hundimiento naval estéreo de 4 capas (doble brecha, crujido de casco/astillas, zambullida y presión submarina).",
     recipeFile: "recipes/naval.ts",
     defaultIntensity: 0.85,
     variants: [
@@ -407,7 +407,7 @@ const CUE_META: Partial<Record<AudioCueId, RawCueMeta>> = {
     defaultIntensity: 0.85,
   },
   [AudioCue.SamIntercept]: {
-    description: "Intercepción aérea exitosa de un misil entrante por lanzador SAM.",
+    description: "Intercepción SAM estéreo de 4 capas (chasquido de proximidad, onda de choque, metralla y cola atmosférica; Atom/Hydrogen/MIRV).",
     recipeFile: "recipes/nukes.ts",
     defaultIntensity: 0.8,
   },

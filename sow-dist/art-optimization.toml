@@ -81,70 +81,70 @@ recipe_version = 1
 
 [profiles.fullbleed_wide]
 format = "webp"
-max_width = 1280
-max_height = 720
-quality = 75
+max_width = 1600
+max_height = 900
+quality = 82
 alpha = "strip"
 resample = "lanczos"
 lossless = false
-max_bytes = 350000
-recipe_version = 3
+max_bytes = 450000
+recipe_version = 4
 
 [profiles.fullbleed_tall]
 format = "webp"
-max_width = 720
-max_height = 1280
-quality = 75
+max_width = 900
+max_height = 1600
+quality = 82
 alpha = "strip"
 resample = "lanczos"
 lossless = false
-max_bytes = 350000
-recipe_version = 3
+max_bytes = 450000
+recipe_version = 4
 
-# CrazyGames hero scenes: between the web (1280x720) and Poki (800x450) sizes.
+# CrazyGames hero scenes: between the web (1600x900) and Poki (960x540) sizes.
 [profiles.cg_leader_wide]
 format = "webp"
-max_width = 960
-max_height = 540
-quality = 58
+max_width = 1152
+max_height = 648
+quality = 70
 alpha = "strip"
-resample = "mitchell"
+resample = "lanczos"
 lossless = false
-max_bytes = 200000
-recipe_version = 2
+max_bytes = 260000
+recipe_version = 3
 
 [profiles.cg_leader_tall]
 format = "webp"
-max_width = 540
-max_height = 960
-quality = 58
+max_width = 648
+max_height = 1152
+quality = 70
 alpha = "strip"
-resample = "mitchell"
+resample = "lanczos"
 lossless = false
-max_bytes = 200000
-recipe_version = 2
+max_bytes = 260000
+recipe_version = 3
 
 [profiles.poki_leader_wide]
 format = "webp"
-max_width = 800
-max_height = 450
-quality = 68
+max_width = 960
+max_height = 540
+quality = 74
 alpha = "strip"
-resample = "mitchell"
+resample = "lanczos"
 lossless = false
-max_bytes = 220000
-recipe_version = 3
+max_bytes = 260000
+recipe_version = 4
 
 [profiles.poki_leader_tall]
 format = "webp"
-max_width = 450
-max_height = 800
-quality = 68
+max_width = 540
+max_height = 960
+quality = 74
 alpha = "strip"
-resample = "mitchell"
+resample = "lanczos"
 lossless = false
-max_bytes = 220000
-recipe_version = 3
+max_bytes = 260000
+recipe_version = 4
 
 [profiles.site_still_wide]
 format = "webp"

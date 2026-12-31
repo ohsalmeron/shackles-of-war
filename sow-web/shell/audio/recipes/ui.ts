@@ -5,10 +5,8 @@
  *   - Buttons & controls feel physical: carved rosewood, polished marble, and
  *     machined brass latches with bouncy pitch springs — ZERO raw NES beeps.
  *   - Navigation & drawers glide with stereo Haas parchment/velvet whooshes.
- *   - Rewards, unlocks, store purchases, and celebration counters unleash the
- *     signature golden dopamine stack: Karplus-Strong harp glissandos, glassy
- *     celesta D Major9 chords, and physical gold coin cascades blooming into
- *     the 1.65 s `casinoHallIR` shimmer reverb.
+ *   - Rewards and achievements speak the same language as buildings: a material
+ *     tap plus `playPluckedRise` (lute and harp). No horns, synth strings or coins.
  */
 
 import {
@@ -27,6 +25,7 @@ import {
     playHarpPluck,
     playLutePluck,
     playLuteStrum,
+    playPluckedRise,
     playSteelImpact,
     playStereoWhoosh,
     playStringSwell,
@@ -217,7 +216,7 @@ export function synthUiModalClose(v: VoiceRenderCtx, t: CueTrigger): void {
     });
 }
 
-/** `UiRadialOpen` — Clean compass unfold: silky stereo air + twin wood detents + low-sparkle chime. */
+/** `UiRadialOpen` — Clean compass unfold: silky stereo air + twin wood detents + one harp note. */
 export function synthUiRadialOpen(v: VoiceRenderCtx, _t: CueTrigger): void {
     playStereoWhoosh(v, { direction: 1, decay: 0.12, gain: 0.22, bright: true });
     playBuffer(v, {
@@ -238,17 +237,10 @@ export function synthUiRadialOpen(v: VoiceRenderCtx, _t: CueTrigger): void {
         pan: 0.24,
         shimmerSend: 0.16,
     });
-    playCasinoChime(v, {
-        freq: 739.99,
-        delay: 0.028,
-        decay: 0.18,
-        gain: 0.14,
-        sparkle: 0.2,
-        shimmerSend: 0.3,
-    });
+    playHarpPluck(v, { freq: 587.33, delay: 0.028, decay: 0.28, gain: 0.13, shimmerSend: 0.28 });
 }
 
-/** `UiRadialClose` — Clean cushioned retract: reverse air + soft leather seal + subtle low-sparkle ping. */
+/** `UiRadialClose` — Clean cushioned retract: reverse air + soft leather seal + one low harp note. */
 export function synthUiRadialClose(v: VoiceRenderCtx, _t: CueTrigger): void {
     playStereoWhoosh(v, { direction: -1, decay: 0.11, gain: 0.18, bright: false });
     playBuffer(v, {
@@ -260,14 +252,7 @@ export function synthUiRadialClose(v: VoiceRenderCtx, _t: CueTrigger): void {
         filterType: "lowpass",
         filterFreq: 2200,
     });
-    playCasinoChime(v, {
-        freq: 587.33,
-        delay: 0.016,
-        decay: 0.14,
-        gain: 0.11,
-        sparkle: 0.16,
-        shimmerSend: 0.22,
-    });
+    playHarpPluck(v, { freq: 440.0, delay: 0.016, decay: 0.22, gain: 0.1, shimmerSend: 0.22 });
 }
 
 /** `UiSliderTick` — Tactile marimba/wood detent climbing musically along D Major9 (`intensity` ∈ [0..1]). */
@@ -498,135 +483,26 @@ export function synthUiCampaignStep(v: VoiceRenderCtx, _t: CueTrigger): void {
 }
 
 /**
- * `UiCelebrationFanfare` — Civilization Tech / Wonder Ceremony: kettle-drum roll,
- * wooden lute flourish, warm orchestral strings, noble horn, and abbey bronze bells.
+ * `UiCelebrationFanfare` — Reward or achievement claimed: stone seat, one soft kettle
+ * drum, the plucked rise that buildings share, and a low bell under the last note.
  */
 export function synthUiCelebrationFanfare(v: VoiceRenderCtx, _t: CueTrigger): void {
-    playBuffer(v, {
-        buffer: v.bank.leatherSnap,
-        rate: 1.06,
-        decay: 0.08,
-        gain: 0.24,
-        filterType: "highpass",
-        filterFreq: 200,
-        shimmerSend: 0.18,
-    });
-    playStereoWhoosh(v, { direction: 1, decay: 0.22, gain: 0.2, bright: false });
-    playTimpani(v, { freq: 146.83, heavy: false, roll: true, decay: 0.92, gain: 0.44 });
-
-    playLuteStrum(v, [293.66, 369.99, 440.0, 587.33, 739.99], {
-        delay: 0.02,
-        stepSec: 0.038,
-        gain: 0.28,
-        decay: 0.85,
-        panStart: -0.48,
-        panEnd: 0.48,
-        hall: true,
-    });
-    playStringSwell(v, [293.66, 440.0, 587.33, 739.99], {
-        delay: 0.13,
-        attack: 0.07,
-        hold: 0.12,
-        decay: 0.88,
-        gain: 0.28,
-        brightness: 1.14,
-        goldenHall: true,
-    });
-    playWarHorn(v, {
-        freq: 293.66,
-        delay: 0.14,
-        attack: 0.035,
-        hold: 0.09,
-        decay: 0.68,
-        gain: 0.28,
-        warmth: 0.88,
-        hall: true,
-    });
-    playBronzeBell(v, {
-        freq: 440.0,
-        delay: 0.18,
-        decay: 1.15,
-        gain: 0.18,
-        pan: -0.24,
-        hall: true,
-        bright: 0.92,
-    });
-    playBronzeBell(v, {
-        freq: 587.33,
-        delay: 0.25,
-        decay: 1.25,
-        gain: 0.2,
-        pan: 0.24,
-        hall: true,
-        bright: 0.95,
-    });
+    playTactilePop(v, { material: "stone", pitch: 0.94, popBend: 1.1, gain: 0.34, shimmerSend: 0.1 });
+    playTimpani(v, { freq: 146.83, delay: 0.004, decay: 0.7, gain: 0.3 });
+    playPluckedRise(v, [293.66, 440.0, 587.33, 739.99], { delay: 0.03, stepSec: 0.072, gain: 0.33, decay: 0.8 });
+    playBronzeBell(v, { freq: 293.66, delay: 0.246, decay: 1.2, gain: 0.12, hall: true, bright: 0.7 });
 }
 
-/** `UiCelebrationFly` — Parchment glide + warm string dyad + airy ascending lute notes. */
+/** `UiCelebrationFly` — Cloth glide + one soft harp note. */
 export function synthUiCelebrationFly(v: VoiceRenderCtx, _t: CueTrigger): void {
-    playBuffer(v, {
-        buffer: v.bank.leatherSnap,
-        rate: vary(v.rng, 1.14, 0.04),
-        decay: 0.055,
-        gain: 0.2,
-        filterType: "highpass",
-        filterFreq: 260,
-        shimmerSend: 0.16,
-    });
-    playStereoWhoosh(v, { direction: 1, delay: 0.004, decay: 0.18, gain: 0.2, bright: false });
-    playStringSwell(v, [440.0, 659.25], {
-        delay: 0.008,
-        attack: 0.028,
-        hold: 0.02,
-        decay: 0.24,
-        gain: 0.18,
-        brightness: 1.1,
-        goldenHall: true,
-    });
-    playLuteStrum(v, [440.0, 587.33], {
-        delay: 0.012,
-        stepSec: 0.042,
-        gain: 0.22,
-        decay: 0.42,
-        hall: true,
-    });
+    playStereoWhoosh(v, { direction: 1, decay: 0.16, gain: 0.16, bright: false });
+    playHarpPluck(v, { freq: 440.0, delay: 0.012, decay: 0.4, gain: 0.26, shimmerSend: 0.3 });
 }
 
-/** `UiCelebrationImpact` — Soft felt seal + warm string bloom + single cast bronze bell + lute anchor. */
+/** `UiCelebrationImpact` — Wood tap + short two-note plucked rise. */
 export function synthUiCelebrationImpact(v: VoiceRenderCtx, _t: CueTrigger): void {
-    playBuffer(v, {
-        buffer: v.bank.leatherSnap,
-        rate: vary(v.rng, 1.06, 0.04),
-        decay: 0.065,
-        gain: 0.24,
-        filterType: "highpass",
-        filterFreq: 220,
-        shimmerSend: 0.16,
-    });
-    playStringSwell(v, [587.33, 880.0], {
-        delay: 0.008,
-        attack: 0.025,
-        hold: 0.02,
-        decay: 0.26,
-        gain: 0.18,
-        brightness: 1.12,
-        goldenHall: true,
-    });
-    playBronzeBell(v, {
-        freq: 587.33,
-        delay: 0.012,
-        decay: 0.55,
-        gain: 0.2,
-        hall: true,
-        bright: 0.92,
-    });
-    playLutePluck(v, {
-        freq: 587.33,
-        delay: 0.01,
-        decay: 0.38,
-        gain: 0.16,
-        hall: true,
-    });
+    playTactilePop(v, { material: "wood", pitch: 1.0, popBend: 1.12, gain: 0.3, shimmerSend: 0.1 });
+    playPluckedRise(v, [440.0, 587.33], { delay: 0.008, stepSec: 0.05, gain: 0.22, decay: 0.46 });
 }
 
 // ── Subtle AAA Menu, Battle & Hero Micro-Interactions (60–65) ────────────────

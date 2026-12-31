@@ -491,11 +491,68 @@ export function renderStatusIcon(
 }
 
 
+const UNIT_ATLAS_COLS = 8;
+const UNIT_ATLAS_ROWS = 28;
+// SE 3/4 view reads bow, broadside, and sails clearly at small HUD sizes.
+const UNIT_ATLAS_FACING_COL = 3;
+// Matches `MoverSpriteId::Warship::row(era)` = SHIP_ERAS * 2 + era (rows 16..23).
+const UNIT_ATLAS_WARSHIP_BASE_ROW = 16;
+
+export function clampUnitEraIndex(eraIndex?: number | null): number {
+  return Math.max(0, Math.min(7, Math.trunc(Number(eraIndex) || 0)));
+}
+
+export function unitAtlasPosition(name: string, eraIndex?: number | null): string | null {
+  if (name !== "warship") return null;
+  const row = UNIT_ATLAS_WARSHIP_BASE_ROW + clampUnitEraIndex(eraIndex);
+  const posX = ((UNIT_ATLAS_FACING_COL * 100) / (UNIT_ATLAS_COLS - 1)).toFixed(4);
+  const posY = ((row * 100) / (UNIT_ATLAS_ROWS - 1)).toFixed(4);
+  return posX + "% " + posY + "%";
+}
+
+export function syncUnitAtlasIcons(
+  container: ParentNode | null | undefined,
+  eraIndex?: number | null,
+): void {
+  if (!container) return;
+  const era = clampUnitEraIndex(eraIndex);
+  const eraStr = String(era);
+  container.querySelectorAll<HTMLElement>("[data-unit-atlas]").forEach((el) => {
+    if (el.dataset.unitEra === eraStr) return;
+    const pos = unitAtlasPosition(el.dataset.unitAtlas || "", era);
+    if (!pos) return;
+    el.dataset.unitEra = eraStr;
+    el.style.backgroundPosition = pos;
+  });
+}
+
 export function renderUnitIcon(
   name: string,
   cls = "sow-hud__building-icon",
   resolveAsset: AssetResolver = defaultAssetResolver,
+  eraIndex?: number | null,
 ): string {
+  const pos = unitAtlasPosition(name, eraIndex);
+  if (pos) {
+    const era = clampUnitEraIndex(eraIndex);
+    return (
+      '<span class="' +
+      cls +
+      ' is-pixel-art" data-unit-atlas="' +
+      escapeAttr(name) +
+      '" data-unit-era="' +
+      era +
+      '" style="background-image:url(&quot;' +
+      escapeAttr(resolveAsset("gameplay/units/atlas.webp")) +
+      '&quot;);background-size:' +
+      UNIT_ATLAS_COLS * 100 +
+      "% " +
+      UNIT_ATLAS_ROWS * 100 +
+      '%;background-repeat:no-repeat;background-position:' +
+      pos +
+      ';" aria-hidden="true"></span>'
+    );
+  }
   return (
     '<span class="' +
     cls +

@@ -5,6 +5,7 @@
  */
 import { prewarmDeploySteps } from "./deploy_orchestra.ts";
 import { primeAttackFire } from "./fire_fx.ts";
+import { prewarmNavalSamSteps } from "./naval_sam_fx.ts";
 import { prewarmNukeSteps } from "./nuke_fx.ts";
 import { prewarmWaterSteps } from "./water_fx.ts";
 import { prewarmWildernessSteps } from "./wilderness_fx.ts";
@@ -59,6 +60,7 @@ export function startAudioPrewarm(ctx: AudioContext, isMobile: boolean): void {
         prewarmWildernessSteps(ctx, isMobile),
         primeFireStep(),
         prewarmWaterSteps(ctx, isMobile),
+        prewarmNavalSamSteps(ctx, isMobile),
         prewarmNukeSteps(ctx, isMobile),
     );
     schedulePump();

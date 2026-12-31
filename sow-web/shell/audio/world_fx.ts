@@ -10,6 +10,12 @@ import {
     finalizePcm,
     type StereoPcm,
 } from "./modal_kit.ts";
+import {
+    playNavalImpactFx,
+    playNavalShotFx,
+    playNavalSinkFx,
+    playSamInterceptFx,
+} from "./naval_sam_fx.ts";
 import { playNukeImpactFx } from "./nuke_fx.ts";
 import { playWaterSplash } from "./water_fx.ts";
 import {
@@ -173,29 +179,6 @@ function renderWarshipSpawned(): StereoPcm {
     return finalizePcm(left, right, 0.48, 0.06);
 }
 
-function renderNavalShot(): StereoPcm {
-    const { left, right, length } = createStereo(0.32);
-    addSubDrop(left, right, length, 138, 46, 20, 9.8, 0.64, 1.5, 0.18);
-    addNoise(left, right, length, 640, 420, 22, 0.34, 0, 5603, 0, 0.002);
-    addNoise(left, right, length, 1950, 820, 34, 0.18, 0, 5609, 0.004, 0.001);
-    return finalizePcm(left, right, 0.64, 0.045);
-}
-
-function renderNavalImpact(): StereoPcm {
-    const { left, right, length } = createStereo(0.36);
-    addSubDrop(left, right, length, 108, 44, 16, 8.2, 0.56, 1.5, 0.14);
-    addNoiseSweep(left, right, length, 760, 260, 1.4, 0.28, 0.26, -0.16, 0.16, 5701, 0.01, 0.14);
-    return finalizePcm(left, right, 0.58, 0.045);
-}
-
-function renderNavalSink(): StereoPcm {
-    const { left, right, length } = createStereo(0.92);
-    addSubDrop(left, right, length, 94, 34, 9, 3.0, 0.62, 1.5, 0.16);
-    addNoiseSweep(left, right, length, 920, 180, 1.2, 0.72, 0.34, -0.26, 0.26, 5807, 0.02, 0.16);
-    addPartial(left, right, length, 73.42, 2.2, 0.28, 0, 0.06, 0.015);
-    return finalizePcm(left, right, 0.7, 0.08);
-}
-
 function renderTradeDelivered(isCart: boolean, intensity: number): StereoPcm {
     const { left, right, length } = createStereo(isCart ? 0.09 : 0.14);
     const amp = isCart ? 0.22 : 0.26 + 0.1 * clamp(intensity, 0.2, 1);
@@ -250,30 +233,6 @@ function renderMirvSplit(): StereoPcm {
     addNoiseSweep(left, right, length, 2100, 380, 1.2, 0.48, 0.32, 0.68, 0.12, 7213, 0.04, 0.14);
     addPartial(left, right, length, 146.83, 4.8, 0.22, 0, 0.0, 0.008);
     return finalizePcm(left, right, 0.62, 0.06);
-}
-
-/** `bomb`: 0 Atom (thump and crackle), 1 Hydrogen (double thump, wind tail), 2 MIRV (short snap). */
-function renderSamIntercept(bomb: number): StereoPcm {
-    if (bomb === 2) {
-        const { left, right, length } = createStereo(0.2);
-        addNoiseSweep(left, right, length, 2400, 900, 1.8, 0.09, 0.3, -0.2, 0.2, 7331, 0.0, 0.08);
-        addSubDrop(left, right, length, 190, 90, 22, 14, 0.28, 1.5, 0.1, 0.0);
-        return finalizePcm(left, right, 0.5, 0.03);
-    }
-    if (bomb === 1) {
-        const { left, right, length } = createStereo(0.95);
-        addNoiseSweep(left, right, length, 900, 2600, 1.6, 0.12, 0.2, -0.24, 0.18, 7307, 0.0, 0.25);
-        addSubDrop(left, right, length, 130, 46, 14, 7.0, 0.36, 1.5, 0.12, 0.05);
-        addSubDrop(left, right, length, 118, 38, 12, 5.4, 0.55, 1.5, 0.14, 0.15);
-        addNoiseSweep(left, right, length, 1400, 240, 1.2, 0.34, 0.26, 0.2, -0.2, 7321, 0.17, 0.12);
-        addNoiseSweep(left, right, length, 700, 160, 0.7, 0.7, 0.2, -0.3, 0.3, 7339, 0.22, 0.3);
-        return finalizePcm(left, right, 0.68, 0.12);
-    }
-    const { left, right, length } = createStereo(0.42);
-    addNoiseSweep(left, right, length, 900, 2600, 1.6, 0.12, 0.24, -0.24, 0.18, 7307, 0.0, 0.25);
-    addSubDrop(left, right, length, 146, 52, 16, 8.2, 0.5, 1.5, 0.14, 0.065);
-    addNoiseSweep(left, right, length, 1600, 360, 1.3, 0.28, 0.28, 0.18, -0.18, 7321, 0.07, 0.12);
-    return finalizePcm(left, right, 0.62, 0.045);
 }
 
 /**
@@ -376,9 +335,6 @@ const pTLand = createPcmPlayer(() => renderTransportLanded());
 const pFOrder = createPcmPlayer((k) => renderFleetOrder(k === "1"));
 const pFRecall = createPcmPlayer((k) => renderFleetRecallOrScuttle(k === "1"));
 const pWSpawn = createPcmPlayer(() => renderWarshipSpawned());
-const pNShot = createPcmPlayer(() => renderNavalShot());
-const pNImp = createPcmPlayer(() => renderNavalImpact());
-const pNSink = createPcmPlayer(() => renderNavalSink());
 const pTradeOk = createPcmPlayer((k) => {
     const [c, i] = k.split(":").map(Number);
     return renderTradeDelivered(c === 1, i);
@@ -388,7 +344,6 @@ const pTradeCap = createPcmPlayer((k) => renderTradeCaptured(k === "1"));
 const pNArm = createPcmPlayer((k) => renderNukeArmed(Number(k)));
 const pNLaunch = createPcmPlayer((k) => renderNukeLaunch(Number(k)));
 const pMirv = createPcmPlayer(() => renderMirvSplit());
-const pSam = createPcmPlayer((k) => renderSamIntercept(Number(k)));
 const pSamLaunch = createPcmPlayer((k) => {
     const [t, g] = k.split(":").map(Number);
     return renderSamLaunch(t, g);
@@ -418,9 +373,9 @@ export const playFleetRecallOrScuttle = (v: VoiceRenderCtx, sub: number) =>
     pFRecall(v, sub === FleetOrderSubtype.Scuttle ? "1" : "0", 0.84);
 export const playWarshipSpawned = (v: VoiceRenderCtx) =>
     playWaterSplash(v, { durSec: 1.05, gain: 0.76, plungeMul: 1.2, sprayMul: 0.8, lpHz: 4200 });
-export const playNavalShot = (v: VoiceRenderCtx) => pNShot(v, "0", 0.82);
-export const playNavalImpact = (v: VoiceRenderCtx) => pNImp(v, "0", 0.84);
-export const playNavalSink = (v: VoiceRenderCtx) => pNSink(v, "0", 0.88);
+export const playNavalShot = (v: VoiceRenderCtx) => playNavalShotFx(v);
+export const playNavalImpact = (v: VoiceRenderCtx) => playNavalImpactFx(v);
+export const playNavalSink = (v: VoiceRenderCtx) => playNavalSinkFx(v);
 export const playTradeDelivered = (v: VoiceRenderCtx, sub: number, int: number) =>
     pTradeOk(v, `${sub === TradeDeliveryAudioSubtype.Cart ? 1 : 0}:${Math.round(clamp(int, 0.2, 1) * 2) / 2}`, 0.78);
 export const playTradeCaptured = (v: VoiceRenderCtx, sub: number) => pTradeCap(v, sub === 0 ? "1" : "0", 0.84);
@@ -428,8 +383,7 @@ export const playTradeCaptured = (v: VoiceRenderCtx, sub: number) => pTradeCap(v
 export const playNukeArmed = (v: VoiceRenderCtx, level: number) => pNArm(v, String(level), 0.86);
 export const playNukeLaunch = (v: VoiceRenderCtx, level: number) => pNLaunch(v, String(level), 0.9);
 export const playMirvSplit = (v: VoiceRenderCtx) => pMirv(v, "0", 0.88);
-export const playSamIntercept = (v: VoiceRenderCtx, bomb: number) =>
-    pSam(v, String(clamp(Math.round(bomb), 0, 2)), 0.88);
+export const playSamIntercept = (v: VoiceRenderCtx, bomb: number) => playSamInterceptFx(v, bomb);
 /** Subtype: tier − 1 (bits 0–1) | (grains − 1) << 2, as `SfxState::play_sam_launch` packs it. */
 export const playSamLaunch = (v: VoiceRenderCtx, sub: number) =>
     pSamLaunch(v, `${clamp((sub & 3) + 1, 1, 3)}:${clamp(((sub >> 2) & 3) + 1, 1, 3)}`, 0.8);

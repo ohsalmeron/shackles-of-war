@@ -1147,6 +1147,16 @@ fn territory_fill(ground: vec3<f32>, owner: u32, light: f32, relief_light: f32, 
     var skinned = lit;
     if TERRITORY_SKINS {
         skinned = apply_skin(lit, vec2<f32>(territory_light, light), owner, world, motif_pixels);
+        if wears_master_color(owner) {
+            // Richer land, crossed by one slow, wide reflection while motion is on.
+            var glow = 0.10;
+            let seconds = globals.relief_water_time;
+            if seconds > 0.0 {
+                let band = abs(fract(dot(world, vec2<f32>(0.011, -0.006)) - seconds * 0.045) - 0.5);
+                glow += 0.24 * (1.0 - smoothstep(0.0, 0.10, band));
+            }
+            skinned += srgb_to_linear(packed_owner_albedo(packed)) * glow * light;
+        }
     }
     let mine = owner == u32(globals.my_player_id);
     let painted = skinned * select(1.0, globals.shader_params[__MAP_LOCAL_FILL__].x, mine);
@@ -1157,8 +1167,16 @@ fn territory_fill(ground: vec3<f32>, owner: u32, light: f32, relief_light: f32, 
     return painted;
 }
 
+/// The hero's prestige color: its land glows.
+fn wears_master_color(owner: u32) -> bool {
+    return owner < 256u && player_skin_styles.styles[owner].w > 0.5;
+}
+
 fn territory_border_color(owner: u32, darkness: f32) -> vec3<f32> {
-    let shade = select(darkness, globals.shader_params[__MAP_LOCAL_BORDER__].x, owner == u32(globals.my_player_id));
+    var shade = select(darkness, globals.shader_params[__MAP_LOCAL_BORDER__].x, owner == u32(globals.my_player_id));
+    if TERRITORY_SKINS && wears_master_color(owner) {
+        shade = max(shade, 1.2);
+    }
     return srgb_to_linear(owner_albedo(owner)) * shade;
 }
 

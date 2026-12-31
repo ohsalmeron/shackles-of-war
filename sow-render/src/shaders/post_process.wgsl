@@ -241,15 +241,6 @@ fn shade_post(in: VertexOutput) -> vec3<f32> {
         color = max(color + detail * (sharpen * 0.65), vec3<f32>(0.0));
     }
 
-    // Selective Dual Kawase bloom (undo sqrt + 4x headroom encoding).
-    let bloom_strength = globals.shader_params[__POST_BLOOM_STRENGTH__].x;
-    if bloom_strength > 0.001 {
-        let raw_b = max(textureSampleLevel(bloom_texture, linear_sampler, in.uv, 0.0).rgb, vec3<f32>(0.0));
-        let bloom_rgb = (raw_b * raw_b) * 4.0;
-        let bloom_tint = srgb_to_linear(globals.shader_params[__POST_BLOOM_TINT__].rgb);
-        color = color + bloom_rgb * bloom_tint * bloom_strength * (vec3<f32>(1.0) - min(color, vec3<f32>(0.9)) * 0.35);
-    }
-
     // Atmospheric horizon haze (strongest on tabletop perspective, softer when flat).
     let haze_strength = globals.shader_params[__POST_HAZE_STRENGTH__].x;
     if haze_strength > 0.001 {
@@ -264,6 +255,15 @@ fn shade_post(in: VertexOutput) -> vec3<f32> {
     let exposure = globals.shader_params[__POST_EXPOSURE__].x;
     if abs(exposure) > 0.0005 {
         color = color * exp2(exposure);
+    }
+
+    // Selective Dual Kawase bloom (undo sqrt + 4x headroom encoding) after exposure so EV doesn't amplify the halo.
+    let bloom_strength = globals.shader_params[__POST_BLOOM_STRENGTH__].x;
+    if bloom_strength > 0.001 {
+        let raw_b = max(textureSampleLevel(bloom_texture, linear_sampler, in.uv, 0.0).rgb, vec3<f32>(0.0));
+        let bloom_rgb = (raw_b * raw_b) * 4.0;
+        let bloom_tint = srgb_to_linear(globals.shader_params[__POST_BLOOM_TINT__].rgb);
+        color = color + bloom_rgb * bloom_tint * bloom_strength * (vec3<f32>(1.0) - min(color, vec3<f32>(0.9)) * 0.35);
     }
 
     // Soft highlight roll-off to tame specular/plastic peaks.
@@ -333,9 +333,15 @@ fn shade_post(in: VertexOutput) -> vec3<f32> {
         let mid = clamp(0.5 - balance * 0.35, 0.1, 0.9);
         let sh_w = (1.0 - smoothstep(0.0, mid, luma)) * shadow_strength * smoothstep(0.0, 0.08, luma);
         let hi_w = smoothstep(mid * 0.6, 1.0, luma) * highlight_strength;
-        let sh_tint = srgb_to_linear(globals.shader_params[__POST_SHADOW_TINT__].rgb);
+        let sh_raw = srgb_to_linear(globals.shader_params[__POST_SHADOW_TINT__].rgb);
+        let sh_l = dot(sh_raw, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let sh_norm = select(
+            vec3<f32>(1.0),
+            clamp(sh_raw / max(sh_l, 0.001), vec3<f32>(0.55), vec3<f32>(1.45)),
+            sh_l > 0.001
+        );
         let hi_tint = srgb_to_linear(globals.shader_params[__POST_HIGHLIGHT_TINT__].rgb);
-        color = mix(color, color * mix(vec3<f32>(1.0), sh_tint * 2.0, 0.65), clamp(sh_w, 0.0, 0.75));
+        color = mix(color, color * mix(vec3<f32>(1.0), sh_norm, 0.55), clamp(sh_w, 0.0, 0.75));
         color = mix(color, color * mix(vec3<f32>(1.0), hi_tint * 1.15, 0.65), clamp(hi_w, 0.0, 0.75));
     }
 
