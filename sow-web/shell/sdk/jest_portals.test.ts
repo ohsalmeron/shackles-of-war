@@ -109,19 +109,21 @@ describe("Jest portal screenshot provider (implements_screenshot)", () => {
             clearInterval() {},
         };
 
-        (globalThis as Record<string, unknown>).window = fakeWindow;
-        (globalThis as Record<string, unknown>).document = fakeDoc;
-        (globalThis as Record<string, unknown>).Image = FakeImage;
-        (globalThis as Record<string, unknown>).location = fakeWindow.location;
-        (globalThis as Record<string, unknown>).navigator = { userAgent: "test" };
-        (globalThis as Record<string, unknown>).localStorage = {
+        const fakeNav = { userAgent: "test" };
+        const fakeStorage = {
             getItem: () => null,
             setItem() {},
             removeItem() {},
         };
-
         const code = readFileSync(SCRIPT_PATH, "utf8");
-        new Function(code)();
+        new Function("window", "document", "Image", "location", "navigator", "localStorage", code)(
+            fakeWindow,
+            fakeDoc,
+            FakeImage,
+            fakeWindow.location,
+            fakeNav,
+            fakeStorage,
+        );
 
         const capture = fakeWindow.SOW_portalCaptureScreenshot as (() => Promise<string | null>) | undefined;
         expect(typeof capture).toBe("function");

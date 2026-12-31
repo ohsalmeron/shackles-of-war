@@ -10,6 +10,8 @@ const systemChromium =
 
 export default defineConfig({
     testDir: ".",
+    testMatch: /.*\.pw\.ts/,
+    outputDir: "/tmp/sow-playwright-results",
     timeout: Number(process.env.SOW_SOAK_MINUTES || 0) > 0 ? 15 * 60 * 1000 : 90_000,
     retries: 0,
     use: {
