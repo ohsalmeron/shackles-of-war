@@ -527,7 +527,14 @@ async fn smoke(url: &Url, base: &Url, accounts_file: &std::path::Path, hold_secs
                     };
 
                     let ticket = relay_ticket.unwrap_or_else(|| fail("smoke did not receive RelayTicket"));
-                    let mut r_url = relay_url(url, relay_host.as_deref(), relay_port).unwrap_or_else(|| fail("smoke could not build relay_url"));
+                    let relay_origin = if relay_host.is_none() && matches!(url.host_str(), Some("127.0.0.1" | "localhost")) {
+                        let mut origin = base.clone();
+                        let _ = origin.set_scheme(if base.scheme() == "https" { "wss" } else { "ws" });
+                        origin
+                    } else {
+                        url.clone()
+                    };
+                    let mut r_url = relay_url(&relay_origin, relay_host.as_deref(), relay_port).unwrap_or_else(|| fail("smoke could not build relay_url"));
                     if base.scheme() == "https" && r_url.scheme() == "ws" {
                         let _ = r_url.set_scheme("wss");
                     }
