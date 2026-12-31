@@ -94,9 +94,10 @@ impl SowApp {
         // Strict endpoint config: SOW_WS_URL must be declared by the shell
         // the browser shell. No default, no deriving from
         // window.location — a guessed host once pointed at the wrong origin.
-        let ws_url = crate::asset_config::require_endpoint("SOW_WS_URL");
+        let raw_ws_url = crate::asset_config::require_endpoint("SOW_WS_URL");
+        let orchestrator_url = crate::net::session::protocol_pinned_ws_url(&raw_ws_url);
+        let ws_url = orchestrator_url.clone();
         app.main_menu_state.server_address = ws_url.clone();
-        let orchestrator_url = ws_url.clone();
 
         #[cfg(target_arch = "wasm32")]
         {
@@ -181,6 +182,8 @@ impl SowApp {
                 connect_rx,
                 ws_url,
                 orchestrator_url,
+                orchestrator_fallback_url: raw_ws_url,
+                orchestrator_proto_failures: 0,
                 lobby_owner_release_id: None,
                 lobby_owner_ws_url: None,
                 lobby_owner_reconnect_failures: 0,

@@ -1,4 +1,4 @@
 mod lobby;
 mod portal;
-mod session;
+pub(crate) mod session;
 mod update;

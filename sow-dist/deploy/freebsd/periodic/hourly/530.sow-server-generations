@@ -23,8 +23,16 @@ site_loopback="__SITE_LOOPBACK__"
 prefix="__SITE_MAP_PREFIX__"
 ws_map="/usr/local/etc/nginx/${prefix}sow-server-ws.map"
 http_map="/usr/local/etc/nginx/${prefix}sow-server-http.map"
+proto_ws_map="/usr/local/etc/nginx/${prefix}sow-server-proto-ws.map"
+proto_http_map="/usr/local/etc/nginx/${prefix}sow-server-proto-http.map"
+active_ws_map="/usr/local/etc/nginx/${prefix}sow-server-active-ws.map"
+active_http_map="/usr/local/etc/nginx/${prefix}sow-server-active-http.map"
+compat_idle_ttl="${SOW_COMPAT_IDLE_TTL_SECS:-86400}"
+compat_max_ttl="${SOW_COMPAT_MAX_TTL_SECS:-1209600}"
 env_file="${site_server_root}/usr/local/etc/sow/sow.env"
 active=$(cat "${site_release_root}/active-generation" 2>/dev/null || true)
+active_ws_port=$(awk -F '"' -v id="$active" '$2 == id { gsub(/[^0-9]/, "", $3); print $3; exit }' "$ws_map" 2>/dev/null || true)
+active_http_port=$(awk -F '"' -v id="$active" '$2 == id { gsub(/[^0-9]/, "", $3); print $3; exit }' "$http_map" 2>/dev/null || true)
 changed=0
 failed=0
 
@@ -61,6 +69,19 @@ while read -r id ws_port; do
 			echo "generation cleanup error: unexpected generation-status response for $id: $lobby_status" >&2
 			failed=1
 			continue
+		fi
+		compat=$(printf '%s' "$lobby_status" | sed -n 's/.*"compatibility_mode"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p')
+		active_ws=$(printf '%s' "$lobby_status" | sed -n 's/.*"active_ws_connections"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+		idle_secs=$(printf '%s' "$lobby_status" | sed -n 's/.*"last_client_seen_secs_ago"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+		uptime_secs=$(printf '%s' "$lobby_status" | sed -n 's/.*"uptime_secs"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+		if [ "$compat" = "true" ]; then
+			if [ -n "$uptime_secs" ] && [ "$uptime_secs" -ge "$compat_max_ttl" ]; then
+				curl -fsS --max-time 5 -X POST "http://${site_loopback}:${http_port}/internal/generation-drain" >/dev/null || true
+			else
+				if [ "$occupied" != 0 ] || { [ -n "$active_ws" ] && [ "$active_ws" != 0 ]; } || { [ -n "$idle_secs" ] && [ "$idle_secs" -lt "$compat_idle_ttl" ]; }; then
+					continue
+				fi
+			fi
 		fi
 		[ "$occupied" = 0 ] || continue
 		running=1
@@ -104,6 +125,12 @@ while read -r id ws_port; do
 		fi
 	fi
 	sed -i '' "/\"$id\"/d" "$ws_map" "$http_map"
+	if [ -f "$proto_ws_map" ] && [ "$ws_port" != "$active_ws_port" ]; then
+		sed -i '' "/[[:space:]]${ws_port};/d" "$proto_ws_map"
+	fi
+	if [ -f "$proto_http_map" ] && [ "$http_port" != "$active_http_port" ]; then
+		sed -i '' "/[[:space:]]${http_port};/d" "$proto_http_map"
+	fi
 	jexec "$site_server_jail" rm -f "/usr/local/etc/sow/generations/$id.env"
 	jexec "$site_server_jail" rm -rf "/var/db/sow/server/generations/$id"
 	changed=1

@@ -9,9 +9,11 @@ mod relay;
 const BUILD_HOST: &str = "freebsd";
 const BUILD_ROOT: &str = "/home/bizkit/shackles-of-war";
 const CONTROL_HOST: &str = "ionos";
-const STRIPE_ENV_KEYS: &str = "^(SOW_STRIPE_[A-Z_]+|SOW_REVENUECAT_STRIPE_API_KEY)=";
+/// Keys of retired checkouts that servers may still hold.
+const RETIRED_STORE_ENV_KEYS: &str =
+    "^(SOW_STRIPE_(PRICE_[A-Z0-9_]+|PUBLISHABLE_KEY)|SOW_REVENUECAT_[A-Z_]+)=";
 const ANDROID_PROJECT: &str = "sow-dist/deploy/android";
-const ANDROID_BUNDLE: &str = "dist/android/com.shacklesofwar.aab";
+const ANDROID_BUNDLE: &str = "dist/android/com.shadowsofwar.aab";
 const ANDROID_VERSION_CODE: &str = ".android-version-code";
 
 struct Config {
@@ -652,7 +654,6 @@ fn execute_inner(
     require_secret("SOW_DB_SECRET")?;
     require_secret("SOW_RELAY_CONTROL_SECRET")?;
     require_secret("SOW_RELAY_SETTLEMENT_SECRET")?;
-    require_secret("SOW_REVENUECAT_WEBHOOK_SECRET")?;
     require_config("SOW_PLAY_GAMES_APP_ID")?;
     require_config("SOW_PLAY_GAMES_WEB_CLIENT_ID")?;
     require_config("SOW_PLAY_GAMES_MATCH_EVENT_ID")?;
@@ -678,10 +679,13 @@ fn execute_inner(
     // and runs only when a new build is actually ready for review.
 
     println!("==> 2/8 Build candidates");
-    let release = if let Some(only) = only {
+    let (release, built_web) = if let Some(only) = only {
         let backend = build_freebsd(paths, &config)?;
         println!("==> 3/8 Package {}-only immutable release", only.name());
-        assemble_backend_only_release(paths, &backend, &version, &config, only)?
+        (
+            assemble_backend_only_release(paths, &backend, &version, &config, only)?,
+            None,
+        )
     } else {
         let (web, backend) = std::thread::scope(|scope| {
             let web = scope.spawn(|| build_web(paths, &version));
@@ -695,9 +699,15 @@ fn execute_inner(
             Ok::<_, anyhow::Error>((web, backend))
         })?;
         println!("==> 3/8 Package immutable release");
-        assemble_release(paths, &web, &backend, &version)?
+        let release = assemble_release(paths, &web, &backend, &version)?;
+        (release, Some(web))
     };
     println!("  release {}", release.id);
+    if site::current().is_production()
+        && let Some(web) = built_web.as_deref()
+    {
+        super::package_all_platforms(paths, web, &version, &release.id)?;
+    }
 
     ensure_control_clock(&config)?;
     verify_control_runtime_secret(&config)?;
@@ -717,7 +727,7 @@ fn execute_inner(
         plan.database = true;
         plan.server = true;
     }
-    if stripe_env_leftover(&config)? {
+    if retired_store_env_leftover(&config)? {
         plan.database = true;
     }
     if let Some(only) = only
@@ -1118,7 +1128,7 @@ fn play_highest_android_version_code() -> Result<u32> {
             &[
                 "run",
                 "google_play_track_version_codes",
-                "package_name:com.shacklesofwar",
+                "package_name:com.shadowsofwar",
                 &track_arg,
                 &key_arg,
             ],
@@ -1187,12 +1197,6 @@ fn build_android(
     let version_code_arg = format!("-PsowVersionCode={version_code}");
     let source_sha_arg = format!("-PsowSourceSha={source_sha}");
     let source_url_arg = format!("-PsowSourceUrl={source_url}");
-    let revenuecat_key = env::var("SOW_REVENUECAT_ANDROID_PUBLIC_KEY")
-        .context("SOW_REVENUECAT_ANDROID_PUBLIC_KEY must be provided via sow-dist/.env")?;
-    if !revenuecat_key.starts_with("goog_") {
-        bail!("SOW_REVENUECAT_ANDROID_PUBLIC_KEY must be a Google Play public key");
-    }
-    let revenuecat_key_arg = format!("-PrevenueCatAndroidPublicKey={revenuecat_key}");
     let play_games_app_id = env::var("SOW_PLAY_GAMES_APP_ID")
         .context("SOW_PLAY_GAMES_APP_ID must be provided via sow-dist/.env")?;
     let play_games_client_id = env::var("SOW_PLAY_GAMES_WEB_CLIENT_ID")
@@ -1213,7 +1217,6 @@ fn build_android(
             &version_code_arg,
             &source_sha_arg,
             &source_url_arg,
-            &revenuecat_key_arg,
             &play_games_app_id_arg,
             &play_games_client_id_arg,
             &generated_res_arg,
@@ -1247,7 +1250,7 @@ fn build_android(
     );
     let merged_manifest = fs::read_to_string(&release_manifest)
         .with_context(|| format!("read {}", release_manifest.display()))?;
-    if !merged_manifest.contains("package=\"com.shacklesofwar\"")
+    if !merged_manifest.contains("package=\"com.shadowsofwar\"")
         || !merged_manifest.contains(&format!("android:versionCode=\"{version_code}\""))
         || !merged_manifest.contains(&format!("sow_source_sha={source_sha}"))
         || !merged_manifest.contains(&format!("{source_url}"))
@@ -1273,7 +1276,7 @@ fn build_android(
         .get("versionName")
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default();
-    if application_id != "com.shacklesofwar" {
+    if application_id != "com.shadowsofwar" {
         bail!("Android applicationId mismatch: {application_id}");
     }
     if built_code != u64::from(version_code) || built_name != version {
@@ -1441,10 +1444,6 @@ fn preflight_android(paths: &Paths) -> Result<()> {
         "Google Play service-account key path is not configured (set SOW_PLAY_KEY or use the default path)",
     )?;
     require_file(&play_key, "Google Play service-account key")?;
-    require_secret("SOW_REVENUECAT_ANDROID_PUBLIC_KEY")?;
-    if !env::var("SOW_REVENUECAT_ANDROID_PUBLIC_KEY")?.starts_with("goog_") {
-        bail!("SOW_REVENUECAT_ANDROID_PUBLIC_KEY must be a Google Play public key");
-    }
     require_config("SOW_PLAY_GAMES_APP_ID")?;
     require_config("SOW_PLAY_GAMES_WEB_CLIENT_ID")?;
     validate_android_release_inputs(paths)
@@ -1473,7 +1472,7 @@ fn validate_android_release_inputs(paths: &Paths) -> Result<()> {
     let statements = assetlinks
         .as_array()
         .context("assetlinks.json must contain an array")?;
-    for package in ["com.shacklesofwar", "com.shacklesofwar.debug"] {
+    for package in ["com.shadowsofwar", "com.shadowsofwar.debug"] {
         let found = statements.iter().any(|statement| {
             statement
                 .get("relation")
@@ -1653,6 +1652,7 @@ fn build_web(paths: &Paths, version: &str) -> Result<PathBuf> {
         return Ok(web);
     }
     package_self(paths, &web, version, true)?;
+    super::package_discord(paths, &web, version)?;
     fs::create_dir_all(cache.parent().context("web cache parent missing")?)?;
     fs::write(cache, format!("{fingerprint}\n"))?;
     Ok(web)
@@ -1662,7 +1662,8 @@ pub(crate) fn web_fingerprint(paths: &Paths, version: &str) -> Result<String> {
     // The game HTML and manifest embed the public source commit, so doc-only
     // commits must still invalidate the packaged web candidate.
     let source = super::source_identity(paths)?;
-    let source_version = format!("{version}:{}", source.sha);
+    let discord = super::PortalHost::id("SOW_DISCORD_APP_ID").unwrap_or_default();
+    let source_version = format!("{version}:{}:{discord}", source.sha);
     input_fingerprint(
         "web-v14-cg-only-sprite-atlas",
         &source_version,
@@ -2303,10 +2304,10 @@ done"#;
     Ok(())
 }
 
-fn stripe_env_leftover(config: &Config) -> Result<bool> {
+fn retired_store_env_leftover(config: &Config) -> Result<bool> {
     let command = format!(
         r#"for f in __SITE_HOST_ETC__/sow.env __SITE_SERVER_ROOT__/usr/local/etc/sow/sow.env __SITE_DATABASE_ROOT__/usr/local/etc/sow/sow.env; do
-    if sudo test -f "$f" && sudo grep -qE '{STRIPE_ENV_KEYS}' "$f"; then echo "$f"; fi
+    if sudo test -f "$f" && sudo grep -qE '{RETIRED_STORE_ENV_KEYS}' "$f"; then echo "$f"; fi
 done"#
     );
     Ok(!output("ssh", &[&config.control_host, &command])?
@@ -2451,19 +2452,32 @@ fn activate_control_host(
     } else {
         None
     };
-    let revenuecat_webhook_file = if runtime_env {
-        env::var("SOW_REVENUECAT_WEBHOOK_SECRET")
-            .ok()
-            .filter(|secret| !secret.trim().is_empty())
-            .map(|secret| {
-                let path = format!("/tmp/sow-revenuecat-webhook-{}", std::process::id());
-                stage_secret(&config.control_host, &secret, &path).map(|_| path)
-            })
-            .transpose()?
+    // Website purchases: optional, both keys or neither. Only production may charge real cards.
+    let stripe_env_file = if runtime_env {
+        let key = env::var("SOW_STRIPE_SECRET_KEY").unwrap_or_default();
+        let webhook_secret = env::var("SOW_STRIPE_WEBHOOK_SECRET").unwrap_or_default();
+        if key.trim().is_empty() != webhook_secret.trim().is_empty() {
+            bail!("set both SOW_STRIPE_SECRET_KEY and SOW_STRIPE_WEBHOOK_SECRET, or neither");
+        }
+        if key.trim().is_empty() {
+            None
+        } else {
+            if key.contains("_live_") != site::current().is_production() {
+                bail!("SOW_STRIPE_SECRET_KEY must be a live key in production and a test key in PTR");
+            }
+            let path = format!("/tmp/sow-stripe-env-{}", std::process::id());
+            let contents = format!(
+                "SOW_STRIPE_SECRET_KEY={}\nSOW_STRIPE_WEBHOOK_SECRET={}\n",
+                key.trim(),
+                webhook_secret.trim()
+            );
+            stage_secret(&config.control_host, &contents, &path)?;
+            Some(path)
+        }
     } else {
         None
     };
-    // Jest purchases: optional, like RevenueCat. Both keys or neither.
+    // Jest purchases: optional. Both keys or neither.
     let jest_env_file = if runtime_env {
         let game_id = env::var("SOW_JEST_GAME_ID").unwrap_or_default();
         let secret = env::var("SOW_JEST_SHARED_SECRET").unwrap_or_default();
@@ -2478,6 +2492,30 @@ fn activate_control_host(
                 "SOW_JEST_GAME_ID={}\nSOW_JEST_SHARED_SECRET={}\n",
                 game_id.trim(),
                 secret.trim()
+            );
+            stage_secret(&config.control_host, &contents, &path)?;
+            Some(path)
+        }
+    } else {
+        None
+    };
+    // Steam purchases: optional, both keys or neither. PTR always uses Steam's test checkout,
+    // which delivers gems without charging; production never does.
+    let steam_env_file = if runtime_env {
+        let app_id = env::var("SOW_STEAM_APP_ID").unwrap_or_default();
+        let key = env::var("SOW_STEAM_PUBLISHER_KEY").unwrap_or_default();
+        if app_id.trim().is_empty() != key.trim().is_empty() {
+            bail!("set both SOW_STEAM_APP_ID and SOW_STEAM_PUBLISHER_KEY, or neither");
+        }
+        if app_id.trim().is_empty() {
+            None
+        } else {
+            let path = format!("/tmp/sow-steam-env-{}", std::process::id());
+            let contents = format!(
+                "SOW_STEAM_APP_ID={}\nSOW_STEAM_PUBLISHER_KEY={}\nSOW_STEAM_SANDBOX={}\n",
+                app_id.trim(),
+                key.trim(),
+                u8::from(!site::current().is_production())
             );
             stage_secret(&config.control_host, &contents, &path)?;
             Some(path)
@@ -2598,10 +2636,16 @@ done"#,
     } else {
         ":".to_string()
     };
-    let revenuecat_update = if let Some(secret_file) = revenuecat_webhook_file.as_deref() {
+    // Only the database service talks to Stripe, so only its jail gets the keys.
+    let stripe_update = if let Some(env_file) = stripe_env_file.as_deref() {
         format!(
-            "for f in __SITE_HOST_ETC__/sow.env __SITE_SERVER_ROOT__/usr/local/etc/sow/sow.env __SITE_DATABASE_ROOT__/usr/local/etc/sow/sow.env; do if sudo test -f \"$f\"; then sudo cp -p \"$f\" \"$f.bak_$(date +%s)\"; fi; t=$(mktemp /tmp/sow.env.XXXXXX); if sudo test -f \"$f\"; then sudo grep -v '^SOW_REVENUECAT_WEBHOOK_SECRET=' \"$f\" > \"$t\" || true; else : > \"$t\"; fi; printf '%s' 'SOW_REVENUECAT_WEBHOOK_SECRET=' | sudo tee -a \"$t\" >/dev/null; sudo cat {secret_file} | sudo tee -a \"$t\" >/dev/null; printf '\\n' | sudo tee -a \"$t\" >/dev/null; sudo install -o root -g wheel -m 0600 \"$t\" \"$f\"; rm -f \"$t\"; done; rm -f {secret_file}",
-            secret_file = shell_quote(secret_file),
+            r#"f=__SITE_DATABASE_ROOT__/usr/local/etc/sow/sow.env
+t=$(mktemp /tmp/sow-stripe-env.XXXXXX)
+if sudo test -f "$f"; then sudo grep -v -E '^SOW_STRIPE_(SECRET_KEY|WEBHOOK_SECRET)=' "$f" > "$t" || true; else : > "$t"; fi
+sudo cat {env_file} >> "$t"
+sudo install -o root -g wheel -m 0600 "$t" "$f"
+rm -f "$t" {env_file}"#,
+            env_file = shell_quote(env_file),
         )
     } else {
         ":".to_string()
@@ -2614,13 +2658,27 @@ done"#,
     } else {
         ":".to_string()
     };
-    let stripe_scrub = if runtime_env {
+    // Only the database service talks to Steam, so only its jail gets the key.
+    let steam_update = if let Some(env_file) = steam_env_file.as_deref() {
+        format!(
+            r#"f=__SITE_DATABASE_ROOT__/usr/local/etc/sow/sow.env
+t=$(mktemp /tmp/sow-steam-env.XXXXXX)
+if sudo test -f "$f"; then sudo grep -v -E '^SOW_STEAM_(APP_ID|PUBLISHER_KEY|SANDBOX)=' "$f" > "$t" || true; else : > "$t"; fi
+sudo cat {env_file} >> "$t"
+sudo install -o root -g wheel -m 0600 "$t" "$f"
+rm -f "$t" {env_file}"#,
+            env_file = shell_quote(env_file),
+        )
+    } else {
+        ":".to_string()
+    };
+    let retired_store_scrub = if runtime_env {
         format!(
             r#"for f in __SITE_HOST_ETC__/sow.env __SITE_SERVER_ROOT__/usr/local/etc/sow/sow.env __SITE_DATABASE_ROOT__/usr/local/etc/sow/sow.env; do
-    if sudo test -f "$f" && sudo grep -qE '{STRIPE_ENV_KEYS}' "$f"; then
+    if sudo test -f "$f" && sudo grep -qE '{RETIRED_STORE_ENV_KEYS}' "$f"; then
         sudo cp -p "$f" "$f.bak_$(date +%s)"
         t=$(mktemp /tmp/sow.env.XXXXXX)
-        sudo grep -vE '{STRIPE_ENV_KEYS}' "$f" > "$t" || true
+        sudo grep -vE '{RETIRED_STORE_ENV_KEYS}' "$f" > "$t" || true
         sudo install -o root -g wheel -m 0600 "$t" "$f"
         rm -f "$t"
     fi
@@ -2633,8 +2691,9 @@ done"#
         db_secret_file.as_deref(),
         control_secret_file.as_deref(),
         settlement_secret_file.as_deref(),
-        revenuecat_webhook_file.as_deref(),
+        stripe_env_file.as_deref(),
         jest_env_file.as_deref(),
+        steam_env_file.as_deref(),
         play_games_web_client_secret_file.as_deref(),
         auth_env_file.as_deref(),
         maps_reload_token_file.as_deref(),
@@ -2767,7 +2826,7 @@ sudo ln -s "releases/__ID__" "$link"
 sudo mv -hf "$link" __SITE_RELEASE_ROOT__/current
 if __NGINX_RELOAD__; then
     sudo install -d -m 0755 /usr/local/etc/nginx
-    for suffix in active-ws active-http ws http; do
+    for suffix in active-ws active-http ws http proto-ws proto-http; do
         route_map="/usr/local/etc/nginx/__SITE_MAP_PREFIX__sow-server-$suffix.map"
         if ! sudo test -f "$route_map"; then
             sudo install -o root -g wheel -m 0644 /dev/null "$route_map"
@@ -2815,9 +2874,10 @@ fi
 __ENV_UPDATE__
 __AUTH_UPDATE__
 __SETTLEMENT_SECRET_UPDATE__
-__REVENUECAT_UPDATE__
+__STRIPE_UPDATE__
 __JEST_UPDATE__
-__STRIPE_SCRUB__
+__STEAM_UPDATE__
+__RETIRED_STORE_SCRUB__
 __DATABASE_SECRET_SCRUB__
 __RESOLVER_UPDATE__
 if __DB_RESTART__; then
@@ -2879,9 +2939,10 @@ __SECRET_CLEANUP__
         ("__ENV_RESTORE__", env_restore),
         ("__SETTLEMENT_SECRET_UPDATE__", settlement_secret_update),
         ("__ENV_BACKUPS__", env_backups),
-        ("__REVENUECAT_UPDATE__", revenuecat_update),
+        ("__STRIPE_UPDATE__", stripe_update),
         ("__JEST_UPDATE__", jest_update),
-        ("__STRIPE_SCRUB__", stripe_scrub),
+        ("__STEAM_UPDATE__", steam_update),
+        ("__RETIRED_STORE_SCRUB__", retired_store_scrub),
         ("__DATABASE_SECRET_SCRUB__", database_secret_scrub),
         ("__RESOLVER_UPDATE__", resolver_update),
         (
@@ -2926,10 +2987,18 @@ fn server_generation_activation(release: &Release) -> String {
     host=__HOST__
     site_name=__SITE_NAME__
     loopback=__LOOPBACK__
+    proto_key=__PROTO_KEY__
     ws_map=/usr/local/etc/nginx/__PREFIX__sow-server-ws.map
     http_map=/usr/local/etc/nginx/__PREFIX__sow-server-http.map
+    proto_ws_map=/usr/local/etc/nginx/__PREFIX__sow-server-proto-ws.map
+    proto_http_map=/usr/local/etc/nginx/__PREFIX__sow-server-proto-http.map
     active_ws=/usr/local/etc/nginx/__PREFIX__sow-server-active-ws.map
     active_http=/usr/local/etc/nginx/__PREFIX__sow-server-active-http.map
+    for map_file in "$proto_ws_map" "$proto_http_map"; do
+        if ! sudo test -f "$map_file"; then
+            sudo install -o root -g wheel -m 0644 /dev/null "$map_file"
+        fi
+    done
     marker=__SITE_RELEASE_ROOT__/active-generation
     previous_generation=$(sudo cat "$marker" 2>/dev/null || true)
     if [ -z "$previous_generation" ]; then
@@ -2959,9 +3028,10 @@ fn server_generation_activation(release: &Release) -> String {
     sudo jexec __SITE_SERVER_JAIL__ install -d -o sowserver -g sow -m 0750 "$generation_dir/verified"
     sudo jexec __SITE_SERVER_JAIL__ install -d -o root -g wheel -m 0750 /usr/local/etc/sow/generations
     sudo jexec __SITE_SERVER_JAIL__ cp /usr/local/etc/sow/sow.env "$env_file"
-    sudo jexec __SITE_SERVER_JAIL__ sh -c 'umask 077; grep -v -E "^(SOW_SERVER_RELEASE_ID|SOW_WS_LISTEN|SOW_MAPS_HTTP_LISTEN|SOW_SERVER_HTTP_URL|SOW_MAPS_ROOT|SOW_MAPS_CATALOG_PATH|SOW_VERIFIER_DIR|SOW_SERVER_OWNER_WS_URL|SOW_SERVER_MAPS_URL)=" "$1" > "$2" && mv "$2" "$1"' sh "$env_file" "$env_file.tmp"
+    sudo jexec __SITE_SERVER_JAIL__ sh -c 'umask 077; grep -v -E "^(SOW_SERVER_RELEASE_ID|SOW_SERVER_PROTO_KEY|SOW_WS_LISTEN|SOW_MAPS_HTTP_LISTEN|SOW_SERVER_HTTP_URL|SOW_MAPS_ROOT|SOW_MAPS_CATALOG_PATH|SOW_VERIFIER_DIR|SOW_SERVER_OWNER_WS_URL|SOW_SERVER_MAPS_URL)=" "$1" > "$2" && mv "$2" "$1"' sh "$env_file" "$env_file.tmp"
     sudo jexec __SITE_SERVER_JAIL__ sh -c 'printf "%s\n" \
         "SOW_SERVER_RELEASE_ID=$1" \
+        "SOW_SERVER_PROTO_KEY=$7" \
         "SOW_WS_LISTEN=$2:$3" \
         "SOW_MAPS_HTTP_LISTEN=$2:$4" \
         "SOW_SERVER_HTTP_URL=http://$2:$4" \
@@ -2970,7 +3040,7 @@ fn server_generation_activation(release: &Release) -> String {
         "SOW_VERIFIER_DIR=/var/db/sow/server/generations/$1/verified" \
         "SOW_SERVER_OWNER_WS_URL=wss://$5/ws/release/$1/" \
         "SOW_SERVER_MAPS_URL=https://$5/maps/release/$1/" >> "$6"' \
-        sh "$id" "$loopback" "$ws_port" "$http_port" "$host" "$env_file"
+        sh "$id" "$loopback" "$ws_port" "$http_port" "$host" "$env_file" "$proto_key"
     sudo jexec __SITE_SERVER_JAIL__ chmod 0600 "$env_file"
     if ! sudo jexec __SITE_SERVER_JAIL__ /usr/local/etc/rc.d/sow_server status_generation "$id"; then
         sudo jexec __SITE_SERVER_JAIL__ service sow_server start_generation "$id" "$env_file" "/srv/sow/releases/$id/bin/sow-server" || rollback
@@ -2988,10 +3058,27 @@ fn server_generation_activation(release: &Release) -> String {
     if [ -n "$previous_generation" ] && [ "$previous_generation" != "$id" ]; then
         old_http_port=$(sudo awk -F '"' -v id="$previous_generation" '$2 == id { gsub(/[^0-9]/, "", $3); print $3; exit }' "$http_map")
         [ -n "$old_http_port" ] || rollback
-        curl -fsS --max-time 5 -X POST "http://$loopback:$old_http_port/internal/generation-drain" >/dev/null || rollback
+        old_proto_key=$(sudo jexec __SITE_SERVER_JAIL__ awk -F= '$1 == "SOW_SERVER_PROTO_KEY" { print $2; exit }' "/usr/local/etc/sow/generations/$previous_generation.env" 2>/dev/null || true)
+        if [ -n "$old_proto_key" ] && [ "$old_proto_key" != "$proto_key" ]; then
+            if curl -fsS --max-time 5 -X POST "http://$loopback:$old_http_port/internal/generation-compat" >/dev/null 2>&1; then
+                # Keep at most 1 live compatibility generation (2 total) to bound RAM.
+                for other in $(sudo awk -F '"' '{ if ($2 != "") print $2 }' "$http_map"); do
+                    [ "$other" = "$id" ] || [ "$other" = "$previous_generation" ] && continue
+                    other_port=$(sudo awk -F '"' -v id="$other" '$2 == id { gsub(/[^0-9]/, "", $3); print $3; exit }' "$http_map")
+                    [ -n "$other_port" ] || continue
+                    curl -fsS --max-time 5 -X POST "http://$loopback:$other_port/internal/generation-drain" >/dev/null 2>&1 || true
+                done
+            else
+                curl -fsS --max-time 5 -X POST "http://$loopback:$old_http_port/internal/generation-drain" >/dev/null || rollback
+            fi
+        else
+            curl -fsS --max-time 5 -X POST "http://$loopback:$old_http_port/internal/generation-drain" >/dev/null || rollback
+        fi
     fi
     sudo sed -i '' "/\"$id\"/d" "$ws_map" "$http_map"
     sudo sh -c 'printf "\"%s\" %s;\n" "$1" "$2" >> "$3"; printf "\"%s\" %s;\n" "$1" "$4" >> "$5"' sh "$id" "$ws_port" "$ws_map" "$http_port" "$http_map"
+    sudo sed -i '' "/\"$proto_key\"/d" "$proto_ws_map" "$proto_http_map"
+    sudo sh -c 'printf "\"%s\" %s;\n" "$1" "$2" >> "$3"; printf "\"%s\" %s;\n" "$1" "$4" >> "$5"' sh "$proto_key" "$ws_port" "$proto_ws_map" "$http_port" "$proto_http_map"
     sudo sed -i '' "/\"$site_name\"/d" "$active_ws" "$active_http"
     sudo sh -c 'printf "\"%s\" %s;\n" "$1" "$2" >> "$3"; printf "\"%s\" %s;\n" "$1" "$4" >> "$5"' sh "$site_name" "$ws_port" "$active_ws" "$http_port" "$active_http"
     marker_tmp="$marker.$$"
@@ -3003,6 +3090,7 @@ fi"#;
         .replace("__ID__", &shell_quote(&release.id))
         .replace("__HOST__", &shell_quote(site::current().host()))
         .replace("__LOOPBACK__", &shell_quote(site::current().loopback()))
+        .replace("__PROTO_KEY__", &shell_quote(&super::protocol_route_key()))
         .replace("__PREFIX__", site::current().map_prefix())
         .replace("__SITE_NAME__", site::current().name())
         .replace("__SITE_SERVER_JAIL__", site::current().server_jail())
@@ -3236,11 +3324,80 @@ done"#;
     run("ssh", &[&config.control_host, &locked_command], None).context("release retention failed")
 }
 
+/// Inspect live server generations on the control host.
+pub(crate) fn cmd_generations() -> Result<()> {
+    let config = Config::load();
+    let script = format!(
+        r#"set -eu
+active=$(sudo cat {release_root}/active-generation 2>/dev/null || true)
+ws_map=/usr/local/etc/nginx/{prefix}sow-server-ws.map
+http_map=/usr/local/etc/nginx/{prefix}sow-server-http.map
+proto_map=/usr/local/etc/nginx/{prefix}sow-server-proto-ws.map
+echo "SITE: {label}  ACTIVE: ${{active:-<none>}}"
+echo "---"
+sudo awk -F '"' '{{ if ($2 != "") {{ port=$3; gsub(/[^0-9]/, "", port); print $2, port }} }}' "$ws_map" 2>/dev/null | while read -r id ws_port; do
+    http_port=$(sudo awk -F '"' -v id="$id" '$2 == id {{ gsub(/[^0-9]/, "", $3); print $3; exit }}' "$http_map" 2>/dev/null || true)
+    tag=""
+    [ "$id" = "$active" ] && tag=" [ACTIVE]"
+    status=$(curl -fsS --max-time 3 "http://{loopback}:$http_port/internal/generation-status" 2>/dev/null || echo '{{"running":false}}')
+    proto=$(sudo awk -F '"' -v port="$ws_port" '$3 ~ port ";" {{ print $2; exit }}' "$proto_map" 2>/dev/null || true)
+    printf "%s%s  ws=%s http=%s proto=%s  %s\n" "$id" "$tag" "$ws_port" "${{http_port:-?}}" "${{proto:--}}" "$status"
+done"#,
+        release_root = shell_quote(site::current().release_root()),
+        prefix = site::current().map_prefix(),
+        label = site::current().label(),
+        loopback = site::current().loopback(),
+    );
+    let out = output("ssh", &[&config.control_host, &script])?;
+    println!("{out}");
+    Ok(())
+}
+
+/// Drain a non-active server generation and trigger the self-cleanup script.
+pub(crate) fn cmd_retire(id: &str) -> Result<()> {
+    if id.is_empty()
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
+        bail!("invalid generation id: {id}");
+    }
+    let config = Config::load();
+    let script = format!(
+        r#"set -eu
+id={id}
+active=$(sudo cat {release_root}/active-generation 2>/dev/null || true)
+if [ "$id" = "$active" ]; then
+    echo "refusing to retire active generation $id" >&2
+    exit 1
+fi
+http_map=/usr/local/etc/nginx/{prefix}sow-server-http.map
+http_port=$(sudo awk -F '"' -v id="$id" '$2 == id {{ gsub(/[^0-9]/, "", $3); print $3; exit }}' "$http_map" 2>/dev/null || true)
+[ -n "$http_port" ] || {{ echo "generation $id not found in $http_map" >&2; exit 1; }}
+curl -fsS --max-time 5 -X POST "http://{loopback}:$http_port/internal/generation-drain"
+echo
+sudo /usr/local/etc/periodic/hourly/{periodic}"#,
+        id = shell_quote(id),
+        release_root = shell_quote(site::current().release_root()),
+        prefix = site::current().map_prefix(),
+        loopback = site::current().loopback(),
+        periodic = site::current().periodic_generations_script(),
+    );
+    run("ssh", &[&config.control_host, &script], None)?;
+    Ok(())
+}
+
 /// Same rule as the server: keep the 5 newest local releases, and drop
 /// wasm-opt cache entries not touched since the oldest kept release was
-/// built (cache hits refresh their mtime).
+/// built (cache hits refresh their mtime). Also drop legacy per-portal web caches.
 fn retain_local_builds(paths: &Paths) -> Result<()> {
     let mtime = |p: &Path| fs::metadata(p).and_then(|m| m.modified());
+    for legacy in ["jest-web", "poki-web", "crazygames-web"] {
+        let dir = paths.root.join("dist/.sow-state").join(legacy);
+        if dir.is_dir() {
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
     let mut releases: Vec<_> = fs::read_dir(paths.root.join("dist/releases"))?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.is_dir())
@@ -3401,9 +3558,13 @@ mod generation_activation_tests {
         });
         assert!(!script.contains("__SITE_"));
         assert!(!script.contains("__ID__"));
+        assert!(!script.contains("__PROTO_KEY__"));
         assert!(!script.contains("__SERVER_RESTART__"));
         assert!(script.contains("$5/ws/release/$1/"));
         assert!(script.contains("$5/maps/release/$1/"));
+        assert!(script.contains("sow-server-proto-ws.map"));
+        assert!(script.contains("sow-server-proto-http.map"));
+        assert!(script.contains("/internal/generation-compat"));
 
         let mut shell = Command::new("sh")
             .arg("-n")

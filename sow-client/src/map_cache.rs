@@ -30,12 +30,27 @@ fn validate_payload(key: &str, bytes: &[u8]) -> Result<bool, sow_core::map_file:
         .is_none_or(|entry| (map.width, map.height) == (entry.width, entry.height)))
 }
 
+#[cfg(target_arch = "wasm32")]
+fn payload_version(key: &str) -> Option<String> {
+    let window = web_sys::window()?;
+    let versions = js_sys::Reflect::get(&window, &"SOW_ASSET_TS".into()).ok()?;
+    let path = format!("/maps/{key}/map.bin.br");
+    js_sys::Reflect::get(&versions, &path.into()).ok()?.as_string()
+}
+
 pub(crate) fn download_url(base: &str, key: &str) -> String {
     let base = base.trim_end_matches('/');
     let mut url = format!("{base}/{key}/map.bin.br");
     if let Some(entry) = official_entry(key) {
         use std::fmt::Write;
         let _ = write!(url, "?size={}x{}", entry.width, entry.height);
+        // Release URLs already identify an immutable server generation.
+        #[cfg(target_arch = "wasm32")]
+        if !base.contains("/maps/release/")
+            && let Some(version) = payload_version(key)
+        {
+            let _ = write!(url, "&v={version}");
+        }
     }
     url
 }

@@ -25,7 +25,7 @@ use std::env;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, Semaphore, broadcast, mpsc};
@@ -77,6 +77,43 @@ impl tokio_tungstenite::tungstenite::handshake::server::Callback for ForwardedPe
 
 fn next_session_id() -> u64 {
     NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed)
+}
+
+fn unix_now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+fn protocol_route_key() -> String {
+    let rules = sow_core::SIMULATION_RULES_ID;
+    format!(
+        "t{}-n{}-{}",
+        sow_core::protocol::GAMEPLAY_FORMAT_VERSION,
+        sow_core::protocol::LIVE_PROTOCOL_VERSION,
+        &rules[..rules.len().min(12)]
+    )
+}
+
+struct WsConnGuard {
+    active: Arc<AtomicUsize>,
+    last_seen: Arc<AtomicU64>,
+}
+
+impl WsConnGuard {
+    fn enter(active: Arc<AtomicUsize>, last_seen: Arc<AtomicU64>) -> Self {
+        active.fetch_add(1, Ordering::Relaxed);
+        last_seen.store(unix_now_secs(), Ordering::Relaxed);
+        Self { active, last_seen }
+    }
+}
+
+impl Drop for WsConnGuard {
+    fn drop(&mut self) {
+        self.active.fetch_sub(1, Ordering::Relaxed);
+        self.last_seen.store(unix_now_secs(), Ordering::Relaxed);
+    }
 }
 
 fn max_server_connections() -> Result<usize, String> {
@@ -868,6 +905,7 @@ struct RankedQueuePlayer {
     clan_tag: String,
     leader: sow_core::player::Leader,
     skin_style: u8,
+    hero_color: u8,
     client_tx: mpsc::Sender<Vec<u8>>,
     ip: String,
     session_id: u64,
@@ -977,6 +1015,7 @@ fn ranked_requeue_players(lobby: &ServerLobby, leaving_player_id: u16) -> Vec<Ra
                 clan_tag: member.clan_tag.clone(),
                 leader: member.leader,
                 skin_style: member.skin_style,
+                hero_color: member.hero_color,
                 client_tx: member.tx.clone(),
                 ip: member.ip.clone(),
                 session_id: member.session_id?,
@@ -1447,6 +1486,7 @@ async fn start_ranked_lobby(
             clan_tag: human.clan_tag,
             leader: human.leader,
             skin_style: human.skin_style,
+            hero_color: human.hero_color,
             account_id: human.account_id,
             tx: human.client_tx,
             ip: human.ip,
@@ -1466,6 +1506,7 @@ async fn start_ranked_lobby(
                     clan_tag: String::new(),
                     leader,
                     skin_style: 0,
+                    hero_color: 0,
                     account_id,
                     tx,
                     ip: "127.0.0.1".into(),
@@ -1689,6 +1730,7 @@ enum ServerEvent {
         leader: sow_core::player::Leader,
         random_leader: bool,
         skin_style: u8,
+        hero_color: u8,
         target_lobby_id: Option<u64>,
         ranked_ffa: bool,
         host_private: bool,
@@ -1842,6 +1884,14 @@ async fn main() {
 
     let games_state = Arc::new(Mutex::new(games));
     let accepting_new_lobbies = Arc::new(AtomicBool::new(true));
+    let compatibility_mode = Arc::new(AtomicBool::new(false));
+    let active_ws_connections = Arc::new(AtomicUsize::new(0));
+    let started_epoch = unix_now_secs();
+    let last_client_seen_epoch = Arc::new(AtomicU64::new(started_epoch));
+    let proto_key = std::env::var("SOW_SERVER_PROTO_KEY")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(protocol_route_key);
     let next_id_state = Arc::new(Mutex::new(next_lobby_id));
     let retired_matchmaking_ids_state = Arc::new(Mutex::new(retired_matchmaking_ids));
 
@@ -2117,7 +2167,14 @@ async fn main() {
                                 let mut start_players = Vec::new();
                                 let mut player_ids = Vec::new();
                                 let mut players_tx = Vec::new();
-                                for p in &lobby.players {
+                                let match_colors = sow_data::hero_colors::resolve_match_colors(
+                                    &lobby
+                                        .players
+                                        .iter()
+                                        .map(|p| (p.leader, p.hero_color))
+                                        .collect::<Vec<_>>(),
+                                );
+                                for (p, color) in lobby.players.iter().zip(match_colors) {
                                     let origin = if p.is_internal_bot {
                                         "internal_bot"
                                     } else {
@@ -2140,7 +2197,7 @@ async fn main() {
                                         id: p.player_id,
                                         name: p.name.clone(),
                                         player_type: sow_core::player::PlayerType::Human,
-                                        color: p.leader.filler_rgb(),
+                                        color,
                                         team: p.team,
                                         spawn_x: 0,
                                         spawn_y: 0,
@@ -2262,7 +2319,7 @@ async fn main() {
                     let mut games = games_clone.lock().await;
                     let mut nid = next_id_clone.lock().await;
                     match event {
-                        ServerEvent::Join { client_tx, name, clan_tag, leader, random_leader, skin_style, target_lobby_id, ranked_ffa, host_private, build_version, ptr_rules_mismatch, database_account_id, host_config, password, ip, session_id, league_score } => {
+                        ServerEvent::Join { client_tx, name, clan_tag, leader, random_leader, skin_style, hero_color, target_lobby_id, ranked_ffa, host_private, build_version, ptr_rules_mismatch, database_account_id, host_config, password, ip, session_id, league_score } => {
                             if let Some(server_version) = &ptr_rules_mismatch {
                                 // Resolve under the lobby lock so a stale invite cannot fall back to matchmaking.
                                 let private_room = match target_lobby_id {
@@ -2289,6 +2346,7 @@ async fn main() {
                                 leader,
                                 random_leader,
                                 skin_style,
+                                hero_color,
                                 client_tx: client_tx.clone(),
                                 target_lobby_id,
                                 target_is_retired_matchmaking,
@@ -2462,6 +2520,10 @@ async fn main() {
     // HTTP server for maps and local editor tooling.
     let games_for_axum = Arc::clone(&games_state);
     let accepting_new_lobbies_http = Arc::clone(&accepting_new_lobbies);
+    let compatibility_mode_http = Arc::clone(&compatibility_mode);
+    let active_ws_connections_http = Arc::clone(&active_ws_connections);
+    let last_client_seen_epoch_http = Arc::clone(&last_client_seen_epoch);
+    let proto_key_http = proto_key.clone();
     let identity_state_http = identity_state.clone();
     let db_url_http = db_url.clone();
     let db_secret_http = db_secret.clone();
@@ -2508,6 +2570,11 @@ async fn main() {
         let state = AppState {
             games: games_for_axum,
             accepting_new_lobbies: accepting_new_lobbies_http,
+            compatibility_mode: compatibility_mode_http,
+            active_ws_connections: active_ws_connections_http,
+            last_client_seen_epoch: last_client_seen_epoch_http,
+            started_epoch,
+            proto_key: proto_key_http,
             identity: identity_state_http,
             maps_root: root.clone(),
             db_url: db_url_http,
@@ -2524,6 +2591,10 @@ async fn main() {
             .route(
                 "/internal/generation-drain",
                 axum::routing::post(generation_drain_handler),
+            )
+            .route(
+                "/internal/generation-compat",
+                axum::routing::post(generation_compat_handler),
             )
             .route(
                 "/internal/generation-activate",
@@ -2620,6 +2691,8 @@ async fn main() {
         let reconnect_url = reconnect_url.clone();
         let owner_maps_url = owner_maps_url.clone();
         let accepting_new_lobbies_conn = Arc::clone(&accepting_new_lobbies);
+        let active_ws_conn = Arc::clone(&active_ws_connections);
+        let last_seen_conn = Arc::clone(&last_client_seen_epoch);
         tokio::spawn(async move {
             let _connection_permit = permit;
             let session_id = next_session_id();
@@ -2646,6 +2719,7 @@ async fn main() {
                     return;
                 }
             };
+            let _ws_conn_guard = WsConnGuard::enter(active_ws_conn, last_seen_conn);
             let ip_str = if let Ok(guard) = ip_cell.lock() {
                 guard.clone()
             } else {
@@ -2746,14 +2820,14 @@ async fn main() {
                                                     continue;
                                                 };
 
-                                                let (database_account_id, leader, skin_style) = match verify_identity(&identity_state_conn, &auth, payload.leader, payload.random_leader).await {
+                                                let (database_account_id, leader, skin_style, hero_color) = match verify_identity(&identity_state_conn, &auth, payload.leader, payload.random_leader).await {
                                                     Ok(identity) => {
                                                         log::info!(
                                                             "[AUTH] join verified provider={} account={}",
                                                             auth.provider,
                                                             identity.account_id
                                                         );
-                                                        (Some(identity.account_id), identity.leader, identity.skin_style)
+                                                        (Some(identity.account_id), identity.leader, identity.skin_style, identity.hero_color)
                                                     }
                                                     Err(e) => {
                                                         log::warn!(
@@ -2805,6 +2879,7 @@ async fn main() {
                                                         clan_tag: payload.clan_tag,
                                                         leader,
                                                         skin_style,
+                                                        hero_color,
                                                         client_tx: direct_tx.clone(),
                                                         ip: ip_str.clone(),
                                                         session_id,
@@ -2839,6 +2914,7 @@ async fn main() {
                                                         leader,
                                                         random_leader: payload.random_leader,
                                                         skin_style,
+                                                        hero_color,
                                                         client_tx: direct_tx.clone(),
                                                         target_lobby_id: None,
                                                         ranked_ffa: true,
@@ -2873,6 +2949,7 @@ async fn main() {
                                                     leader,
                                                     random_leader: payload.random_leader,
                                                     skin_style,
+                                                    hero_color,
                                                     client_tx: direct_tx.clone(),
                                                     target_lobby_id: payload.target_lobby_id,
                                                     ranked_ffa: false,
@@ -3089,6 +3166,11 @@ async fn main() {
 struct AppState {
     games: Arc<Mutex<Vec<lobby::ServerLobby>>>,
     accepting_new_lobbies: Arc<AtomicBool>,
+    compatibility_mode: Arc<AtomicBool>,
+    active_ws_connections: Arc<AtomicUsize>,
+    last_client_seen_epoch: Arc<AtomicU64>,
+    started_epoch: u64,
+    proto_key: String,
     identity: identity::IdentityState,
     maps_root: PathBuf,
     db_url: String,
@@ -3111,10 +3193,21 @@ async fn generation_status_handler(
         .map(|lobby| lobby.players.iter().filter(|player| !player.is_internal_bot).count())
         .sum::<usize>();
     let accepting_new_lobbies = state.accepting_new_lobbies.load(Ordering::Relaxed);
+    let compatibility_mode = state.compatibility_mode.load(Ordering::Relaxed);
+    let active_ws_connections = state.active_ws_connections.load(Ordering::Relaxed);
+    let now = unix_now_secs();
+    let last_seen = state.last_client_seen_epoch.load(Ordering::Relaxed);
+    let last_client_seen_secs_ago = now.saturating_sub(last_seen);
+    let uptime_secs = now.saturating_sub(state.started_epoch);
     axum::response::Json(serde_json::json!({
         "occupied_lobbies": occupied_lobbies,
         "occupied_players": occupied_players,
-        "accepting_new_lobbies": accepting_new_lobbies
+        "accepting_new_lobbies": accepting_new_lobbies,
+        "compatibility_mode": compatibility_mode,
+        "active_ws_connections": active_ws_connections,
+        "last_client_seen_secs_ago": last_client_seen_secs_ago,
+        "uptime_secs": uptime_secs,
+        "proto_key": state.proto_key,
     }))
 }
 
@@ -3122,14 +3215,33 @@ async fn generation_drain_handler(
     axum::extract::State(state): axum::extract::State<AppState>,
 ) -> impl axum::response::IntoResponse {
     state.accepting_new_lobbies.store(false, Ordering::Relaxed);
-    axum::response::Json(serde_json::json!({"accepting_new_lobbies": false}))
+    state.compatibility_mode.store(false, Ordering::Relaxed);
+    axum::response::Json(serde_json::json!({
+        "accepting_new_lobbies": false,
+        "compatibility_mode": false,
+    }))
+}
+
+async fn generation_compat_handler(
+    axum::extract::State(state): axum::extract::State<AppState>,
+) -> impl axum::response::IntoResponse {
+    state.accepting_new_lobbies.store(true, Ordering::Relaxed);
+    state.compatibility_mode.store(true, Ordering::Relaxed);
+    axum::response::Json(serde_json::json!({
+        "accepting_new_lobbies": true,
+        "compatibility_mode": true,
+    }))
 }
 
 async fn generation_activate_handler(
     axum::extract::State(state): axum::extract::State<AppState>,
 ) -> impl axum::response::IntoResponse {
     state.accepting_new_lobbies.store(true, Ordering::Relaxed);
-    axum::response::Json(serde_json::json!({"accepting_new_lobbies": true}))
+    state.compatibility_mode.store(false, Ordering::Relaxed);
+    axum::response::Json(serde_json::json!({
+        "accepting_new_lobbies": true,
+        "compatibility_mode": false,
+    }))
 }
 
 #[derive(serde::Deserialize)]
@@ -3893,6 +4005,7 @@ mod relay_worker_tests {
             clan_tag: String::new(),
             leader: sow_core::player::Leader::default(),
             skin_style: 0,
+            hero_color: 0,
             client_tx,
             ip: "127.0.0.1".into(),
             session_id,
@@ -3916,6 +4029,7 @@ mod relay_worker_tests {
             leader: sow_core::player::Leader::default(),
             random_leader: false,
             skin_style: 0,
+            hero_color: 0,
             database_account_id: Some(account_id.into()),
             team: None,
             ip: "127.0.0.1".into(),

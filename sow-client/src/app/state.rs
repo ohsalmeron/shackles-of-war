@@ -390,6 +390,8 @@ pub struct NetState {
         crossbeam_channel::Receiver<(String, Result<sow_net::client::SowClient, String>)>,
     pub ws_url: String,
     pub orchestrator_url: String,
+    pub orchestrator_fallback_url: String,
+    pub orchestrator_proto_failures: u8,
     /// Owner pinned by the last orchestrator handshake for the current lobby.
     pub lobby_owner_release_id: Option<String>,
     pub lobby_owner_ws_url: Option<String>,

@@ -8,6 +8,36 @@ fn should_use_exit_game_loader(phase: ClientPhase) -> bool {
     matches!(phase, ClientPhase::Playing)
 }
 
+pub(crate) fn protocol_route_key() -> String {
+    let rules = sow_core::SIMULATION_RULES_ID;
+    format!(
+        "t{}-n{}-{}",
+        sow_core::protocol::GAMEPLAY_FORMAT_VERSION,
+        sow_core::protocol::LIVE_PROTOCOL_VERSION,
+        &rules[..rules.len().min(12)]
+    )
+}
+
+/// Pin production orchestrator connections to `/ws/proto/<key>/` so older builds
+/// across Web/Discord/Poki/CG/Jest/Steam/Android/iOS keep reaching a compatible
+/// generation during zero-downtime protocol bumps.
+pub(crate) fn protocol_pinned_ws_url(base: &str) -> String {
+    let Ok(mut url) = url::Url::parse(base) else {
+        return base.to_string();
+    };
+    if url.scheme() != "wss" {
+        return base.to_string();
+    }
+    if matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "::1")) {
+        return base.to_string();
+    }
+    if !matches!(url.path(), "" | "/" | "/ws" | "/ws/") {
+        return base.to_string();
+    }
+    url.set_path(&format!("/ws/proto/{}/", protocol_route_key()));
+    url.into()
+}
+
 impl SowApp {
     pub(crate) fn next_relay_turn(&self) -> u64 {
         self.sim

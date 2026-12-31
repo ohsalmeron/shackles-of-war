@@ -3651,7 +3651,21 @@ fn build_index(paths: &Paths, out: &Path, build: IndexBuild<'_>) -> Result<()> {
     } else if portal {
         sprite_asset_versions(&paths.assets_gameplay, "avatars")?
     } else {
-        asset_versions(paths, &out.join("locales"))?
+        let mut versions = asset_versions(paths, &out.join("locales"))?;
+        // Use the published bytes, including edits that preserve map dimensions.
+        let maps = out.join("maps");
+        if maps.is_dir() {
+            for entry in fs::read_dir(maps)? {
+                let entry = entry?;
+                let payload = entry.path().join("map.bin.br");
+                if payload.is_file() {
+                    let key = entry.file_name();
+                    let path = format!("/maps/{}/map.bin.br", key.to_string_lossy());
+                    versions[path] = serde_json::Value::String(file_sha256(&payload)?[..12].into());
+                }
+            }
+        }
+        versions
     };
     let locale_codes = serde_json::to_string(
         &sow_i18n::Language::published_registry()
@@ -3854,8 +3868,8 @@ fn build_index(paths: &Paths, out: &Path, build: IndexBuild<'_>) -> Result<()> {
         "main_menu.missions.css",
         "main_menu.celebration.css",
     ];
-    if jest {
-        menu_styles.push("main_menu.jest.css");
+    if !poki {
+        menu_styles.push("main_menu.gems.css");
     }
     let menu_css = read_shell_bundle(
         &paths.shell,
@@ -5515,12 +5529,114 @@ fn package_cg(
     Ok(())
 }
 
+/// A portal that runs the Poki bundle: `script` gives the page the `PokiSDK` methods on top
+/// of the portal's own SDK.
+struct PortalHost {
+    name: &'static str,
+    script: &'static str,
+    sdk_html: &'static str,
+    /// What `window.SOW_PORTAL_LINKS` allows; `None` allows every external link.
+    links: Option<&'static str>,
+    /// `window.SOW_PORTAL_IDS` field, environment variable, required.
+    ids: &'static [(&'static str, &'static str, bool)],
+}
+
+const DISCORD_HOST: PortalHost = PortalHost {
+    name: "discord",
+    script: "sdk/host_discord.ts",
+    sdk_html: "",
+    links: None,
+    ids: &[("discordAppId", "SOW_DISCORD_APP_ID", true)],
+};
+
+/// Portals that take an uploaded zip, built by `./sow portals`.
+const UPLOAD_HOSTS: [PortalHost; 3] = [
+    PortalHost {
+        name: "facebook",
+        script: "sdk/host_facebook.ts",
+        sdk_html: "    <script src=\"https://connect.facebook.net/en_US/fbinstant.8.0.js\"></script>",
+        links: Some("privacy"),
+        ids: &[
+            (
+                "facebookInterstitialId",
+                "SOW_FACEBOOK_INTERSTITIAL_ID",
+                false,
+            ),
+            ("facebookRewardedId", "SOW_FACEBOOK_REWARDED_ID", false),
+        ],
+    },
+    PortalHost {
+        name: "gamedistribution",
+        script: "sdk/host_gamedistribution.ts",
+        sdk_html: "    <script id=\"gamedistribution-jssdk\" src=\"https://html5.api.gamedistribution.com/main.min.js\"></script>",
+        links: Some("none"),
+        ids: &[(
+            "gameDistributionGameId",
+            "SOW_GAMEDISTRIBUTION_GAME_ID",
+            true,
+        )],
+    },
+    PortalHost {
+        name: "y8",
+        script: "sdk/host_y8.ts",
+        sdk_html: "    <script src=\"https://cdn.y8.com/minimal-sdk/2-0/y8.min.js\" async></script>",
+        links: Some("none"),
+        ids: &[
+            ("y8AppId", "SOW_Y8_APP_ID", true),
+            ("y8GameId", "SOW_Y8_GAME_ID", true),
+        ],
+    },
+];
+
+impl PortalHost {
+    fn id(variable: &str) -> Option<String> {
+        env::var(variable)
+            .ok()
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+    }
+
+    fn missing_ids(&self) -> Vec<&'static str> {
+        self.ids
+            .iter()
+            .filter(|(_, variable, required)| *required && Self::id(variable).is_none())
+            .map(|(_, variable, _)| *variable)
+            .collect()
+    }
+
+    fn head_html(&self, ts: &str) -> Result<String> {
+        let mut ids = serde_json::Map::new();
+        ids.insert("gameHost".into(), site::current().host().into());
+        for (field, variable, _) in self.ids {
+            if let Some(value) = Self::id(variable) {
+                if !value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+                {
+                    bail!("{variable} is not a valid portal id");
+                }
+                ids.insert((*field).into(), value.into());
+            }
+        }
+        let links = self
+            .links
+            .map(|links| format!(" window.SOW_PORTAL_LINKS = \"{links}\";"))
+            .unwrap_or_default();
+        Ok(format!(
+            "    <script>window.SOW_PORTAL_IDS = {};{links}</script>\n    <script src=\"sdk/portal_host.js?v={ts}\"></script>\n{}",
+            serde_json::Value::Object(ids),
+            self.sdk_html
+        ))
+    }
+}
+
 fn package_poki(
     play_dir: &Path,
     out: &Path,
     paths: &Paths,
     version: &str,
     maps_cache_bust: &str,
+    host: Option<&PortalHost>,
 ) -> Result<()> {
     let (mut jh, mut wh) = (String::new(), String::new());
     for e in fs::read_dir(play_dir)? {
@@ -5643,28 +5759,41 @@ fn package_poki(
 
     let index = package.join("index.html");
     let html = fs::read_to_string(&index)?;
+    let sdk_html = match host {
+        Some(host) => {
+            fs::write(
+                package.join("sdk/portal_host.js"),
+                compile_shell_ts(&paths.shell, host.script)?,
+            )?;
+            host.head_html(&jh)?
+        }
+        None => "    <script src=\"https://game-cdn.poki.com/scripts/v2/poki-sdk.js\"></script>"
+            .to_string(),
+    };
+    // Discord's page may only call the host it is served from.
+    let game_host = if host.is_some_and(|host| host.name == DISCORD_HOST.name) {
+        "\" + window.location.host + \"".to_string()
+    } else {
+        site::current().host().to_string()
+    };
     let mut lines = Vec::new();
     let mut sdk = false;
     let mut boot = false;
     for line in html.lines() {
         if line.contains("PORTAL_SDK_SLOT") {
-            lines.push(
-                "    <script src=\"https://game-cdn.poki.com/scripts/v2/poki-sdk.js\"></script>"
-                    .to_string(),
-            );
+            lines.push(sdk_html.clone());
             sdk = true;
         } else if line.trim() == "/* PORTAL_BOOT_SLOT */" {
             lines.push(
-                concat!(
-                    "        window.SOW_ENABLE_PORTAL_ADS = true; ",
-                    "window.SOW_PORTAL = \"poki\"; ",
-                    "window.SOW_WS_URL = \"wss://shacklesofwar.com/ws/\"; ",
-                    "window.SOW_MAPS_URL = \"./maps\"; ",
-                    "window.SOW_ASSETS_URL = \"./assets\"; ",
-                    "window.SOW_DATABASE_URL = \"https://shacklesofwar.com/api\"; ",
-                    "window.SOW_DISABLE_CHAT = true;"
-                )
-                .to_string(),
+                format!(
+                    "        window.SOW_ENABLE_PORTAL_ADS = true; \
+                     window.SOW_PORTAL = \"poki\"; \
+                     window.SOW_WS_URL = \"wss://{game_host}/ws/\"; \
+                     window.SOW_MAPS_URL = \"./maps\"; \
+                     window.SOW_ASSETS_URL = \"./assets\"; \
+                     window.SOW_DATABASE_URL = \"https://{game_host}/api\"; \
+                     window.SOW_DISABLE_CHAT = true;"
+                ),
             );
             boot = true;
         } else {
@@ -6500,7 +6629,7 @@ fn cmd_jest(paths: &Paths) -> Result<()> {
     package_self(paths, &web, &version, true)?;
     let maps_cache_bust = map_assets_cache_bust(&web.join("maps"))?;
     package_jest(&web, &paths.dist_jest, paths, &version, &maps_cache_bust)?;
-    write_jest_zip(paths)?;
+    write_portal_zip(&paths.dist_jest, &paths.root.join("dist/jest.zip"))?;
     println!("✅ Jest {version} ready: dist/jest.zip");
     Ok(())
 }
@@ -6513,7 +6642,14 @@ fn cmd_poki(paths: &Paths) -> Result<()> {
     compile_wasm(paths, false)?;
     package_self(paths, &web, &version, true)?;
     let maps_cache_bust = map_assets_cache_bust(&web.join("maps"))?;
-    package_poki(&web, &paths.dist_poki, paths, &version, &maps_cache_bust)?;
+    package_poki(
+        &web,
+        &paths.dist_poki,
+        paths,
+        &version,
+        &maps_cache_bust,
+        None,
+    )?;
     let mut files = 0usize;
     let mut bytes = 0u64;
     for entry in walkdir::WalkDir::new(&paths.dist_poki) {
@@ -6533,6 +6669,99 @@ fn cmd_poki(paths: &Paths) -> Result<()> {
     Ok(())
 }
 
+/// `./sow portals [name...]` — build the upload zip of every portal whose ids are in
+/// `sow-dist/.env`, or only the named ones. Nothing is uploaded.
+fn cmd_portals(paths: &Paths, names: &[String]) -> Result<()> {
+    if let Some(unknown) = names
+        .iter()
+        .find(|name| !UPLOAD_HOSTS.iter().any(|host| host.name == **name))
+    {
+        bail!("unknown portal {unknown}: use facebook, gamedistribution or y8");
+    }
+    let mut hosts = Vec::new();
+    for host in &UPLOAD_HOSTS {
+        let named = names.iter().any(|name| name == host.name);
+        if !names.is_empty() && !named {
+            continue;
+        }
+        let missing = host.missing_ids().join(", ");
+        if missing.is_empty() {
+            hosts.push(host);
+        } else if named {
+            bail!("{} needs {missing} in sow-dist/.env", host.name);
+        } else {
+            println!("⏭ {}: {missing} is not in sow-dist/.env", host.name);
+        }
+    }
+    let version = read_version(paths)?;
+    let web = paths.root.join("dist/.sow-state/poki-web");
+    println!("==> Building portal bundles {version}");
+    compile_wasm(paths, false)?;
+    package_self(paths, &web, &version, true)?;
+    let maps_cache_bust = map_assets_cache_bust(&web.join("maps"))?;
+    for host in hosts {
+        let out = paths.root.join("dist").join(host.name);
+        package_poki(&web, &out, paths, &version, &maps_cache_bust, Some(host))?;
+        if host.name == "facebook" {
+            fs::write(
+                out.join("fbapp-config.json"),
+                r#"{
+  "instant_games": {
+    "navigation_menu_version": "NAV_FLOATING",
+    "orientation": "LANDSCAPE",
+    "override_web_orientation": "LANDSCAPE"
+  }
+}
+"#,
+            )?;
+            if host.ids.iter().any(|(_, id, _)| PortalHost::id(id).is_none()) {
+                println!("⚠ facebook: built without ads until its placement ids are in sow-dist/.env");
+            }
+        }
+        write_portal_zip(&out, &out.with_extension("zip"))?;
+    }
+    Ok(())
+}
+
+/// The page Discord loads through its proxy (URL mapping `/` → `<site>/discord`). It ships with
+/// the website and shares its engine, art, maps, fonts and texts, which nginx serves under
+/// `/discord/` too.
+fn package_discord(paths: &Paths, web: &Path, version: &str) -> Result<()> {
+    if !DISCORD_HOST.missing_ids().is_empty() {
+        return Ok(());
+    }
+    let staging = tempfile::tempdir_in(paths.root.join("dist/.sow-state"))?;
+    let package = staging.path().join("discord");
+    let maps_cache_bust = map_assets_cache_bust(&web.join("maps"))?;
+    package_poki(
+        web,
+        &package,
+        paths,
+        version,
+        &maps_cache_bust,
+        Some(&DISCORD_HOST),
+    )?;
+    for shared in ["assets", "maps", "fonts", "locales"] {
+        fs::remove_dir_all(package.join(shared))?;
+    }
+    for engine in ["sow_client.js", "sow_client_bg.wasm"] {
+        fs::remove_file(package.join(engine))?;
+    }
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(web.join("game-manifest.json"))?)?;
+    for page in ["index.html", "game-manifest.json"] {
+        let mut content = fs::read_to_string(package.join(page))?;
+        for (plain, field) in [("sow_client.js", "js"), ("sow_client_bg.wasm", "wasm")] {
+            let hashed = manifest[field]
+                .as_str()
+                .with_context(|| format!("website manifest has no {field}"))?;
+            content = content.replace(plain, hashed);
+        }
+        fs::write(package.join(page), content)?;
+    }
+    copy_dir(&package, &web.join("discord"))
+}
+
 /// Build a self-contained CrazyGames upload directory without running production deploy.
 fn cmd_crazygames(paths: &Paths) -> Result<()> {
     let version = read_version(paths)?;
@@ -6545,10 +6774,104 @@ fn cmd_crazygames(paths: &Paths) -> Result<()> {
     Ok(())
 }
 
-fn write_jest_zip(paths: &Paths) -> Result<()> {
-    let zip = paths.root.join("dist/jest.zip");
+pub(crate) fn protocol_route_key() -> String {
+    let rules = sow_core::SIMULATION_RULES_ID;
+    format!(
+        "t{}-n{}-{}",
+        sow_core::protocol::GAMEPLAY_FORMAT_VERSION,
+        sow_core::protocol::LIVE_PROTOCOL_VERSION,
+        &rules[..rules.len().min(12)]
+    )
+}
+
+/// Package all portal artifacts from the single `web` candidate already built by `build_web`,
+/// writing `release-packages.json` so `./sow upload` can publish without rebuilding.
+pub(crate) fn package_all_platforms(
+    paths: &Paths,
+    web: &Path,
+    version: &str,
+    release_id: &str,
+) -> Result<()> {
+    let out_dir = env::var_os("SOW_PACKAGES_OUT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| paths.root.join("dist"));
+    fs::create_dir_all(&out_dir)?;
+    let maps_cache_bust = map_assets_cache_bust(&web.join("maps"))?;
+    let mut packages = serde_json::Map::new();
+    let mut record = |name: &str, zip_path: &Path| -> Result<()> {
+        let sha256 = file_sha256(zip_path)?;
+        let bytes = fs::metadata(zip_path)?.len();
+        packages.insert(
+            name.to_string(),
+            serde_json::json!({
+                "zip": format!("dist/{name}.zip"),
+                "sha256": sha256,
+                "bytes": bytes,
+            }),
+        );
+        Ok(())
+    };
+
+    println!("==> Packaging portal bundles from shared web candidate ({version})");
+    let jest_dir = out_dir.join("jest");
+    let jest_zip = out_dir.join("jest.zip");
+    package_jest(web, &jest_dir, paths, version, &maps_cache_bust)?;
+    write_portal_zip(&jest_dir, &jest_zip)?;
+    record("jest", &jest_zip)?;
+
+    let poki_dir = out_dir.join("poki");
+    let poki_zip = out_dir.join("poki.zip");
+    package_poki(web, &poki_dir, paths, version, &maps_cache_bust, None)?;
+    write_portal_zip(&poki_dir, &poki_zip)?;
+    record("poki", &poki_zip)?;
+
+    let cg_dir = out_dir.join("crazygames");
+    let cg_zip = out_dir.join("crazygames.zip");
+    package_cg(web, &cg_dir, paths, version, &maps_cache_bust)?;
+    write_portal_zip(&cg_dir, &cg_zip)?;
+    record("crazygames", &cg_zip)?;
+
+    for host in &UPLOAD_HOSTS {
+        if !host.missing_ids().is_empty() {
+            continue;
+        }
+        let host_dir = out_dir.join(host.name);
+        let host_zip = out_dir.join(format!("{}.zip", host.name));
+        package_poki(web, &host_dir, paths, version, &maps_cache_bust, Some(host))?;
+        if host.name == "facebook" {
+            fs::write(
+                host_dir.join("fbapp-config.json"),
+                r#"{
+  "instant_games": {
+    "navigation_menu_version": "NAV_FLOATING",
+    "orientation": "LANDSCAPE",
+    "override_web_orientation": "LANDSCAPE"
+  }
+}
+"#,
+            )?;
+        }
+        write_portal_zip(&host_dir, &host_zip)?;
+        record(host.name, &host_zip)?;
+    }
+
+    let manifest = serde_json::json!({
+        "version": version,
+        "release_id": release_id,
+        "proto_key": protocol_route_key(),
+        "packages": packages,
+    });
+    let manifest_path = out_dir.join("release-packages.json");
+    let tmp = manifest_path.with_extension("json.tmp");
+    fs::write(&tmp, serde_json::to_vec_pretty(&manifest)?)?;
+    fs::rename(&tmp, &manifest_path)?;
+    println!("  Release package manifest ready: {}", manifest_path.display());
+    Ok(())
+}
+
+fn write_portal_zip(package: &Path, zip: &Path) -> Result<()> {
     if zip.is_file() {
-        fs::remove_file(&zip)?;
+        fs::remove_file(zip)?;
     }
     // No `zip` binary and no zip crate: python3's stdlib writes the archive
     // with index.html at the root (portals reject zips wrapped in a folder).
@@ -6558,16 +6881,16 @@ fn write_jest_zip(paths: &Paths) -> Result<()> {
         &[
             "-c",
             &script,
-            &paths.dist_jest.to_string_lossy(),
+            &package.to_string_lossy(),
             &zip.to_string_lossy(),
         ],
         None,
     )?;
-    require_file(&zip, "Jest upload zip")?;
+    require_file(zip, "portal upload zip")?;
     println!(
-        "  Jest zip ready: {} (sha256 {})",
+        "  Upload zip ready: {} (sha256 {})",
         zip.display(),
-        file_sha256(&zip)?
+        file_sha256(zip)?
     );
     Ok(())
 }
@@ -6993,10 +7316,34 @@ fn main() -> Result<()> {
         load_dotenv(&root.join(site.env_file()));
         return prod::edit_server_config(&root);
     }
+    if args.first().is_some_and(|arg| arg == "generations") {
+        let site = match args.get(1).map(String::as_str) {
+            Some("ptr") => site::Site::Ptr,
+            Some("p" | "prod") | None => site::Site::Production,
+            Some(other) => bail!("usage: ./sow generations [p|ptr] (got {other})"),
+        };
+        site::select(site)?;
+        load_dotenv(&root.join(site.env_file()));
+        return prod::cmd_generations();
+    }
+    if args.first().is_some_and(|arg| arg == "retire") {
+        let Some(id) = args.get(1) else {
+            bail!("usage: ./sow retire <generation-id> [p|ptr]");
+        };
+        let site = match args.get(2).map(String::as_str) {
+            Some("ptr") => site::Site::Ptr,
+            Some("p" | "prod") | None => site::Site::Production,
+            Some(other) => bail!("usage: ./sow retire <generation-id> [p|ptr] (got {other})"),
+        };
+        site::select(site)?;
+        load_dotenv(&root.join(site.env_file()));
+        return prod::cmd_retire(id);
+    }
     let mut cmd = String::new();
     let mut bump = false;
     let mut client_update = false;
     let mut backend_only = None;
+    let mut portals = Vec::new();
 
     let mut i = 0;
     while i < args.len() {
@@ -7016,6 +7363,7 @@ fn main() -> Result<()> {
             }
             "--rotate-secrets" => {}
             _ if cmd.is_empty() => cmd = args[i].clone(),
+            _ if cmd == "portals" => portals.push(args[i].clone()),
             other => bail!("unknown argument: {other}"),
         }
         i += 1;
@@ -7052,7 +7400,6 @@ fn main() -> Result<()> {
         ensure_generated_secret(&root, "SOW_DB_SECRET")?;
         ensure_generated_secret(&root, "SOW_RELAY_CONTROL_SECRET")?;
         ensure_generated_secret(&root, "SOW_RELAY_SETTLEMENT_SECRET")?;
-        ensure_generated_secret(&root, "SOW_REVENUECAT_WEBHOOK_SECRET")?;
         if site == site::Site::Ptr {
             ensure_generated_secret(&root, "SOW_MAPS_RELOAD_TOKEN")?;
         }
@@ -7062,7 +7409,7 @@ fn main() -> Result<()> {
         Paths::discover_for_local()?
     } else if cmd == "p" || cmd == "prod" || cmd == "ptr" {
         Paths::discover_for_prod(backend_only.is_some())?
-    } else if cmd == "poki" {
+    } else if cmd == "poki" || cmd == "portals" {
         Paths::discover_for_poki()?
     } else {
         Paths::discover()?
@@ -7078,11 +7425,12 @@ fn main() -> Result<()> {
         "a" | "android" => prod::execute_android(&paths),
         "jest" => cmd_jest(&paths),
         "poki" => cmd_poki(&paths),
+        "portals" => cmd_portals(&paths, &portals),
         "crazygames" => cmd_crazygames(&paths),
         "native" => cmd_native(&paths),
         "local" | "l" | "" => cmd_local(&paths),
         _ => {
-            eprintln!("Usage: ./sow [native|l|p|ptr|a|poki|crazygames|jest|art-preview]");
+            eprintln!("Usage: ./sow [native|l|p|ptr|a|upload|poki|portals|crazygames|jest|generations|retire|art-preview]");
             std::process::exit(1);
         }
     }
@@ -8124,6 +8472,18 @@ shortArticle = true
             .split("\n    location ")
             .skip(1)
             .filter(|block| {
+                // Discord frames this page, so it replaces the snippet's X-Frame-Options.
+                if block.starts_with("^~ /discord/") {
+                    for header in [
+                        "Strict-Transport-Security",
+                        "X-Content-Type-Options",
+                        "Referrer-Policy",
+                        "frame-ancestors https://discord.com",
+                    ] {
+                        assert!(block.contains(header), "/discord/ missing {header}");
+                    }
+                    return false;
+                }
                 block
                     .lines()
                     .take_while(|l| !l.starts_with("    location "))

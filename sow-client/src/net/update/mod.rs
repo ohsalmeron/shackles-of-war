@@ -65,6 +65,7 @@ impl SowApp {
                     self.ui.app.main_menu_state.is_connecting = false;
                     if !self.ws_on_relay() {
                         self.reset_ws_reconnect("orchestrator");
+                        self.net.orchestrator_proto_failures = 0;
                     }
                     if self.net.lobby_owner_ws_url.as_deref() == Some(url.as_str()) {
                         self.net.lobby_owner_reconnect_failures = 0;
@@ -162,6 +163,23 @@ impl SowApp {
                                 self.ui.app.main_menu_state.server_address =
                                     self.net.ws_url.clone();
                                 self.net.lobby_owner_reconnect_failures = 0;
+                            }
+                        } else if url == self.net.orchestrator_url
+                            && self.net.orchestrator_url != self.net.orchestrator_fallback_url
+                        {
+                            self.net.orchestrator_proto_failures =
+                                self.net.orchestrator_proto_failures.saturating_add(1);
+                            if self.net.orchestrator_proto_failures >= 2 {
+                                log::warn!(
+                                    "[CLIENT NET] Protocol-pinned route unreachable; falling back to {}",
+                                    self.net.orchestrator_fallback_url
+                                );
+                                self.net.orchestrator_url =
+                                    self.net.orchestrator_fallback_url.clone();
+                                self.net.ws_url = self.net.orchestrator_url.clone();
+                                self.ui.app.main_menu_state.server_address =
+                                    self.net.ws_url.clone();
+                                self.net.orchestrator_proto_failures = 0;
                             }
                         }
                     }

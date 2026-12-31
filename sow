@@ -17,13 +17,17 @@ COMMANDS:
   m, map                Start or restart the local campaign editor on port 8777
   l, local              Build WASM + webroot and serve it locally on port 4173
   native                Fast-build and open the native Electron/WASM game
-   p, prod              Run production build & deploy (WASM + FreeBSD backend and relay)
+   p, prod              Run production build & deploy (WASM + FreeBSD backend, relay and portal zips)
    ptr                  Same deploy as p, for ptr.shacklesofwar.com (PTR, same IONOS host)
+   upload [platform...] Upload packaged portal builds from dist/release-packages.json (no rebuild)
+   generations [p|ptr]  Inspect live server generations and compatibility routing
+   retire <id> [p|ptr]  Drain a non-active generation and run cleanup
    config p|ptr         Edit sow-dist/config/<site>.json (speed, economy, bots) and install it; new matches use it
    a, android           Build the Android AAB and publish it to Google Play alpha
    poki                 Build the self-contained Poki upload folder (no upload/deploy)
    crazygames           Build the self-contained CrazyGames upload folder (no upload/deploy)
-   jest                 Build what ./sow p last published, upload it to Jest and activate it
+   portals [name...]    Build the Facebook, GameDistribution and Y8 upload zips (no upload/deploy)
+   jest                 Upload Jest from ./sow p packages when current, else rebuild and upload
    art-preview [profile] Generate art quality/size previews without credentials or publishing
    help, -h, --help     Show this help message
 
@@ -39,8 +43,12 @@ EXAMPLES:
    ./sow p --server-only # Deploy only the FreeBSD game server
    ./sow p --relay-only  # Upgrade the relay control with matches running
    ./sow ptr            # Same pipeline as ./sow p, for ptr.shacklesofwar.com (keeps .version; pass -v to bump)
+   ./sow upload         # Upload all configured automated portals + print ready manual portal zips
+   ./sow upload jest    # Upload dist/jest.zip produced by ./sow p without rebuilding
+   ./sow generations    # Show live server generations, lobby counts and protocol keys
    ./sow poki           # Build dist/poki for local review and Poki Inspector
    ./sow crazygames     # Build dist/crazygames for private CrazyGames QA
+   ./sow portals facebook # Build dist/facebook.zip; without a name, every portal with its ids in sow-dist/.env
    ./sow jest           # Jest bundle of the published source, uploaded and set active
    ./sow art-preview ability_icon # Compare distribution quality for all ability icons
   ./sow a              # Android AAB + Play alpha upload (each upload restarts Play review)
@@ -143,12 +151,13 @@ run_dist_process() {
     ln -sfn "${ROOT}/.git" "${src}/.git"
     ln -sfn "${ROOT}/.version" "${src}/.version"  # ./sow p (or -v) bumps the real checkout
     export CARGO_TARGET_DIR="${ROOT}/target/deploy-source"
+    export SOW_PACKAGES_OUT_DIR="${ROOT}/dist"
     cd "${src}"
     cargo build -p sow-dist || return $?
     exec "${CARGO_TARGET_DIR}/debug/sow" "$@"
   fi
   cargo build -p sow-dist || return $?
-  if [[ "${log_prefix}" == poki ]]; then
+  if [[ "${log_prefix}" == poki || "${log_prefix}" == portals ]]; then
     command -v flock >/dev/null || { echo "flock is required to prevent overlapping Poki package builds" >&2; return 127; }
     exec flock -n "${ROOT}/dist/.poki-build.lock" "${bin}" "$@"
   elif [[ "${log_prefix}" == crazygames ]]; then
@@ -172,6 +181,17 @@ keep_published_source() {
     cp "${ROOT}/dist/.source/.sow-snapshot" "${kept}/.sow-snapshot"
 }
 
+# Build the version production published, not the checkout, so both clients match.
+enter_published_source() {
+  cd "${ROOT}/dist/.released"
+  echo "Building from the published source: $(cat .version)"
+  # Portal ids may have been added since that publication.
+  if [[ -f "${ROOT}/sow-dist/.env" ]]; then cp -p "${ROOT}/sow-dist/.env" sow-dist/.env; fi
+  # The copy keeps old file times: touch it so cargo cannot reuse a build of newer code.
+  find . -type f -exec touch {} +
+  export CARGO_TARGET_DIR="${ROOT}/target/deploy-source"
+}
+
 upload_jest() {
   local version="$1" zip="$2"
   echo "Uploading Jest ${version}..."
@@ -182,6 +202,78 @@ upload_jest() {
     -F "file=@${zip}" -F "isActive=true" \
     <<<"x-game-upload-token: ${SOW_JEST_UPLOAD_TOKEN}" &&
     printf '\n✅ Jest %s uploaded and set active\n' "${version}"
+}
+
+verify_package_entry() {
+  local name="$1"
+  python3 - "$ROOT" "$name" <<'PY'
+import hashlib, json, os, sys
+root, name = sys.argv[1], sys.argv[2]
+manifest_path = os.path.join(root, "dist", "release-packages.json")
+if not os.path.isfile(manifest_path):
+    sys.exit(f"missing {manifest_path}: run ./sow p first to build release packages")
+with open(manifest_path, "r", encoding="utf-8") as fh:
+    data = json.load(fh)
+entry = data.get("packages", {}).get(name)
+if not entry:
+    sys.exit(f"package '{name}' not found in release-packages.json: run ./sow p first")
+zip_path = os.path.join(root, entry["zip"])
+if not os.path.isfile(zip_path):
+    sys.exit(f"missing {zip_path}: run ./sow p first")
+h = hashlib.sha256()
+with open(zip_path, "rb") as fh:
+    for chunk in iter(lambda: fh.read(1 << 20), b""):
+        h.update(chunk)
+actual = h.hexdigest()
+if actual != entry["sha256"]:
+    sys.exit(f"sha256 mismatch for {zip_path} (expected {entry['sha256']}, got {actual}): run ./sow p first")
+print(f"{data['version']}\t{zip_path}\t{actual}")
+PY
+}
+
+cmd_upload() {
+  shift || true
+  local targets=("$@")
+  local manifest="${ROOT}/dist/release-packages.json"
+  if [[ ! -f "${manifest}" ]]; then
+    echo "Missing ${manifest}. Run ./sow p first to build release packages." >&2
+    return 1
+  fi
+  local explicit=true
+  if [[ ${#targets[@]} -eq 0 ]]; then
+    explicit=false
+    mapfile -t targets < <(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\n".join(sorted(d.get("packages",{}).keys())))' "${manifest}")
+  fi
+  local uploaded=0
+  local name info version zip sha
+  for name in "${targets[@]}"; do
+    info="$(verify_package_entry "${name}")" || return $?
+    IFS=$'\t' read -r version zip sha <<< "${info}"
+    case "${name}" in
+      jest)
+        if [[ -z "${SOW_JEST_GAME_ID:-}" || -z "${SOW_JEST_UPLOAD_TOKEN:-}" ]]; then
+          if [[ "${explicit}" == true ]]; then
+            echo "Missing SOW_JEST_GAME_ID or SOW_JEST_UPLOAD_TOKEN in sow-dist/.env" >&2
+            return 1
+          fi
+          echo "⏭ jest ready (no upload token configured): ${zip} (sha256 ${sha})"
+        else
+          upload_jest "${version}" "${zip}" || return $?
+          uploaded=$((uploaded + 1))
+        fi
+        ;;
+      poki|crazygames|facebook|gamedistribution|y8)
+        echo "📦 ${name} ${version} ready for console upload: ${zip} (sha256 ${sha})"
+        ;;
+      *)
+        echo "Unknown upload platform: ${name}" >&2
+        return 1
+        ;;
+    esac
+  done
+  if [[ "${explicit}" == false && ${uploaded} -eq 0 ]]; then
+    echo "ℹ️  No automated portal uploaders ran; all packaged zips listed above are ready."
+  fi
 }
 
 production_summary() {
@@ -347,15 +439,30 @@ case "${CMD}" in
     export FASTLANE_DISABLE_COLORS=1
     run_dist android "$@"
     ;;
+  upload)
+    load_dist_env
+    cmd_upload "$@"
+    ;;
+  generations|retire)
+    load_dist_env
+    BIN="${CARGO_TARGET_DIR}/debug/sow"
+    cargo build -p sow-dist
+    exec "${BIN}" "$@"
+    ;;
   jest)
     load_dist_env
-    # Build the version production published, not the checkout, so both clients match.
+    current_ver="$(tr -d '[:space:]' < "${ROOT}/.version")"
+    if [[ -f "${ROOT}/dist/release-packages.json" ]]; then
+      if pkg_info="$(verify_package_entry jest 2>/dev/null)"; then
+        IFS=$'\t' read -r pkg_ver pkg_zip _pkg_sha <<< "${pkg_info}"
+        if [[ "${pkg_ver}" == "${current_ver}" ]]; then
+          upload_jest "${pkg_ver}" "${pkg_zip}"
+          exit 0
+        fi
+      fi
+    fi
     if [[ -f "${ROOT}/dist/.released/.sow-snapshot" ]]; then
-      cd "${ROOT}/dist/.released"
-      echo "Building Jest from the published source: $(cat .version)"
-      # The copy keeps old file times: touch it so cargo cannot reuse a build of newer code.
-      find . -type f -exec touch {} +
-      export CARGO_TARGET_DIR="${ROOT}/target/deploy-source"
+      enter_published_source
     fi
     run_dist jest "$@"
     # Only the published copy goes live: a build of the checkout stays local.
@@ -368,6 +475,19 @@ case "${CMD}" in
   poki)
     load_dist_env
     run_dist poki "$@"
+    ;;
+  portals)
+    load_dist_env
+    # The published source learns this command with the next ./sow p; until then, use the checkout.
+    if [[ -f "${ROOT}/dist/.released/.sow-snapshot" && -f "${ROOT}/dist/.released/sow-web/shell/sdk/host_y8.ts" ]]; then
+      # A deploy rebuilds the same target directory and replaces this source.
+      exec 9>"${ROOT}/dist/.production.lock"
+      flock -n 9 || { echo "another ./sow p or ./sow ptr is running" >&2; exit 1; }
+      enter_published_source
+    else
+      echo "Building from the checkout: the zips only play online once ./sow p publishes this same code."
+    fi
+    run_dist portals "$@"
     ;;
   crazygames)
     load_dist_env

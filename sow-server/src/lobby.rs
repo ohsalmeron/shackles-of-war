@@ -73,6 +73,7 @@ pub struct PlayerConnection {
     pub leader: sow_core::player::Leader,
     pub random_leader: bool,
     pub skin_style: u8,
+    pub hero_color: u8,
     pub database_account_id: Option<String>,
     /// Lobby-stage team (Teams mode only; `None` in FFA). Carried into the match start.
     pub team: Option<Team>,
@@ -373,6 +374,7 @@ pub struct RankedLobbyPlayer {
     pub clan_tag: String,
     pub leader: sow_core::player::Leader,
     pub skin_style: u8,
+    pub hero_color: u8,
     pub account_id: String,
     pub tx: mpsc::Sender<Vec<u8>>,
     pub ip: String,
@@ -434,6 +436,7 @@ pub fn spawn_ranked_lobby(
             leader: participant.leader,
             random_leader: false,
             skin_style: participant.skin_style,
+            hero_color: participant.hero_color,
             database_account_id: Some(participant.account_id),
             team: None,
             ip: participant.ip,
@@ -1033,6 +1036,7 @@ pub struct JoinPlayerOpts {
     pub leader: sow_core::player::Leader,
     pub random_leader: bool,
     pub skin_style: u8,
+    pub hero_color: u8,
     pub client_tx: mpsc::Sender<Vec<u8>>,
     pub target_lobby_id: Option<u64>,
     pub target_is_retired_matchmaking: bool,
@@ -1062,6 +1066,7 @@ fn join_player_inner(
     let name = normalize_player_name(&opts.name);
     let clan_tag = opts.clan_tag;
     let skin_style = opts.skin_style;
+    let hero_color = opts.hero_color;
     let leader = opts.leader;
     let random_leader = opts.random_leader;
     let client_tx = opts.client_tx;
@@ -1234,6 +1239,7 @@ fn join_player_inner(
         p.clan_tag = clan_tag;
         if p.leader.is_enabled() && !(random_leader && p.random_leader) {
             p.leader = leader;
+            p.hero_color = hero_color;
         }
         p.random_leader = random_leader;
         if Some(p.player_id) == first_player_id {
@@ -1303,6 +1309,7 @@ fn join_player_inner(
         leader,
         random_leader,
         skin_style,
+        hero_color,
         database_account_id,
         team,
         ip,
@@ -1963,6 +1970,7 @@ mod name_tests {
             leader: Leader::default(),
             random_leader: false,
             skin_style: 0,
+            hero_color: 0,
             database_account_id: Some(format!("human-{player_id}")),
             team: None,
             ip: "127.0.0.1".to_string(),
@@ -1999,6 +2007,7 @@ mod name_tests {
             leader: Leader::default(),
             random_leader: false,
             skin_style: 0,
+            hero_color: 0,
             database_account_id: Some("human".into()),
             team: None,
             ip: "127.0.0.1".into(),
@@ -2147,6 +2156,7 @@ mod name_tests {
             leader: Leader::default(),
             random_leader: false,
             skin_style: 0,
+            hero_color: 0,
             client_tx,
             target_lobby_id,
             target_is_retired_matchmaking: false,
@@ -2645,6 +2655,7 @@ mod name_tests {
                 leader: sow_core::player::Leader::default(),
                 random_leader: false,
                 skin_style: 0,
+                hero_color: 0,
                 client_tx,
                 target_lobby_id: Some(10),
                 target_is_retired_matchmaking: false,
@@ -2676,6 +2687,7 @@ mod name_tests {
             leader: Leader::of("caesar"),
             random_leader: false,
             skin_style: 0,
+            hero_color: 0,
             database_account_id: None,
             team,
             ip: "127.0.0.1".to_string(),

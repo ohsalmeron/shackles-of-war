@@ -128,6 +128,7 @@ async fn server_owned_turn_progress_survives_restart_and_pays_once() {
                         terminal_turn: Some(0),
                         participants,
                         result: Some(full_result),
+                        analytics: None,
                     };
                     (
                         StatusCode::OK,
