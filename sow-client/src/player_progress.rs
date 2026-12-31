@@ -68,6 +68,10 @@ pub struct PlayerProgress {
     pub owned_skins: std::collections::BTreeSet<String>,
     #[serde(default)]
     pub selected_skin: Option<String>,
+    #[serde(default)]
+    pub purchased_hero_colors: std::collections::BTreeSet<String>,
+    #[serde(default)]
+    pub selected_hero_colors: std::collections::BTreeMap<String, u8>,
     /// Campaign episodes finished or awaiting server confirmation.
     #[serde(default)]
     pub completed_episodes: std::collections::BTreeSet<String>,
@@ -169,6 +173,7 @@ where
         let total = current
             .entry(name)
             .or_insert_with(sow_data::profile::LeaderCareerStats::default);
+        let finished_before = total.finished();
         total.matches_played = total.matches_played.saturating_add(stats.matches_played);
         total.wins = total.wins.saturating_add(stats.wins);
         total.verified_wins = total.verified_wins.saturating_add(stats.verified_wins);
@@ -176,6 +181,7 @@ where
         total.deaths = total.deaths.saturating_add(stats.deaths);
         total.assists = total.assists.saturating_add(stats.assists);
         total.xp = total.xp.saturating_add(stats.xp);
+        total.finished_matches = Some(finished_before + stats.finished());
     }
     Ok(current)
 }
@@ -341,6 +347,16 @@ impl PlayerProgress {
     #[inline]
     pub fn supercharger_tier(&self) -> u8 {
         self.conquest_streak.min(3) as u8
+    }
+
+    /// Color this account wears with the hero.
+    pub fn hero_color(&self, leader: sow_data::Leader) -> u8 {
+        sow_data::hero_colors::selected_color(
+            leader,
+            &self.selected_hero_colors,
+            &self.leader_stats,
+            &self.purchased_hero_colors,
+        )
     }
 
     pub fn has_history(&self) -> bool {

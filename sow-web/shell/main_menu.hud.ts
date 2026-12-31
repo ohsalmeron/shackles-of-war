@@ -11,6 +11,7 @@ import {
   renderHudIcon,
   renderStatusIcon,
   renderUnitIcon,
+  syncUnitAtlasIcons,
 } from "./sow-icons.ts";
 import {
   formatCompactHudMetric,
@@ -1734,9 +1735,21 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
     return glyph ? hudIcon(glyph, cls || "sow-hud__building-icon") : "";
   }
 
+  let lastUnitAtlasEra = -1;
+
+  function currentPlayerEraIndex(): number {
+    const era = hudState?.hud?.era;
+    if (era && typeof era.era === "string") {
+      const idx = ERA_IDS.indexOf(era.era);
+      if (idx >= 0) return idx;
+    }
+    const raw = era && typeof era.index === "number" ? era.index : 0;
+    return Math.max(0, Math.min(7, Math.trunc(raw || 0)));
+  }
+
   // Ships and nukes use the same pixel-art path as buildings, at the same size.
-  function unitIcon(name: string, cls?: string): string {
-    return renderUnitIcon(name, cls, asset);
+  function unitIcon(name: string, cls?: string, eraIndex?: number): string {
+    return renderUnitIcon(name, cls, asset, eraIndex ?? currentPlayerEraIndex());
   }
 
   function structureOrUnitIcon(
@@ -3842,6 +3855,7 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
       '[data-production-kind="Warship"]',
     );
     if (warshipBtn && production.warship) {
+      syncUnitAtlasIcons(menu, currentPlayerEraIndex());
       const warship = production.warship;
       const costText = formatHudMetric(Math.max(0, Math.ceil(Number(warship.cost) || 0)));
       const timeText = Math.max(1, Math.ceil(Number(warship.seconds) || 0)) + "s";
@@ -7177,6 +7191,44 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
     });
   }
 
+  const DEV_POST_NEUTRAL: Record<string, boolean | number | number[]> = {
+    "post.enabled": false,
+    "post.tonemap": 0,
+    "post.highlight_rolloff": 0,
+    "post.split_compare": 0,
+    "post.exposure": 0,
+    "post.contrast": 1,
+    "post.curve.blacks": 0,
+    "post.curve.shadows": 0,
+    "post.curve.midtones": 0,
+    "post.curve.highlights": 0,
+    "post.curve.whites": 0,
+    "post.lut.preset": 0,
+    "post.lut.strength": 1,
+    "post.temperature": 0,
+    "post.tint": 0,
+    "post.vibrance": 0,
+    "post.saturation": 1,
+    "post.bloom.strength": 0,
+    "post.bloom.threshold": 0.68,
+    "post.bloom.knee": 0.22,
+    "post.bloom.radius": 1.6,
+    "post.bloom.tint": [1, 0.95, 0.86, 1],
+    "post.vignette.strength": 0,
+    "post.vignette.inner": 0.48,
+    "post.vignette.outer": 0.92,
+    "post.haze.strength": 0,
+    "post.haze.height": 0.45,
+    "post.haze.color": [0.84, 0.88, 0.93, 1],
+    "post.sharpen": 0,
+    "post.grain": 0,
+    "post.shadow_tint": [0.18, 0.28, 0.45, 1],
+    "post.shadow_strength": 0,
+    "post.highlight_tint": [1, 0.92, 0.78, 1],
+    "post.highlight_strength": 0,
+    "post.balance": 0,
+  };
+
   const DEV_POST_PRESETS: Array<{
     id: string;
     label: string;
@@ -7185,7 +7237,41 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
     {
       id: "off",
       label: "Off",
-      values: {},
+      values: {
+        "post.enabled": false,
+      },
+    },
+    {
+      id: "default_look",
+      label: "Default Look",
+      values: {
+        "post.enabled": true,
+        "post.highlight_rolloff": 0.18,
+        "post.exposure": 0.04,
+        "post.contrast": 1.06,
+        "post.curve.blacks": -0.05,
+        "post.curve.shadows": -0.04,
+        "post.curve.midtones": 0.0,
+        "post.curve.highlights": 0.04,
+        "post.curve.whites": 0.0,
+        "post.temperature": -0.21,
+        "post.tint": -0.16,
+        "post.vibrance": 0.22,
+        "post.saturation": 0.96,
+        "post.bloom.strength": 0.04,
+        "post.bloom.threshold": 0.88,
+        "post.bloom.knee": 0.08,
+        "post.bloom.radius": 1.5,
+        "post.vignette.strength": 0.45,
+        "post.vignette.inner": 0.41,
+        "post.vignette.outer": 0.82,
+        "post.haze.strength": 0.18,
+        "post.haze.height": 0.17,
+        "post.haze.color": [0, 0, 0, 1],
+        "post.shadow_tint": [0.18, 0.28, 0.296, 1],
+        "post.shadow_strength": 0.22,
+        "post.balance": 0.15,
+      },
     },
     {
       id: "clean",
@@ -7512,7 +7598,9 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
       if (def.id.indexOf("post.") !== 0) return;
       const next = Object.prototype.hasOwnProperty.call(preset.values, def.id)
         ? preset.values[def.id]
-        : def.default;
+        : Object.prototype.hasOwnProperty.call(DEV_POST_NEUTRAL, def.id)
+          ? DEV_POST_NEUTRAL[def.id]
+          : def.default;
       if (next !== undefined) {
         send("set_dev_config", { field: def.id, value: next });
         saveDevOverride(def.id, next);
@@ -8170,9 +8258,12 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
             id === "off"
               ? !config["post.enabled"]
               : Boolean(config["post.enabled"]) &&
-                Object.keys(preset.values).every(function (k) {
+                Object.keys(DEV_POST_NEUTRAL).every(function (k) {
+                  if (k === "post.split_compare") return true;
                   const a = config[k];
-                  const b = preset.values[k];
+                  const b = Object.prototype.hasOwnProperty.call(preset.values, k)
+                    ? preset.values[k]
+                    : DEV_POST_NEUTRAL[k];
                   if (Array.isArray(a) && Array.isArray(b)) {
                     return a.every(function (v, i) {
                       return Math.abs(Number(v) - Number(b[i])) < 0.005;
@@ -11493,6 +11584,11 @@ function requiredHudQuery(root: ParentNode, selector: string): HTMLElement {
       recordJsMetric("hud_era_view", dtEra);
     } else {
       eraView.render(hud.era);
+    }
+    const eraIdx = currentPlayerEraIndex();
+    if (eraIdx !== lastUnitAtlasEra) {
+      lastUnitAtlasEra = eraIdx;
+      syncUnitAtlasIcons(hudRoot, eraIdx);
     }
     const explicitSkin =
       hudState.selected_skin !== undefined

@@ -30,6 +30,7 @@ import {
     type HeroAchievementSummary,
 } from "./main_menu.achievements.ts";
 import type { HeroBioEntry, MenuLeader } from "./main_menu.state.ts";
+import { renderHeroColorRow } from "./main_menu.skins.ts";
 import { renderLeaderPurchase, renderSkinsButton } from "./main_menu.surfaces.ts";
 import {
     predecodeImageUrl,
@@ -987,6 +988,11 @@ export function updateHeroesPreview() {
         }
     }
     if (tags) tags.hidden = !starsLabel && !rarityLabel && !statusLabel;
+    const colorRow = featured.querySelector<HTMLElement>("[data-hero-colors]");
+    if (colorRow)
+        colorRow.innerHTML = randomSelected
+            ? ""
+            : renderHeroColorRow(activeLeader, activeLeader.colors?.selected ?? 0, "open_hero_look");
     const achStrip = featured.querySelector<HTMLElement>("[data-hero-achievement-strip]");
     if (achStrip) {
         achStrip.innerHTML = renderHeroSelectionAchievementStrip(activeLeader);
@@ -1731,6 +1737,8 @@ export function renderHeroes() {
             "sow-heroes-selected",
             renderHeroStatusTags(activeLeader, true),
         ) +
+        "</div><div data-hero-colors>" +
+        (activeRandom ? "" : renderHeroColorRow(activeLeader, activeLeader.colors?.selected ?? 0, "open_hero_look")) +
         "</div><div data-hero-achievement-strip" +
         ">" +
         renderHeroSelectionAchievementStrip(activeLeader) +

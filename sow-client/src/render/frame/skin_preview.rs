@@ -28,8 +28,9 @@ pub(crate) struct SkinPreview {
     look: Look,
     realm: Vec<sow_core::protocol::DirtyTile>,
     uploaded: bool,
-    /// Skin style and packed territory color; `None` keeps the realm ready but hidden.
-    shown: Option<(u8, u32)>,
+    /// Skin style, packed territory color and whether it glows as a hero's prestige color;
+    /// `None` keeps the realm ready but hidden.
+    shown: Option<(u8, u32, bool)>,
     /// The panel's window over the canvas, as fractions of it: left, top, width, height.
     stage: [f32; 4],
     /// `None` until the first frame knows the canvas size.
@@ -192,7 +193,7 @@ impl SkinPreview {
         still: bool,
         sf: f32,
     ) {
-        let Some((style, color)) = self.shown else {
+        let Some((style, color, master)) = self.shown else {
             return;
         };
         let encoder = &mut render_ctx.command_encoder;
@@ -236,6 +237,7 @@ impl SkinPreview {
         colors.colors[usize::from(OWNER) / 4][usize::from(OWNER) % 4] = color;
         let mut styles = PlayerSkinStyles::zeroed();
         styles.styles[usize::from(OWNER)][0] = f32::from(style);
+        styles.styles[usize::from(OWNER)][3] = f32::from(u8::from(master));
 
         let quality = self.look.0;
         let high = quality == GraphicsQuality::High;
@@ -285,16 +287,19 @@ impl SowApp {
     }
 
     /// Show the realm in this skin behind the panel's window, or hide it with `None`. The land
-    /// takes `color`, the skin's own; a match paints it in the hero's.
+    /// takes `color`; an empty id shows it without a skin.
     pub(crate) fn set_skin_preview(
         &mut self,
         skin_id: Option<&str>,
+        master: bool,
         stage: [f32; 4],
         color: [f32; 3],
     ) {
         let style = skin_id
-            .and_then(sow_core::commerce::skin_by_id)
-            .map(|skin| skin.style)
+            .and_then(|id| match id {
+                "" => Some(0),
+                id => sow_core::commerce::skin_by_id(id).map(|skin| skin.style),
+            })
             .filter(|_| self.ui.app.phase == crate::ClientPhase::MainMenu);
         let Some(style) = style else {
             if let Some(view) = self.gfx.skin_preview.as_mut() {
@@ -326,7 +331,7 @@ impl SowApp {
         }
         let blend = crate::theme::dev_config::DevConfig::with(|dev| dev.blend_mode);
         if let Some(view) = self.gfx.skin_preview.as_mut() {
-            view.shown = Some((style, pack_player_territory_color(color, blend)));
+            view.shown = Some((style, pack_player_territory_color(color, blend), master));
             view.stage = stage;
         }
         if let Some(window) = self.gfx.window.as_ref() {

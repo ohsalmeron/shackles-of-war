@@ -22,6 +22,7 @@ import {
     leaderDisplayName,
     localizedText,
     menuUi,
+    portalSellsGems,
     send,
     stageLeaderSelection,
 } from "./main_menu.core.ts";
@@ -292,7 +293,7 @@ function offerTimeLeft(endsAt: number) {
 
 // A short balance may navigate to packs, never straight to a paid checkout.
 function currencyAction(command: string, currency: "crowns" | "gems", insufficient: boolean) {
-    const topUp = insufficient && currency === "gems" && window.SOW_PORTAL === "jest";
+    const topUp = insufficient && currency === "gems" && portalSellsGems();
     const action = topUp
         ? "data-command='main_nav' data-nav-screen='store' data-store-tab='gems' data-top-up"
         : "data-command='" + command + "'";
@@ -798,8 +799,61 @@ function renderHeroSection(locked: MenuLeaderOffer[]) {
 export const STORE_TAB_ORDER = ["gems", "leaders", "skins"] as const;
 export type StoreTab = (typeof STORE_TAB_ORDER)[number];
 
-// The web hides empty categories. Jest keeps its three destinations while its SDK loads.
+// A shop that sells gems keeps its three destinations; elsewhere empty categories are hidden.
 type GemsTab = { body: () => string; icon: (id: StoreTab) => string };
+
+export type GemPack = {
+    product_id: string;
+    gems: number;
+    bonus_percent: number;
+    asset_path: string;
+    price_label: string;
+};
+
+/** `command` is the buy button's attribute; `buying` is the product being paid, if any. */
+export function renderGemPacks(packs: GemPack[], command: string, buying: string) {
+    const numbers = new Intl.NumberFormat(window.SOW_LOCALE);
+    const cards = packs.map((pack, index) => {
+        const amount = numbers.format(pack.gems);
+        const price = pack.price_label || SOW_t("store.buy");
+        const bonus = pack.bonus_percent > 0 ? SOW_t("store.bonus_percent", { amount: pack.bonus_percent }) : "";
+        const pending = buying === pack.product_id;
+        const label = [
+            pending ? SOW_t("store.loading_checkout") : SOW_t("store.buy"),
+            SOW_t("store.gems_count", { amount }),
+            bonus,
+            pack.price_label,
+        ].filter(Boolean).join(", ");
+        return `<article class="sow-vault__pack" style="--tier:${index}">
+            <div class="sow-vault__display" aria-hidden="true">
+                <span class="sow-vault__halo"></span>
+                <img src="${esc(asset(pack.asset_path))}" width="128" height="128" alt="">
+                <span class="sow-vault__spark"></span>
+            </div>
+            <div class="sow-vault__details">
+                <strong><img src="${esc(currencyAsset("gem"))}" alt="" width="28" height="28"><bdi>${esc(amount)}</bdi></strong>
+                ${bonus ? `<span class="sow-vault__bonus" title="${esc(bonus)}"><bdi dir="ltr">+${esc(pack.bonus_percent)}%</bdi></span>` : ""}
+            </div>
+            <button class="sow-store__buy sow-store__buy--primary" type="button"
+                ${command} data-product-id="${esc(pack.product_id)}"
+                aria-label="${esc(label)}" aria-busy="${pending}"${buying ? " disabled" : ""}>
+                <bdi>${esc(price)}</bdi>
+            </button>
+        </article>`;
+    });
+    return `<div class="sow-vault__packs" style="--packs:${cards.length}">${cards.join("")}</div>`;
+}
+
+// Small silhouettes stay distinct when the side dock leaves room only for the active label.
+const tabIcons: Record<StoreTab, string> = {
+    gems: "M3 9 7 4h10l4 5-9 11z M3 9h18 M12 20 8 9l4-5 4 5z",
+    leaders: "M4 13V9a8 8 0 0 1 16 0v4l-2 8-4-3v-5l4-2 M6 11l4 2v5l-4 3z M12 2v6",
+    skins: "M12 2 21 6v6q-1 6-9 10-8-4-9-10V6z M12 2v20 M3 6l9 7 9-7",
+};
+
+export function renderShopIcon(tab: StoreTab) {
+    return `<svg class="sow-vault__icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${tabIcons[tab]}"/></svg>`;
+}
 
 function storeTabs(leaders: MenuLeaderOffer[], skins: MenuSkinOffer[], gems?: GemsTab) {
     const locked = leaders.filter((offer) => !offer.owned && !offer.permanently_free && Number(offer.cost_crowns) > 0);
@@ -821,9 +875,8 @@ function storeTabs(leaders: MenuLeaderOffer[], skins: MenuSkinOffer[], gems?: Ge
     return tabs;
 }
 
-/** The whole store on one page: the offers, then the tab bar with everything for sale.
- *  `offersEnd` closes the offers (the Android restore link). */
-export function renderStorePage(gems?: GemsTab, offersEnd = "") {
+/** The whole store on one page: the offers, then the tab bar with everything for sale. */
+export function renderStorePage(gems?: GemsTab) {
     const store = menuUi.state?.store;
     const tabs = storeTabs(
         Array.isArray(store?.leaders) ? store.leaders : [],
@@ -854,7 +907,7 @@ export function renderStorePage(gems?: GemsTab, offersEnd = "") {
             );
         })
         .join("");
-    const offers = renderOffers() + offersEnd;
+    const offers = renderOffers();
     return (
         (offers ? "<div class='sow-store__offers' data-patch-key='offers'>" + offers + "</div>" : "") +
         "<nav class='sow-store__tabs' data-patch-key='tabs' role='tablist' aria-label='" +
@@ -1122,7 +1175,6 @@ export function resolvePurchaseModal() {
                 prefer_random: false,
             });
         }
-        menuUi.storeCheckoutRequestId = null;
         menuUi.storeCheckoutBusy = false;
         trackStoreEvent(
             "store_purchase_complete",

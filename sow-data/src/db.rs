@@ -409,8 +409,12 @@ pub struct PlayerProfile {
     pub owned_skins: std::collections::BTreeSet<String>,
     #[serde(default)]
     pub selected_skin: Option<String>,
+    /// Hero colors bought with gems, as `hero:index`. Earned ones follow from `leader_stats`.
     #[serde(default)]
-    pub processed_revenuecat_events: std::collections::BTreeSet<String>,
+    pub purchased_hero_colors: std::collections::BTreeSet<String>,
+    /// Color worn with each hero id; a missing hero wears its own.
+    #[serde(default)]
+    pub selected_hero_colors: std::collections::BTreeMap<String, u8>,
     #[serde(default)]
     pub purchased_leaders: std::collections::BTreeSet<String>,
     #[serde(default)]
@@ -551,7 +555,8 @@ impl Default for PlayerProfile {
             owned_leaders: std::collections::BTreeSet::new(),
             owned_skins: std::collections::BTreeSet::new(),
             selected_skin: None,
-            processed_revenuecat_events: std::collections::BTreeSet::new(),
+            purchased_hero_colors: std::collections::BTreeSet::new(),
+            selected_hero_colors: std::collections::BTreeMap::new(),
             purchased_leaders: std::collections::BTreeSet::new(),
             purchased_skins: std::collections::BTreeSet::new(),
             purchase_history: std::collections::BTreeMap::new(),
@@ -700,6 +705,19 @@ impl PlayerProfile {
             random_matches_played: self.random_matches_played as u64,
             random_verified_wins: self.random_verified_wins as u64,
         }
+    }
+
+    pub fn hero_color(&self, leader: Option<&str>) -> u8 {
+        leader
+            .and_then(crate::commerce::leader_from_any_id)
+            .map_or(0, |leader| {
+                crate::hero_colors::selected_color(
+                    leader,
+                    &self.selected_hero_colors,
+                    &self.leader_stats,
+                    &self.purchased_hero_colors,
+                )
+            })
     }
 
     fn match_goal_counters_for_leader(&self, leader: &str) -> crate::rewards::MatchGoalCounters {
@@ -1013,7 +1031,14 @@ fn menu_guide_ids_due(account: &PlayerAccount) -> Vec<&'static str> {
     {
         ids.push("daily_ops_unlock");
     }
-    for guide_id in ["public_entry", "custom_entry", "store_entry", "skins_entry"] {
+    for guide_id in [
+        "public_entry",
+        "custom_entry",
+        "store_entry",
+        "skins_entry",
+        "color_first",
+        "color_second",
+    ] {
         if !account.profile.menu_guides.contains_key(guide_id) {
             ids.push(guide_id);
         }
@@ -1028,7 +1053,10 @@ fn enroll_missing_menu_guides(account: &mut PlayerAccount) -> bool {
     }
     for guide_id in missing {
         let progress = if guide_id == "welcome" {
-            MenuGuideProgress::default()
+            crate::profile::normalize_welcome_guide_progress(
+                &MenuGuideProgress::default(),
+                account.profile.matches_played,
+            )
         } else {
             crate::profile::default_guide_progress_for_id(guide_id)
         };
@@ -3643,13 +3671,13 @@ impl PlayerDb {
                 return Err("account_id is invalid".into());
             }
             let account = self.load_account(account_id).await?;
-            // A Jest purchase links the Jest playerId to the same anonymous account
+            // A Jest or Steam purchase links that player id to the same anonymous account
             // (one receipt can never pay two accounts); it stays device-owned.
             if account.kind != AccountKind::Human
                 || account
                     .linked_identities
                     .iter()
-                    .any(|identity| identity.provider != "jest")
+                    .any(|identity| !matches!(identity.provider.as_str(), "jest" | "steam"))
             {
                 return Err("account is not anonymous".into());
             }
@@ -3708,8 +3736,7 @@ impl PlayerDb {
             };
             let (account, created) = self.insert_account(account).await?;
             if created {
-                let account = self.ensure_starting_leader(account).await?;
-                let account = self.ensure_welcome_grant(account).await?;
+                let account = self.ensure_human_onboarding(account).await?;
                 info!("Created anonymous account {}", account.id);
                 return Ok(account);
             }
@@ -3779,6 +3806,16 @@ impl PlayerDb {
             &account.profile.owned_skins,
             account.profile.selected_skin.as_deref(),
         ))
+    }
+
+    /// Color the account wears with this hero.
+    pub async fn hero_color_for_account(
+        &self,
+        account_id: &str,
+        leader: Option<&str>,
+    ) -> Result<u8, Box<dyn std::error::Error + Send + Sync>> {
+        let account = self.load_account(account_id).await?;
+        Ok(account.profile.hero_color(leader))
     }
 
     pub async fn resolve_leader_for_account(
@@ -4026,99 +4063,18 @@ impl PlayerDb {
             .then(|| reference.to_string()))
     }
 
-    /// Deliver one RevenueCat product exactly once. The event id is the
-    /// fallback id; when a store transaction id is available it is the
-    /// stronger deduplication key because provider retries can create more
-    /// than one webhook event for the same purchase.
-    pub async fn grant_revenuecat_product(
-        &self,
-        event_id: &str,
-        purchase_user_id: &str,
-        product_id: &str,
-        transaction_id: Option<&str>,
-        environment: &str,
-    ) -> Result<(PlayerAccount, bool), Box<dyn std::error::Error + Send + Sync>> {
-        let account_id = self
-            .account_id_from_reference(purchase_user_id)
-            .await?
-            .ok_or("app_user_id must be a known account_id")?;
-        let event_id = event_id.trim();
-        if event_id.is_empty() || event_id.len() > 256 {
-            return Err("RevenueCat event id is invalid".into());
-        }
-        let product_id = product_id.trim();
-        if !crate::commerce::is_store_product(product_id) {
-            return Err("unknown RevenueCat product".into());
-        }
-        let delivery_key = transaction_id
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(|value| format!("transaction:{value}"))
-            .unwrap_or_else(|| format!("event:{event_id}"));
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        let mut granted = false;
-        let account = self
-            .update_account_atomic(&account_id, &[event_id, &delivery_key], |account| {
-                if account
-                    .profile
-                    .processed_revenuecat_events
-                    .contains(&delivery_key)
-                    || account
-                        .profile
-                        .processed_revenuecat_events
-                        .contains(event_id)
-                {
-                    return;
-                }
-                account
-                    .profile
-                    .processed_revenuecat_events
-                    .insert(delivery_key.clone());
-                account
-                    .profile
-                    .processed_revenuecat_events
-                    .insert(event_id.to_string());
-                if let Some(gems) = crate::commerce::gem_amount_for_product(product_id) {
-                    account.profile.gems = account.profile.gems.saturating_add(gems);
-                }
-                account.profile.purchase_history.insert(
-                    delivery_key.clone(),
-                    PurchaseRecord {
-                        id: delivery_key.clone(),
-                        provider: "revenuecat".to_string(),
-                        environment: environment.to_string(),
-                        product_id: product_id.to_string(),
-                        transaction_id: transaction_id
-                            .map(str::trim)
-                            .filter(|value| !value.is_empty())
-                            .map(str::to_string),
-                        status: "granted".to_string(),
-                        acquired_at: now,
-                        updated_at: now,
-                    },
-                );
-                account.profile.refresh_achievements();
-                account.updated_at = now;
-                granted = true;
-            })
-            .await?;
-        Ok((account, granted))
-    }
-
-    /// Grant a verified Jest checkout once per Jest purchaseToken.
-    pub async fn grant_jest_purchase(
+    /// Grant a verified Jest, Steam or Stripe checkout once per purchaseToken.
+    pub async fn grant_store_purchase(
         &self,
         account_id: &str,
+        provider: &str,
         purchase_token: &str,
         product_sku: &str,
         sandbox: bool,
     ) -> Result<(PlayerAccount, bool), Box<dyn std::error::Error + Send + Sync>> {
-        let gems = crate::commerce::jest_gem_amount_for_product(product_sku.trim())
-            .ok_or("unknown Jest product")?;
-        let delivery_key = format!("jest:{}", purchase_token.trim());
+        let gems = crate::commerce::gem_amount_for_product(provider, product_sku.trim())
+            .ok_or("unknown store product")?;
+        let delivery_key = format!("{provider}:{}", purchase_token.trim());
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
@@ -4134,7 +4090,7 @@ impl PlayerDb {
                     delivery_key.clone(),
                     PurchaseRecord {
                         id: delivery_key.clone(),
-                        provider: "jest".to_string(),
+                        provider: provider.to_string(),
                         environment: if sandbox { "sandbox" } else { "production" }.to_string(),
                         product_id: product_sku.trim().to_string(),
                         transaction_id: Some(purchase_token.trim().to_string()),
@@ -4151,6 +4107,51 @@ impl PlayerDb {
         Ok((account, granted))
     }
 
+    /// Take back the gems of a refunded or disputed Steam or Stripe order, once per order.
+    pub async fn revoke_store_purchase(
+        &self,
+        account_id: &str,
+        provider: &str,
+        order_id: &str,
+        product_sku: &str,
+        sandbox: bool,
+    ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+        let gems = crate::commerce::gem_amount_for_product(provider, product_sku)
+            .ok_or("unknown store product")?;
+        let delivery_key = format!("{provider}:{order_id}");
+        let now = crate::commerce::unix_now();
+        let mut revoked = false;
+        self.update_account_atomic(account_id, &[&delivery_key], |account| {
+            // Without a record the order was never delivered; the revoked one keeps it that way.
+            let record = account
+                .profile
+                .purchase_history
+                .entry(delivery_key.clone())
+                .or_insert_with(|| PurchaseRecord {
+                    id: delivery_key.clone(),
+                    provider: provider.to_string(),
+                    environment: if sandbox { "sandbox" } else { "production" }.to_string(),
+                    product_id: product_sku.to_string(),
+                    transaction_id: Some(order_id.to_string()),
+                    status: "undelivered".to_string(),
+                    acquired_at: now,
+                    updated_at: now,
+                });
+            if record.status == "revoked" {
+                return;
+            }
+            if record.status == "granted" {
+                account.profile.gems = account.profile.gems.saturating_sub(gems);
+            }
+            record.status = "revoked".to_string();
+            record.updated_at = now;
+            account.updated_at = now;
+            revoked = true;
+        })
+        .await?;
+        Ok(revoked)
+    }
+
     pub async fn purchase_history_for_account(
         &self,
         account_id: &str,
@@ -4164,88 +4165,6 @@ impl PlayerDb {
         purchase_id: &str,
     ) -> Result<Option<PurchaseRecord>, Box<dyn std::error::Error + Send + Sync>> {
         Ok(self.purchase_record_sync(account_id, purchase_id)?)
-    }
-
-    pub async fn revoke_revenuecat_product(
-        &self,
-        event_id: &str,
-        purchase_user_id: &str,
-        product_id: &str,
-        transaction_id: Option<&str>,
-        environment: &str,
-    ) -> Result<(PlayerAccount, bool), Box<dyn std::error::Error + Send + Sync>> {
-        let account_id = self
-            .account_id_from_reference(purchase_user_id)
-            .await?
-            .ok_or("app_user_id must be a known account_id")?;
-        let event_id = event_id.trim();
-        if event_id.is_empty() || event_id.len() > 256 {
-            return Err("RevenueCat event id is invalid".into());
-        }
-        let product_id = product_id.trim();
-        if !crate::commerce::is_store_product(product_id) {
-            return Err("unknown RevenueCat product".into());
-        }
-        let delivery_key = transaction_id
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(|value| format!("transaction:{value}"))
-            .unwrap_or_else(|| format!("event:{event_id}"));
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        let mut revoked = false;
-        let account = self
-            .update_account_atomic(&account_id, &[event_id, &delivery_key], |account| {
-                if account
-                    .profile
-                    .processed_revenuecat_events
-                    .contains(&delivery_key)
-                    || account
-                        .profile
-                        .processed_revenuecat_events
-                        .contains(event_id)
-                {
-                    return;
-                }
-                account
-                    .profile
-                    .processed_revenuecat_events
-                    .insert(delivery_key.clone());
-                account
-                    .profile
-                    .processed_revenuecat_events
-                    .insert(event_id.to_string());
-                if let Some(gems) = crate::commerce::gem_amount_for_product(product_id) {
-                    account.profile.gems = account.profile.gems.saturating_sub(gems);
-                }
-                account.profile.purchase_history.insert(
-                    delivery_key.clone(),
-                    PurchaseRecord {
-                        id: delivery_key.clone(),
-                        provider: "revenuecat".to_string(),
-                        environment: environment.to_string(),
-                        product_id: product_id.to_string(),
-                        transaction_id: transaction_id
-                            .map(str::trim)
-                            .filter(|value| !value.is_empty())
-                            .map(str::to_string),
-                        status: "revoked".to_string(),
-                        acquired_at: account
-                            .profile
-                            .purchase_history
-                            .get(&delivery_key)
-                            .map(|record| record.acquired_at)
-                            .unwrap_or(now),
-                        updated_at: now,
-                    },
-                );
-                account.updated_at = now;
-                revoked = true;
-            })
-            .await?;
-        Ok((account, revoked))
     }
 
     pub async fn unlock_leader(
@@ -4501,6 +4420,100 @@ impl PlayerDb {
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default()
                     .as_secs();
+            })
+            .await?;
+        if let Some(error) = failure {
+            return Err(error.into());
+        }
+        Ok(account)
+    }
+
+    pub async fn unlock_hero_color(
+        &self,
+        account_id: &str,
+        leader_id: &str,
+        index: u8,
+    ) -> Result<PlayerAccount, Box<dyn std::error::Error + Send + Sync>> {
+        let leader = crate::commerce::leader_from_id(leader_id).ok_or("unknown leader")?;
+        let cost = crate::hero_colors::price_gems(index).ok_or("hero color is not for sale")?;
+        let key = crate::hero_colors::color_key(leader, index);
+        let purchase_id = format!("in_game:hero_color:{key}");
+        let now = crate::commerce::unix_now();
+        let mut failure = None;
+        let account = self
+            .update_account_atomic(account_id, &[&purchase_id], |account| {
+                let profile = &mut account.profile;
+                let finished =
+                    crate::hero_colors::finished_matches(&profile.leader_stats, leader);
+                if crate::hero_colors::owns_color(
+                    leader,
+                    index,
+                    finished,
+                    &profile.purchased_hero_colors,
+                ) {
+                    failure = Some("hero color already owned");
+                } else if profile.gems < cost {
+                    failure = Some("insufficient gems");
+                } else {
+                    profile.gems -= cost;
+                    profile.purchased_hero_colors.insert(key.clone());
+                    // Bought from its preview, so it is worn right away.
+                    profile
+                        .selected_hero_colors
+                        .insert(leader.id().to_string(), index);
+                    profile.purchase_history.insert(
+                        purchase_id.clone(),
+                        PurchaseRecord {
+                            id: purchase_id.clone(),
+                            provider: "in_game".to_string(),
+                            environment: "local".to_string(),
+                            product_id: format!("sow_hero_color_unlock_{key}"),
+                            transaction_id: None,
+                            status: "granted".to_string(),
+                            acquired_at: now,
+                            updated_at: now,
+                        },
+                    );
+                    account.updated_at = now;
+                }
+            })
+            .await?;
+        if let Some(error) = failure {
+            return Err(error.into());
+        }
+        Ok(account)
+    }
+
+    pub async fn equip_hero_color(
+        &self,
+        account_id: &str,
+        leader_id: &str,
+        index: u8,
+    ) -> Result<PlayerAccount, Box<dyn std::error::Error + Send + Sync>> {
+        let leader = crate::commerce::leader_from_id(leader_id).ok_or("unknown leader")?;
+        let mut failure = None;
+        let account = self
+            .update_account_atomic(account_id, &[], |account| {
+                let profile = &mut account.profile;
+                let finished =
+                    crate::hero_colors::finished_matches(&profile.leader_stats, leader);
+                if !crate::hero_colors::owns_color(
+                    leader,
+                    index,
+                    finished,
+                    &profile.purchased_hero_colors,
+                ) {
+                    failure = Some("hero color is not owned");
+                    return;
+                }
+                if index == 0 {
+                    profile.selected_hero_colors.remove(leader.id());
+                } else {
+                    profile
+                        .selected_hero_colors
+                        .insert(leader.id().to_string(), index);
+                }
+                account.updated_at = crate::commerce::unix_now();
             })
             .await?;
         if let Some(error) = failure {
@@ -6577,9 +6590,10 @@ impl PlayerDb {
             by_id.insert(start.match_id.clone(), start);
         }
         let work = txn.open_table(PENDING_REPLAY_VERIFICATIONS_TABLE)?;
+        // Queued work keeps its release running even after the match is verified: a retry of an
+        // interrupted delivery goes back to that release.
         let mut active = std::collections::BTreeSet::new();
         let mut retained = std::collections::BTreeSet::new();
-        let mut active_work = std::collections::BTreeSet::new();
         let mut suspended_work = std::collections::BTreeSet::new();
         for entry in work.iter()? {
             let (_, value) = entry?;
@@ -6597,7 +6611,7 @@ impl PlayerDb {
                     if job.state == MatchExitState::Suspended {
                         suspended_work.insert(match_id.to_owned());
                     } else {
-                        active_work.insert(match_id.to_owned());
+                        active.insert(match_id.to_owned());
                     }
                 }
             }
@@ -6613,7 +6627,7 @@ impl PlayerDb {
             }
             if start.replay_status == ReplayVerificationStatus::Pending {
                 retained.insert(match_id.clone());
-                if active_work.contains(match_id) || !suspended_work.contains(match_id) {
+                if !suspended_work.contains(match_id) {
                     active.insert(match_id.clone());
                 }
             }
@@ -7815,6 +7829,13 @@ fn apply_match_participation_to_account(
     let goal_counters_before = account
         .profile
         .match_goal_counters_for_leader(&effective_leader);
+    // Colors wait for the verified result, which knows whether the match was abandoned.
+    let hero_stats = account
+        .profile
+        .leader_stats
+        .entry(effective_leader.clone())
+        .or_default();
+    hero_stats.finished_matches = Some(hero_stats.finished());
     account.profile.record_match_stats_with_leader(
         false,
         SessionDefeats::default(),
@@ -7997,6 +8018,15 @@ fn apply_verified_participant_reward_to_account(
         .leader_stats
         .entry(leader.clone())
         .or_default();
+    // A resignation is only recorded while the match is still being played.
+    let mut color_advance = None;
+    if !participant.resigned
+        && let Some(finished) = leader_stats.finished_matches.as_mut()
+    {
+        *finished = finished.saturating_add(1);
+        color_advance = crate::commerce::leader_from_any_id(&leader)
+            .and_then(|hero| crate::hero_colors::match_advance(hero, *finished));
+    }
     leader_stats.kills = leader_stats.kills.saturating_add(participant.kills);
     leader_stats.deaths = leader_stats.deaths.saturating_add(participant.deaths);
     leader_stats.assists = leader_stats.assists.saturating_add(participant.assists);
@@ -8016,12 +8046,13 @@ fn apply_verified_participant_reward_to_account(
         .profile
         .apply_reward_receipt(&bonus_id, &result.match_id, &leader, bonus, now);
     let goal_counters_after = account.profile.match_goal_counters_for_leader(&leader);
-    let goal_advances = crate::rewards::verified_goal_advances(
+    let mut goal_advances = crate::rewards::verified_goal_advances(
         &goal_counters_before,
         &goal_counters_after,
         &leader,
         participant.random_leader,
     );
+    goal_advances.extend(color_advance);
     if let Some(receipt) = account.profile.reward_receipts.get_mut(&bonus_id) {
         receipt.verification_status = Some(ReplayVerificationStatus::Verified);
         receipt.verified_result_sha256 = Some(result_hash);
@@ -9785,49 +9816,6 @@ mod tests {
         let mut bot = test_account(AccountKind::Bot);
         assert!(PlayerDb::apply_manual_gem_grant(&mut bot, 475, request_id, 1).is_err());
         assert_eq!(bot.profile.gems, 0);
-    }
-
-    #[tokio::test]
-    async fn revenuecat_refunds_are_deduplicated_by_transaction_in_redb() {
-        let temp = tempfile::tempdir().unwrap();
-        let metadata = std::sync::Arc::new(
-            crate::redb_store::init_database(temp.path().join("revenuecat-refund.redb")).unwrap(),
-        );
-        let db = PlayerDb::new("redis://127.0.0.1:6379/0", None, Some(metadata));
-        let mut account = test_account(AccountKind::Human);
-        account.profile.gems = 1000;
-        let account_id = account.id.clone();
-        db.insert_account_sync(account).unwrap();
-
-        let first = db
-            .revoke_revenuecat_product(
-                "refund-event-one",
-                &account_id,
-                "sow_gems_500",
-                Some("store-transaction-one"),
-                "PRODUCTION",
-            )
-            .await
-            .unwrap();
-        assert!(first.1);
-        assert_eq!(first.0.profile.gems, 500);
-
-        let retry = db
-            .revoke_revenuecat_product(
-                "refund-event-retry",
-                &account_id,
-                "sow_gems_500",
-                Some("store-transaction-one"),
-                "PRODUCTION",
-            )
-            .await
-            .unwrap();
-        assert!(!retry.1);
-        assert_eq!(retry.0.profile.gems, 500);
-        assert_eq!(
-            retry.0.profile.purchase_history["transaction:store-transaction-one"].status,
-            "revoked"
-        );
     }
 
     #[test]

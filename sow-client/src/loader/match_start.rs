@@ -39,6 +39,7 @@ impl SowApp {
             self.boot_campaign_pending = Some(campaign.episode_id().to_string());
             // Stay in Boot until the draft supplies the actual leader.
             self.prefetch_world_map();
+            crate::store_portals::load_stop();
             crate::store_portals::gameplay_stop();
         }
     }
@@ -503,7 +504,10 @@ impl SowApp {
                         }
                     }
                 },
-                color: leader.filler_rgb(),
+                color: sow_data::hero_colors::color_rgb(
+                    leader,
+                    self.progress.hero_color(leader),
+                ),
                 player_type: sow_core::player::PlayerType::Human,
                 team: config.player_team.or(match config.game_mode.as_str() {
                     "Teams" => Some(sow_core::protocol::Team::RED),

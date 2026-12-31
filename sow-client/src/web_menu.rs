@@ -215,11 +215,21 @@ enum WebMenuCommand {
     EquipSkin {
         skin_id: String,
     },
-    /// Show a skin on the shop's territory in the skin's own color, inside a window of the
-    /// canvas given as fractions (left, top, width, height); no id hides it.
+    /// Wear a hero color, buying it first when `buy` is set.
+    HeroColor {
+        leader_id: String,
+        color: u8,
+        #[serde(default)]
+        buy: bool,
+    },
+    /// Show a skin (empty id: plain land) on the shop's territory in the given color, inside a
+    /// window of the canvas given as fractions (left, top, width, height); no id hides it.
     PreviewSkin {
         #[serde(default)]
         skin_id: Option<String>,
+        /// The color is a hero's prestige one.
+        #[serde(default)]
+        master: bool,
         #[serde(default)]
         stage: [f32; 4],
         #[serde(default)]
@@ -2044,12 +2054,20 @@ impl SowApp {
                 WebMenuCommand::EquipSkin { skin_id } => {
                     self.process_ui_actions(Some(UiAction::EquipSkin(skin_id)));
                 }
+                WebMenuCommand::HeroColor {
+                    leader_id,
+                    color,
+                    buy,
+                } => {
+                    self.hero_color(leader_id, color, buy);
+                }
                 WebMenuCommand::PreviewSkin {
                     skin_id,
+                    master,
                     stage,
                     color,
                 } => {
-                    self.set_skin_preview(skin_id.as_deref(), stage, color);
+                    self.set_skin_preview(skin_id.as_deref(), master, stage, color);
                 }
                 WebMenuCommand::SaveDisplayName { name } => {
                     self.process_ui_actions(Some(UiAction::SaveDisplayName(name)));
@@ -10768,6 +10786,41 @@ fn menu_inputs(app: &SowApp) -> MenuInputs {
     }
 }
 
+/// What the menu shows of a hero's colors: matches counted so far, the one worn, and each color
+/// with what it takes to unlock it.
+fn hero_colors_payload(
+    progress: &crate::player_progress::PlayerProgress,
+    leader: sow_core::player::Leader,
+) -> serde_json::Value {
+    use sow_data::hero_colors::{self, MASTER_COLOR};
+    let matches = hero_colors::finished_matches(&progress.leader_stats, leader);
+    let options: Vec<serde_json::Value> = (0u8..)
+        .zip(hero_colors::palette_hex(leader))
+        .map(|(index, hex)| {
+            serde_json::json!({
+                "hex": hex,
+                "owned": hero_colors::owns_color(
+                    leader,
+                    index,
+                    matches,
+                    &progress.purchased_hero_colors,
+                ),
+                "matches": hero_colors::matches_required(index),
+                "gems": hero_colors::price_gems(index),
+                "bought": progress
+                    .purchased_hero_colors
+                    .contains(&hero_colors::color_key(leader, index)),
+                "master": index == MASTER_COLOR,
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "matches": matches,
+        "selected": progress.hero_color(leader),
+        "options": options,
+    })
+}
+
 fn menu_payload(inputs: &MenuInputs) -> serde_json::Value {
     let progress = &inputs.progress;
     let free_leaders = inputs
@@ -10824,6 +10877,7 @@ fn menu_payload(inputs: &MenuInputs) -> serde_json::Value {
                 "cost_gems": offer.cost_gems,
                 "rarity": leader.rarity(),
                 "xp": leader_xp,
+                "colors": hero_colors_payload(progress, leader),
                 "stats": stats,
             })
         })

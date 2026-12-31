@@ -16,8 +16,8 @@ pub const WELCOME_GEMS: u64 = 25;
 /// Keep this id when only the amount changes; a new id would top up every account.
 pub const WELCOME_GRANT_ID: &str = "welcome_gems_v2";
 
-// (product id, gems, price in US cents). Product ids are frozen in Google Play
-// and RevenueCat; the number in an id is not the gem amount.
+// Website gem ladder, paid with Stripe (product id, gems, price in US cents).
+// The number in an id is not the gem amount.
 const GEM_BUNDLES: [(&str, u64, u64); 3] = [
     ("sow_gems_500", 500, 199),
     ("sow_gems_1200", 1_400, 499),
@@ -26,7 +26,7 @@ const GEM_BUNDLES: [(&str, u64, u64); 3] = [
 
 // Jest-only gem ladder (product SKU, gems, price in US cents, pack art). Jest
 // owns checkout; the same SKUs and prices are created in the Jest console.
-// Web and Android keep GEM_BUNDLES.
+// The website keeps GEM_BUNDLES.
 const JEST_GEM_BUNDLES: [(&str, u64, u64, &str); 5] = [
     ("sow_jest_gems_120", 120, 99, "sow_gems_500"),
     ("sow_jest_gems_650", 650, 499, "sow_gems_500"),
@@ -603,8 +603,13 @@ pub fn gem_bundle(product_id: &str) -> Option<GemBundle> {
         .find(|bundle| bundle.product_id == product_id)
 }
 
-pub fn gem_amount_for_product(product_id: &str) -> Option<u64> {
-    gem_bundle(product_id).map(|bundle| bundle.gems)
+/// The gems a provider's product pays: Stripe sells the website ladder, Jest and Steam theirs.
+pub fn gem_amount_for_product(provider: &str, product_id: &str) -> Option<u64> {
+    if provider == "stripe" {
+        gem_bundle(product_id).map(|bundle| bundle.gems)
+    } else {
+        jest_gem_amount_for_product(product_id)
+    }
 }
 
 /// Gem packs sold through Jest checkout, cheapest first.
@@ -630,11 +635,6 @@ pub fn jest_gem_amount_for_product(product_id: &str) -> Option<u64> {
         .into_iter()
         .find(|bundle| bundle.product_id == product_id)
         .map(|bundle| bundle.gems)
-}
-
-/// Real money buys gem packs only; leaders and skins cost gems or crowns.
-pub fn is_store_product(product_id: &str) -> bool {
-    gem_bundle(product_id).is_some()
 }
 
 pub fn skins() -> Vec<SkinOffer> {
@@ -1171,14 +1171,14 @@ mod tests {
             assert_eq!(boudica.cost_gems, 0);
         }
         assert!(!catalog.free_leaders.contains(&"boudica".to_string()));
-        assert!(!is_store_product("sow_offer_leader_boudica"));
+        assert!(gem_bundle("sow_offer_leader_boudica").is_none());
     }
 
     #[test]
     fn gem_products_have_authoritative_amounts() {
         assert_eq!(gem_bundles().len(), 3);
-        assert_eq!(gem_amount_for_product("sow_gems_1200"), Some(1_400));
-        assert_eq!(gem_amount_for_product("unknown"), None);
+        assert_eq!(gem_amount_for_product("stripe", "sow_gems_1200"), Some(1_400));
+        assert_eq!(gem_amount_for_product("stripe", "unknown"), None);
     }
 
     #[test]
@@ -1196,10 +1196,10 @@ mod tests {
 
     #[test]
     fn only_gem_packs_are_sold_for_money() {
-        assert!(is_store_product("sow_gems_500"));
-        assert!(!is_store_product("sow_offer_leader_caesar"));
-        assert!(!is_store_product("sow_offer_skin_ember_vein"));
-        assert!(!is_store_product("price_1UBIdc5GjRL6SWJS0cuGDATW"));
+        assert!(gem_bundle("sow_gems_500").is_some());
+        assert!(gem_bundle("sow_offer_leader_caesar").is_none());
+        assert!(gem_bundle("sow_offer_skin_ember_vein").is_none());
+        assert!(gem_bundle("price_1UBIdc5GjRL6SWJS0cuGDATW").is_none());
     }
 
     #[test]

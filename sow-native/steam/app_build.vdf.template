@@ -1,0 +1,21 @@
+"AppBuild"
+{
+	"AppID" "__APP_ID__"
+	"Desc" "Shackles of War __VERSION__"
+	// "1" only checks the files and uploads nothing. Change it to "0" for the real upload.
+	"Preview" "1"
+	"SetLive" ""
+	"ContentRoot" "../"
+	"BuildOutput" "../output/"
+	"Depots"
+	{
+		"__DEPOT_WINDOWS__"
+		{
+			"FileMapping" { "LocalPath" "windows/*" "DepotPath" "." "Recursive" "1" }
+		}
+		"__DEPOT_LINUX__"
+		{
+			"FileMapping" { "LocalPath" "linux/*" "DepotPath" "." "Recursive" "1" }
+		}
+	}
+}

@@ -417,6 +417,180 @@
   grid-column: 1 / -1;
 }
 
+/* Hero colors: one round pennant per color, the land's paint in the middle. */
+.sow-hero-colors {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 2px;
+}
+
+.sow-hero-colors__pick {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+
+.sow-hero-colors__pick i,
+.sow-hero-color-unlock,
+.sow-match-goals-toast__icon--color {
+  background: radial-gradient(circle at 35% 28%, color-mix(in srgb, var(--sow-hero-color) 70%, #fff), var(--sow-hero-color) 46%, color-mix(in srgb, var(--sow-hero-color) 62%, #000));
+}
+
+.sow-hero-colors__pick i {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border: 2px solid #15181f;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px var(--sow-tactical-surface-accent-border),
+    0 3px 6px rgb(0 0 0 / 55%);
+}
+
+.sow-hero-colors__pick.is-viewed i {
+  box-shadow:
+    0 0 0 3px var(--sow-gold-bright),
+    0 3px 8px rgb(0 0 0 / 60%);
+}
+
+.sow-hero-colors__pick.is-locked i::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgb(6 8 12 / 48%);
+  content: "";
+}
+
+.sow-hero-colors__pick.is-master i,
+.sow-match-goals-toast__icon--color.is-master {
+  border-color: var(--sow-gold-bright);
+}
+
+.sow-hero-colors__pick.is-master:not(.is-locked) i,
+.sow-hero-color-unlock.is-master {
+  filter: drop-shadow(0 0 7px var(--sow-hero-color));
+}
+
+.sow-hero-colors__pick small {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 14px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 1px 2px #000;
+}
+
+.sow-hero-look .sow-hero-colors {
+  justify-content: space-between;
+  margin: 0;
+}
+
+.sow-hero-look .sow-hero-colors__pick {
+  flex: 1 1 0;
+  min-height: 60px;
+}
+
+.sow-hero-look .sow-hero-colors__pick i {
+  width: 42px;
+  height: 42px;
+}
+
+.sow-hero-look__skins {
+  display: flex;
+  gap: 8px;
+  padding: 3px;
+  overflow-x: auto;
+}
+
+.sow-hero-look__skin {
+  display: grid;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid #15181f;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #07080b, #12151b);
+  box-shadow: 0 0 0 1px var(--sow-tactical-surface-accent-border);
+  cursor: pointer;
+}
+
+.sow-hero-look__skin.is-viewed {
+  box-shadow: 0 0 0 3px var(--sow-gold-bright);
+}
+
+.sow-hero-look__skin > i {
+  width: 24px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--sow-muted);
+  transform: rotate(-45deg);
+}
+
+.sow-hero-look__goal {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  color: #d8d1c1;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.sow-hero-look__goal b {
+  color: var(--sow-gold-bright);
+  font-size: 15px;
+}
+
+.sow-hero-look__note {
+  margin: 0;
+  color: var(--sow-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.sow-hero-color-unlock {
+  padding: 8px;
+  border-radius: 14px;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 60%);
+}
+
+.sow-hero-color-unlock img {
+  display: block;
+  border-radius: 8px;
+}
+
+/* The narrow card of short landscape keeps the circles and leaves the numbers to the window. */
+@container (max-width: 190px) {
+  .sow-heroes__featured .sow-hero-colors {
+    gap: 4px;
+    margin: 4px 0 0;
+  }
+
+  .sow-heroes__featured .sow-hero-colors__pick {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .sow-heroes__featured .sow-hero-colors__pick i {
+    width: 24px;
+    height: 24px;
+  }
+
+  .sow-heroes__featured .sow-hero-colors__pick small {
+    display: none;
+  }
+}
+
 /* The emblem of a skin just earned (its size is set by .sow-skin-unlock__showcase). */
 .sow-store__skin-art {
   display: grid;

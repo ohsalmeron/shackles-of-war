@@ -1,6 +1,7 @@
 import { UI_TARGETS } from "./campaign/rules.ts";
 import { browserZoomInputMode } from "./main_menu.core.ts";
 import { hideMenuCue, onMenuCueSkip, revealMenuTarget, showMenuCue } from "./main_menu.guide-view.ts";
+import { HERO_COLORS_ENABLED } from "./main_menu.skins.ts";
 import type { TutorialAnchor } from "./campaign/tutorial-guides.ts";
 import type {
     CampaignDefinition,
@@ -54,6 +55,9 @@ const POST_MATCH_ORDER = [
 ];
 const ALL_GUIDE_IDS = ["welcome", ...POST_MATCH_ORDER];
 
+// The first two colors a hero earns by playing, newest first.
+const COLOR_GUIDES: [string, number][] = [["color_second", 2], ["color_first", 1]];
+
 // Screens where each guided control is actually present. The render gate uses
 // this per-target map instead of a blanket home-only check so the heroes and
 // lobby-surface whispers can show on their own screen.
@@ -97,12 +101,16 @@ export function createMenuGuide(dependencies: MenuGuideDependencies): MenuGuideC
     let publicQueue: HTMLElement | null = null;
     let equipRequestedFrom: CampaignRecord | null = null;
     let guidedClaim: string | null = null;
+    let colorTarget: { leaderId: string; color: number } | null = null;
+    let colorLookSeen = false;
 
     function resetAccountTracking(nextAccountId: string | null) {
         accountId = nextAccountId;
         heroPicked = false;
         equipRequestedFrom = null;
         guidedClaim = null;
+        colorTarget = null;
+        colorLookSeen = false;
         localTerminal = Object.create(null);
         pendingSaves = Object.create(null);
         activeWhisper = null;
@@ -307,6 +315,40 @@ export function createMenuGuide(dependencies: MenuGuideDependencies): MenuGuideC
         return completed.includes(desc.entryStep) || completed.includes(desc.endStep);
     }
 
+    /** The earned color still to be shown, on the hero in view when it has it. */
+    function colorLesson(state: CampaignRecord) {
+        if (!HERO_COLORS_ENABLED) return null;
+        const leaders: CampaignRecord[] = Array.isArray(state.leaders) ? state.leaders : [];
+        const shown = latestFacts.heroLook?.leaderId ||
+            document.querySelector<HTMLElement>(UI_TARGETS.menu_hero_color)?.dataset.leaderId;
+        for (const [guideId, color] of COLOR_GUIDES) {
+            const desc = descriptorFor(guideId);
+            if (!desc || isGuideTerminal(state, desc)) continue;
+            const earned = leaders.filter((leader) => {
+                const option = leader.colors?.options?.[color];
+                return leader.available !== false && option && !option.bought && leader.colors.matches >= option.matches;
+            });
+            const leader = earned.find((item) => item.id === shown) || earned[0];
+            if (leader) return { desc, leader, color };
+        }
+        return null;
+    }
+
+    // Learned once the player wears the color from its window, or looks and leaves.
+    function observeColorLesson(state: CampaignRecord, facts: CampaignRecord) {
+        const lesson = colorLesson(state);
+        const look = facts.heroLook;
+        if (lesson && look?.leaderId === lesson.leader.id) colorLookSeen = true;
+        if (!colorLookSeen || (look && lesson?.leader.colors.selected !== lesson?.color)) return;
+        colorLookSeen = false;
+        if (!lesson) return;
+        for (const [guideId, color] of COLOR_GUIDES) {
+            const desc = descriptorFor(guideId);
+            if (desc && color <= lesson.color && !isGuideTerminal(state, desc)) completeGuide(desc);
+        }
+        sessionSuppressed = true;
+    }
+
     function maybeAutoCompleteObservedOutcomes(state: CampaignRecord, facts: CampaignRecord) {
         const screen = String(facts.screen || "");
         const missionsOpen = Boolean(facts.missionsOpen);
@@ -327,7 +369,7 @@ export function createMenuGuide(dependencies: MenuGuideDependencies): MenuGuideC
             } else if (desc.targetKey === "menu_store" && (screen === "store" || storeOpen)) {
                 completeGuide(desc);
             } else if (desc.targetKey === "menu_skins" && equippedSkin(state) === "moon_rabbit") {
-                if (equipRequestedFrom) sessionSuppressed = true;
+                if (equipRequestedFrom) sessionSuppressed = !colorLesson(state);
                 equipRequestedFrom = null;
                 completeGuide(desc);
             }
@@ -353,6 +395,15 @@ export function createMenuGuide(dependencies: MenuGuideDependencies): MenuGuideC
         // The hand gives the tap; Six Sky says what it is for.
         const bridge = (desc: GuideDescriptor, targetKey: string, line: string, pose = "presenting") =>
             ({ ...desc, targetKey, line: whisperText("menu.guide." + line + ".hint"), pose, isBridge: true });
+
+        const lesson = colorLesson(state);
+        colorTarget = lesson && { leaderId: lesson.leader.id, color: lesson.color };
+        if (latestFacts.heroLook) {
+            if (!lesson || latestFacts.heroLook.leaderId !== lesson.leader.id) return null;
+            // The live territory is drawn above the menu and would cover Six Sky: only the hand here.
+            const targetKey = latestFacts.heroLook.color === lesson.color ? "menu_equip_color" : "menu_look_color";
+            return { ...lesson.desc, targetKey, line: "", isBridge: true };
+        }
 
         // Match participation is recorded before verified mission progress. Use
         // participation to choose the next lesson, and the mission to award the skin.
@@ -420,6 +471,12 @@ export function createMenuGuide(dependencies: MenuGuideDependencies): MenuGuideC
             }
         }
         if (latestFacts.skinPickerOpen) return null;
+        if (lesson && screen === "home") return bridge(lesson.desc, "menu_heroes", lesson.desc.guideId, "celebrate");
+        if (lesson && screen === "heroes") {
+            return visibleTarget("menu_hero_color")
+                ? bridge(lesson.desc, "menu_hero_color", "color_open", "presenting")
+                : bridge(lesson.desc, "menu_color_hero", "color_hero", "pointing");
+        }
         for (const id of POST_MATCH_ORDER) {
             if (id === "skins_entry") continue;
             const desc = pending(id);
@@ -435,8 +492,19 @@ export function createMenuGuide(dependencies: MenuGuideDependencies): MenuGuideC
         return key !== "menu_lobby" || !el.querySelector(".sow-menu__lobby-lock");
     }
 
-    function visibleTarget(key: string): HTMLElement | null {
+    /** The color lesson points at one hero and one color among many alike. */
+    function targetSelector(key: string): string {
         const selector = UI_TARGETS[key];
+        if (!colorTarget) return selector;
+        const hero = selector + '[data-leader-id="' + CSS.escape(colorTarget.leaderId) + '"]';
+        if (key === "menu_color_hero") return hero;
+        return key === "menu_hero_color" || key === "menu_look_color"
+            ? hero + '[data-color="' + colorTarget.color + '"]'
+            : selector;
+    }
+
+    function visibleTarget(key: string): HTMLElement | null {
+        const selector = targetSelector(key);
         if (!selector) return null;
         for (const el of document.querySelectorAll<HTMLElement>(selector)) {
             if (usableTarget(el, key)) return el;
@@ -459,27 +527,37 @@ export function createMenuGuide(dependencies: MenuGuideDependencies): MenuGuideC
             showMenuCue("menu", "menu_display_name", input, speech, "thinking", { hand: handLabel("menu_display_name") });
             return;
         }
-        if (!nameDone) {
-            nameDone = document.createElement("button");
-            nameDone.type = "button";
-            nameDone.className = "sow-menu__primary sow-guide-name-done";
-            nameDone.onpointerdown = e => e.preventDefault();
-            nameDone.onclick = () => {
-                if (highlightedTarget instanceof HTMLInputElement) highlightedTarget.blur();
-            };
+        const sharedDone = menuRoot()?.querySelector<HTMLButtonElement>("[data-role='display-name-done']") || null;
+        let doneBtn: HTMLButtonElement;
+        if (sharedDone) {
+            if (nameDone) nameDone.hidden = true;
+            doneBtn = sharedDone;
+        } else {
+            if (!nameDone) {
+                nameDone = document.createElement("button");
+                nameDone.type = "button";
+                nameDone.className = "sow-menu__primary sow-guide-name-done";
+                nameDone.onpointerdown = e => e.preventDefault();
+                nameDone.onclick = () => {
+                    if (highlightedTarget instanceof HTMLInputElement) highlightedTarget.blur();
+                };
+            }
+            if (!nameDone.isConnected) menuRoot()?.appendChild(nameDone);
+            doneBtn = nameDone;
         }
-        if (!nameDone.isConnected) menuRoot()?.appendChild(nameDone);
-        const rect = input.getBoundingClientRect();
-        nameDone.textContent = tr("menu.done");
-        nameDone.hidden = false;
-        nameDone.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - nameDone.offsetWidth - 8)) + "px";
-        const viewport = window.visualViewport;
-        const top = (viewport?.offsetTop ?? 0) + 8;
-        const bottom = top + (viewport?.height ?? window.innerHeight) - 16 - nameDone.offsetHeight;
-        const y = rect.bottom + 16 <= bottom ? rect.bottom + 16 : rect.top - nameDone.offsetHeight - 16;
-        nameDone.style.top = Math.max(top, Math.min(y, bottom)) + "px";
-        showMenuCue("menu", "menu_name_done", nameDone, whisperText("menu.guide.name_save.hint"), "pointing",
-            { hand: handLabel("menu_name_done"), focus: input, panel: nameDone });
+        if (doneBtn === nameDone || doneBtn.hidden) {
+            const rect = input.getBoundingClientRect();
+            doneBtn.textContent = tr("menu.done");
+            doneBtn.hidden = false;
+            doneBtn.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - doneBtn.offsetWidth - 8)) + "px";
+            const viewport = window.visualViewport;
+            const top = (viewport?.offsetTop ?? 0) + 8;
+            const bottom = top + (viewport?.height ?? window.innerHeight) - 16 - doneBtn.offsetHeight;
+            const y = rect.bottom + 12 <= bottom ? rect.bottom + 12 : rect.top - doneBtn.offsetHeight - 12;
+            doneBtn.style.top = Math.max(top, Math.min(y, bottom)) + "px";
+        }
+        showMenuCue("menu", "menu_name_done", doneBtn, whisperText("menu.guide.name_save.hint"), "pointing",
+            { hand: handLabel("menu_name_done"), focus: input, panel: doneBtn });
     }
 
     function followAction() {
@@ -487,7 +565,7 @@ export function createMenuGuide(dependencies: MenuGuideDependencies): MenuGuideC
         const guide = activeWhisper;
         const control = highlightedTarget;
         if (!guide || !control) return;
-        if (!control.isConnected || !control.matches(UI_TARGETS[guide.targetKey]) ||
+        if (!control.isConnected || !control.matches(targetSelector(guide.targetKey)) ||
             !usableTarget(control, guide.targetKey)) {
             renderState();
             return;
@@ -548,13 +626,14 @@ export function createMenuGuide(dependencies: MenuGuideDependencies): MenuGuideC
             return;
         }
         maybeAutoCompleteObservedOutcomes(state, facts);
+        observeColorLesson(state, facts);
         if (
             facts.settingsOpen ||
             facts.passwordOpen ||
             facts.mapPickerOpen ||
             facts.heroInfoOpen ||
             facts.authModalOpen ||
-            facts.skinPreviewOpen ||
+            (facts.skinPreviewOpen && !facts.heroLook) ||
             facts.profileOpen ||
             facts.storeOpen ||
             facts.purchaseModalOpen ||
@@ -595,7 +674,7 @@ export function createMenuGuide(dependencies: MenuGuideDependencies): MenuGuideC
             hideWhisper();
             return;
         }
-        const speech = candidate.line || whisperText(candidate.hintKey) || whisperText(candidate.titleKey);
+        const speech = candidate.line ?? (whisperText(candidate.hintKey) || whisperText(candidate.titleKey));
         activeWhisper = { ...candidate, speech };
         if (highlightedTarget !== target) {
             highlightedTarget = target;

@@ -1,6 +1,6 @@
-import { asset, esc, menuUi, root } from "./main_menu.core.ts";
+import { asset, currencyAsset, esc, leaderById, leaderDisplayName, menuUi, root } from "./main_menu.core.ts";
 import { renderHudIcon } from "./sow-icons.ts";
-import type { MenuSkinOffer, MenuState } from "./main_menu.state.ts";
+import type { HeroColorOption, MenuLeader, MenuSkinOffer, MenuState } from "./main_menu.state.ts";
 
 export function skinName(skin: MenuSkinOffer) {
     const key = "store.skin_" + skin.id;
@@ -35,6 +35,49 @@ export function syncMenuSkinTheme(state: MenuState | null): void {
             html.style.removeProperty("--sow-skin-artwork");
         }
     }
+}
+
+/** Preview id of a land without a skin. */
+export const PLAIN_LAND = "plain";
+
+/** Keep hero color / chroma pickers, previews, and unlock offers hidden until ready. */
+export const HERO_COLORS_ENABLED = false;
+
+/** What a color not yet owned asks for: its gems, or the matches still being counted. */
+function colorRequirement(option: HeroColorOption, played: number) {
+    return option.gems
+        ? "<img src='" + esc(currencyAsset("gem")) + "' alt='' width='12' height='12'>" + esc(option.gems)
+        : esc(Math.min(played, option.matches) + "/" + option.matches);
+}
+
+/** The hero's five colors as tappable circles; `viewed` is the one lit. */
+export function renderHeroColorRow(leader: MenuLeader, viewed: number, command: string) {
+    if (!HERO_COLORS_ENABLED) return "";
+    const colors = leader.colors;
+    if (!colors) return "";
+    return (
+        "<div class='sow-hero-colors' role='group' aria-label='" + esc(SOW_t("heroes.look")) + "'>" +
+        colors.options.map((option, index) => {
+            const progress = SOW_t("heroes.color_matches", {
+                played: Math.min(colors.matches, option.matches),
+                needed: option.matches,
+            });
+            const label = option.owned ? SOW_t("store.unlocked") : progress;
+            return (
+                "<button type='button' class='sow-hero-colors__pick" +
+                (option.owned ? "" : " is-locked") +
+                (option.master ? " is-master" : "") +
+                (index === viewed ? " is-viewed" : "") +
+                "' style='--sow-hero-color:" + esc(option.hex) +
+                "' data-command='" + command + "' data-leader-id='" + esc(leader.id) +
+                "' data-color='" + index + "' aria-pressed='" + (index === viewed) +
+                "' aria-label='" + esc(index + 1 + " · " + label) + "'><i aria-hidden='true'></i><small aria-hidden='true'>" +
+                (option.owned ? (index === colors.selected ? "✓" : "") : colorRequirement(option, colors.matches)) +
+                "</small></button>"
+            );
+        }).join("") +
+        "</div>"
+    );
 }
 
 export function renderSkinsButton() {
@@ -174,6 +217,7 @@ export function renderSkinCard(skin: MenuSkinOffer, lockedAction = "", discount 
 /** Panel with a live territory: the game canvas shows through its stage
  *  (sow-client skin_preview.rs). It steps aside while a purchase is confirmed. */
 export function renderSkinPreview(lockedAction?: (skin: MenuSkinOffer) => string) {
+    if (HERO_COLORS_ENABLED && menuUi.heroColorPreview) return renderHeroLook();
     const skin = menuUi.state?.store?.skins?.find((item) => item.id === menuUi.skinPreviewId);
     if (!skin || menuUi.purchaseModal) return "";
     const name = esc(skinName(skin));
@@ -183,6 +227,62 @@ export function renderSkinPreview(lockedAction?: (skin: MenuSkinOffer) => string
         "</p></div>" + renderSkinClose("close_skin_preview") +
         "</div><div class='sow-skin-preview__stage' data-skin-stage data-skin-card='" + esc(skin.id) + "'></div><div class='sow-skin-preview__actions'>" +
         renderSkinAction(skin, lockedAction?.(skin) || "") + "</div></section></div>"
+    );
+}
+
+/** One window for how a hero's land looks: the live territory, its colors and the owned skins. */
+function renderHeroLook() {
+    const view = menuUi.heroColorPreview;
+    const leader = view && leaderById(view.leaderId);
+    const colors = leader?.colors;
+    const option = view && colors?.options[view.color];
+    if (!view || !leader || !colors || !option) return "";
+    const state = menuUi.state;
+    const busy = state?.store_busy ? " disabled" : "";
+    const skinId = menuUi.skinPreviewId || PLAIN_LAND;
+    const worn = colors.selected === view.color && (state?.selected_skin || PLAIN_LAND) === skinId;
+    const owned = (state?.store?.skins || []).filter((skin) => skin.owned);
+    const pick = (id: string, name: string, art: string) =>
+        "<button type='button' class='sow-hero-look__skin" + (id === skinId ? " is-viewed" : "") +
+        "' data-command='view_hero_skin' data-skin-id='" + esc(id) + "' aria-pressed='" + (id === skinId) +
+        "' aria-label='" + esc(name) + "'>" + art + "</button>";
+    const skins = owned.length
+        ? "<div class='sow-hero-look__skins' role='group' aria-label='" + esc(SOW_t("store.skins")) + "'>" +
+          pick(PLAIN_LAND, SOW_t("heroes.look_plain"), "<i aria-hidden='true'></i>") +
+          owned.map((skin) =>
+              pick(skin.id, skinName(skin), "<img " + skinIconAttributes(skin.id, asset(skin.asset_path)) +
+                  " alt='' width='40' height='40' decoding='async'>"),
+          ).join("") + "</div>"
+        : "";
+    let note = "";
+    let action = "";
+    if (option.owned) {
+        action = "<button class='sow-store__buy" + (worn ? " sow-store__buy--equipped" : "") +
+            "' type='button' data-command='equip_hero_look'" + (worn ? " disabled" : busy) + ">" +
+            esc(SOW_t(worn ? "store.equipped" : "store.equip")) + "</button>";
+    } else {
+        note = "<p class='sow-hero-look__goal'><b>" + esc(SOW_t("heroes.color_matches", {
+            played: Math.min(colors.matches, option.matches),
+            needed: option.matches,
+        })) + "</b><span>" + esc(SOW_t(option.gems ? "heroes.color_earn" : "heroes.color_earn_only")) + "</span></p>";
+        if (option.gems && leader.available !== false) {
+            const poor = Number(state?.gems || 0) < option.gems;
+            action = "<button class='sow-store__buy" + (poor ? " sow-store__buy--insufficient" : "") +
+                "' type='button' data-command='unlock_hero_color'" + busy + ">" +
+                esc(SOW_t(view.confirming ? "store.confirm_unlock" : "store.unlock")) +
+                " <span" + (poor ? " class='sow-store__currency-amount--insufficient'" : "") + ">" + esc(option.gems) +
+                "</span> <img class='sow-store__currency-icon' src='" + esc(currencyAsset("gem")) + "' alt='' aria-hidden='true'></button>";
+        }
+    }
+    const title = esc(SOW_t("heroes.look"));
+    return (
+        "<div class='sow-menu__overlay' data-menu-overlay='skin-preview'><section class='sow-menu__modal sow-skin-preview sow-hero-look' role='dialog' aria-modal='true' aria-label='" +
+        title + "'><div class='sow-menu__modal-head'><div><h2>" + esc(leaderDisplayName(leader)) + "</h2><p>" + title +
+        "</p></div>" + renderSkinClose("close_skin_preview") +
+        "</div><div class='sow-skin-preview__stage' data-skin-stage style='color:" + esc(option.hex) + "'></div>" +
+        renderHeroColorRow(leader, view.color, "view_hero_color") + skins + note +
+        "<p class='sow-hero-look__note'>" + esc(SOW_t("heroes.color_team_note")) +
+        "</p><div class='sow-skin-preview__actions'>" + action + "</div></section></div>"
     );
 }
 

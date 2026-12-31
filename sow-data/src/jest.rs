@@ -1,11 +1,13 @@
 //! Jest (jest.com) signed payload verification. Jest signs player and
 //! purchase payloads as HS256 JWS with the app's base64 "Shared Secret"
 //! (console Apps > Secrets); `aud` is the game id and `sub` the player id.
-//! Jest sets no `exp`, so player tokens are rejected after `MAX_PLAYER_TOKEN_AGE_SECS`.
+//! Jest sets no `exp`, so player tokens are rejected after `max_player_age_secs`.
+//! Steam has no signed payloads of its own: `steam.rs` checks each player and
+//! purchase with Steam and issues them in this same format.
 
 use base64::Engine;
-use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
-use serde::Deserialize;
+use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode};
+use serde::{Deserialize, Serialize};
 
 const MAX_PLAYER_TOKEN_AGE_SECS: u64 = 24 * 60 * 60;
 
@@ -26,7 +28,7 @@ struct PlayerClaims {
     iat: u64,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JestPurchase {
     pub purchase_token: String,
@@ -44,8 +46,11 @@ struct PurchaseClaims {
 }
 
 pub struct JestConfig {
+    /// Identity provider of the players this config verifies: "jest" or "steam".
+    pub provider: &'static str,
     pub game_id: String,
     secret: Vec<u8>,
+    max_player_age_secs: u64,
 }
 
 impl JestConfig {
@@ -61,9 +66,52 @@ impl JestConfig {
             return Err("Jest shared secret is empty".into());
         }
         Ok(Self {
+            provider: "jest",
             game_id: game_id.to_string(),
             secret,
+            max_player_age_secs: MAX_PLAYER_TOKEN_AGE_SECS,
         })
+    }
+
+    /// Payloads this server signs for players a platform has already verified.
+    pub fn self_signed(
+        provider: &'static str,
+        game_id: String,
+        secret: [u8; 32],
+        max_player_age_secs: u64,
+    ) -> Self {
+        Self {
+            provider,
+            game_id,
+            secret: secret.to_vec(),
+            max_player_age_secs,
+        }
+    }
+
+    fn sign(&self, claims: serde_json::Value) -> Result<String, String> {
+        encode(
+            &Header::new(Algorithm::HS256),
+            &claims,
+            &EncodingKey::from_secret(&self.secret),
+        )
+        .map_err(|e| format!("could not sign the {} payload: {e}", self.provider))
+    }
+
+    pub fn sign_player(&self, player_id: &str, now: u64) -> Result<String, String> {
+        self.sign(serde_json::json!({
+            "aud": self.game_id, "sub": player_id, "iat": now,
+            "player": { "playerId": player_id, "registered": true },
+        }))
+    }
+
+    pub fn sign_purchases(
+        &self,
+        player_id: &str,
+        purchases: &[JestPurchase],
+    ) -> Result<String, String> {
+        self.sign(serde_json::json!({
+            "aud": self.game_id, "sub": player_id, "purchases": purchases,
+        }))
     }
 
     /// `SOW_JEST_GAME_ID` + `SOW_JEST_SHARED_SECRET`; `None` when Jest is not configured.
@@ -101,7 +149,7 @@ impl JestConfig {
             return Err("Jest player token does not name its player".into());
         }
         if claims.iat > now.saturating_add(300)
-            || now.saturating_sub(claims.iat) > MAX_PLAYER_TOKEN_AGE_SECS
+            || now.saturating_sub(claims.iat) > self.max_player_age_secs
         {
             return Err("Jest player token is expired".into());
         }

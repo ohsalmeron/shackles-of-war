@@ -58,6 +58,7 @@ pub(crate) struct VerifiedIdentity {
     pub account_id: String,
     pub leader: sow_core::player::Leader,
     pub skin_style: u8,
+    pub hero_color: u8,
 }
 
 #[derive(Deserialize)]
@@ -127,6 +128,8 @@ struct DbIdentityResponse {
     leader: Option<String>,
     #[serde(default)]
     skin_style: u8,
+    #[serde(default)]
+    hero_color: u8,
     account: serde_json::Value,
 }
 
@@ -136,6 +139,8 @@ struct DbVerifyResponse {
     leader: Option<String>,
     #[serde(default)]
     skin_style: u8,
+    #[serde(default)]
+    hero_color: u8,
 }
 
 #[derive(Serialize)]
@@ -321,6 +326,7 @@ impl IdentityState {
                 account_id: body.account_id,
                 leader,
                 skin_style: body.skin_style,
+                hero_color: body.hero_color,
             });
         }
         let identity = self
@@ -351,6 +357,7 @@ impl IdentityState {
             account_id: body.account_id,
             leader,
             skin_style: body.skin_style,
+            hero_color: body.hero_color,
         })
     }
 
@@ -384,7 +391,7 @@ impl IdentityState {
     ) -> Result<String, String> {
         if !matches!(
             payload.package_name.as_str(),
-            "com.shacklesofwar" | "com.shacklesofwar.debug"
+            "com.shadowsofwar" | "com.shadowsofwar.debug"
         ) {
             return Err("unsupported Android package".to_string());
         }

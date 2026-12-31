@@ -6,11 +6,11 @@ PROJECT="$ROOT/sow-dist/deploy/android"
 [[ -f "$ROOT/sow-dist/.env" ]] && { set -a; source "$ROOT/sow-dist/.env"; set +a; }
 
 VARIANT="${SOW_ANDROID_TEST_VARIANT:-debug}"
-PACKAGE="com.shacklesofwar.debug"
+PACKAGE="com.shadowsofwar.debug"
 TASK=":app:assembleDebug"
 APK="$PROJECT/app/build/outputs/apk/debug/app-debug.apk"
 if [[ "$VARIANT" == release ]]; then
-    PACKAGE="com.shacklesofwar"
+    PACKAGE="com.shadowsofwar"
     TASK=":app:assembleRelease"
     APK="$PROJECT/app/build/outputs/apk/release/app-release.apk"
 elif [[ "$VARIANT" != debug ]]; then
@@ -96,10 +96,6 @@ rg -q 'com\.google\.android\.gms\.games\.SUPPRESS_GAME_PROFILE_CREATION' "$MANIF
     die "native TWA splash is still configured"
 rg -q 'android:name="[^"]*\.TwaLauncherActivity"' "$MANIFEST" ||
     die "TWA launcher activity missing from manifest"
-rg -q 'android:name="[^"]*\.PurchaseActivity"' "$MANIFEST" ||
-    die "native purchase activity missing from manifest"
-rg -q 'android:host="restore"' "$MANIFEST" ||
-    die "native restore route missing from manifest"
 LAUNCHER_SOURCE="$PROJECT/app/src/main/kotlin/com/shacklesofwar/TwaLauncherActivity.kt"
 ON_CREATE_SOURCE="$(sed -n '/override fun onCreate/,/^    }$/p' "$LAUNCHER_SOURCE")"
 ! rg -q '\.signIn\(|PlayGamesSdk|checkAuthentication' <<<"$ON_CREATE_SOURCE" ||
@@ -113,15 +109,9 @@ rg -q 'PlayGamesSdk\.initialize|loader-ready Play Games silent auth requested' "
 if rg --files "$PROJECT/app/src/main/java" 2>/dev/null | rg -q '\.java$'; then
     die "Android application still contains Java source"
 fi
-rg -q 'playgames_silent_auth|"restore"' \
+rg -q 'playgames_silent_auth' \
     "$PROJECT/app/src/main/kotlin/com/shacklesofwar/TwaLauncherActivity.kt" ||
-    die "native bridge is missing silent auth or restore"
-rg -q 'if \(isAndroidTwa\(\)\).*SOW_requestAndroidPurchase|SOW_requestAndroidPurchase' \
-    "$ROOT/sow-web/shell/main_menu.store.ts" ||
-    die "Android purchase path is not native"
-rg -q 'SOW_requestAndroidRestore|restore_purchases' \
-    "$ROOT/sow-web/shell/main_menu.store.ts" ||
-    die "Android restore caller is missing"
+    die "native bridge is missing silent auth"
 rg -q 'data-command=.sign_in.|SOW_signInAndroidPlayGames' \
     "$ROOT/sow-web/shell/main_menu.store.ts" "$ROOT/sow-web/shell/sdk/store_portals.ts" ||
     die "explicit Play Games sign-in button path is missing"
@@ -133,20 +123,9 @@ PREP_SOURCE="$(sed -n '/window\.SOW_prepareAndroidAuthState/,/^  };$/p' \
     "$ROOT/sow-web/shell/sdk/store_portals.ts")"
 ! rg -q 'fetch|playgames/consume|playgames_silent_auth|\.signIn\(|PlayGamesSdk' <<<"$PREP_SOURCE" ||
     die "pre-WASM Android preparation still starts authentication"
-PURCHASE_ANDROID_BLOCK="$(awk '
-    !capturing && /if \(isAndroidTwa\(\)\) \{/ { capturing=1 }
-    capturing {
-        print
-        opens=gsub(/\{/, "")
-        closes=gsub(/\}/, "")
-        depth += opens - closes
-        if (depth == 0) exit
-    }
-' "$ROOT/sow-web/shell/main_menu.store.ts")"
-rg -q 'SOW_requestAndroidPurchase\(' <<<"$PURCHASE_ANDROID_BLOCK" ||
-    die "Android purchase branch does not call the native bridge"
-! rg -q 'loadStripeJs|/store/checkout|REVENUECAT|Stripe|stripe' <<<"$PURCHASE_ANDROID_BLOCK" ||
-    die "Android purchase branch contains an external checkout"
+sed -n '/export function portalSellsGems/,/^}/p' "$ROOT/sow-web/shell/main_menu.core.ts" |
+    rg -q '!window\.SOW_isAndroidTwa' ||
+    die "the Android app would open the website's external checkout"
 
 if ! adb get-state 2>/dev/null | grep -qx device; then
     adb devices -l >&2 || true

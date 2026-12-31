@@ -197,6 +197,8 @@ pub const KNOWN_MENU_GUIDE_IDS: &[&str] = &[
     "custom_entry",
     "store_entry",
     "skins_entry",
+    "color_first",
+    "color_second",
 ];
 
 pub fn is_known_menu_guide_id(guide_id: &str) -> bool {
@@ -212,6 +214,8 @@ pub fn guide_steps_for_id(guide_id: &str) -> Option<(&'static str, &'static str)
         "custom_entry" => Some(("custom_create", "custom_create_complete")),
         "store_entry" => Some(("store_shop", "store_shop_complete")),
         "skins_entry" => Some(("skins_picker", "skins_picker_complete")),
+        "color_first" => Some(("color_first", "color_first_complete")),
+        "color_second" => Some(("color_second", "color_second_complete")),
         _ => None,
     }
 }
@@ -381,6 +385,16 @@ pub struct LeaderCareerStats {
     pub deaths: u32,
     pub assists: u32,
     pub xp: u32,
+    /// Matches that count toward the hero's colors: verified and not abandoned. `None` until the
+    /// first match after hero colors arrived; everything played before counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_matches: Option<u32>,
+}
+
+impl LeaderCareerStats {
+    pub fn finished(&self) -> u32 {
+        self.finished_matches.unwrap_or(self.matches_played)
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]

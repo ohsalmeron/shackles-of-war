@@ -6,7 +6,7 @@ set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="$ROOT/sow-dist/deploy/android"
-PACKAGE="com.shacklesofwar"
+PACKAGE="com.shadowsofwar"
 TRACK="${SOW_ANDROID_PLAY_TRACK:-alpha}"
 VERSION_NAME="${SOW_ANDROID_VERSION_NAME:-$(tr -d '[:space:]' <"$ROOT/.version")}"
 SOW_USER_HOME="$(getent passwd "$(id -u)" | cut -d: -f6)"
@@ -33,8 +33,6 @@ fi
 [[ -x "$PROJECT/gradlew" ]] || die "Android Gradle wrapper missing: $PROJECT/gradlew"
 [[ -f "$PROJECT/key.properties" ]] || die "Android signing properties missing"
 [[ -f "$PLAY_KEY" ]] || die "Google Play service-account key missing: $PLAY_KEY"
-[[ "${SOW_REVENUECAT_ANDROID_PUBLIC_KEY:-}" == goog_* ]] \
-    || die "SOW_REVENUECAT_ANDROID_PUBLIC_KEY must be a Google Play public key"
 [[ "$PLAY_KEY" != "$ROOT"/* ]] || die "Google Play key must stay outside the repository"
 [[ "$(stat -c '%a' "$PLAY_KEY")" == "600" ]] || die "Google Play key must have mode 600"
 [[ "$(stat -c '%a' "$PROJECT/key.properties")" == "600" ]] || die "Android signing properties must have mode 600"
@@ -87,8 +85,7 @@ else
         cd "$PROJECT"
         ./gradlew --warning-mode fail --no-daemon --no-configuration-cache :app:bundleRelease \
             "-PsowVersionName=$VERSION_NAME" \
-            "-PsowVersionCode=$VERSION_CODE" \
-            "-PrevenueCatAndroidPublicKey=${SOW_REVENUECAT_ANDROID_PUBLIC_KEY:-}"
+            "-PsowVersionCode=$VERSION_CODE"
     )
 fi
 
@@ -112,7 +109,7 @@ import sys
 metadata_path, expected_name, expected_code = sys.argv[1:]
 with open(metadata_path, encoding="utf-8") as f:
     metadata = json.load(f)
-if metadata.get("applicationId") != "com.shacklesofwar":
+if metadata.get("applicationId") != "com.shadowsofwar":
     raise SystemExit(f"wrong applicationId: {metadata.get('applicationId')!r}")
 elements = metadata.get("elements") or []
 if not elements:

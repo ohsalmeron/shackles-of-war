@@ -1732,6 +1732,17 @@ impl SowApp {
         self.post_profile_action("skin equip", "/store/skins/equip", fields);
     }
 
+    pub(crate) fn hero_color(&mut self, leader_id: String, color: u8, buy: bool) {
+        let mut fields = serde_json::Map::new();
+        fields.insert("leader_id".into(), serde_json::Value::String(leader_id));
+        fields.insert("color".into(), color.into());
+        if buy {
+            self.post_profile_action("hero color unlock", "/store/hero-colors/unlock", fields);
+        } else {
+            self.post_profile_action("hero color equip", "/store/hero-colors/equip", fields);
+        }
+    }
+
     pub(crate) fn load_profile(&mut self) {
         let Some(account_id) = self
             .ui

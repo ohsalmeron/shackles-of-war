@@ -1,6 +1,6 @@
 import { patchElement } from "./dom-patch.ts";
 import { closeLayer, openLayer } from "./layer-motion.ts";
-import { skinIconAttributes, skinName, syncMenuSkinTheme } from "./main_menu.skins.ts";
+import { HERO_COLORS_ENABLED, PLAIN_LAND, skinIconAttributes, skinName, syncMenuSkinTheme } from "./main_menu.skins.ts";
 import {
     AudioCue,
     audioEngine,
@@ -16,6 +16,7 @@ import {
     avatarImageAttribute,
     fillAvatarMarkup,
     setAvatarBackground,
+    setAvatarBackgroundPlaceholder,
 } from "./avatar-presentation.ts";
 import { SOWTooltip } from "./sow-tooltip.ts";
 import { syncWikiPhase } from "./sow-wiki-dialog.ts";
@@ -54,6 +55,7 @@ import {
     menuIcon,
     menuUi,
     portalOffersStore,
+    portalSellsGems,
     profileHeroImage,
     profileHeroPortraitImage,
     reconcileLeaderSelection,
@@ -137,6 +139,7 @@ import {
     hasCelebratedMatchGoals,
     hasHandledMatchGoalToast,
     hasViewedMatchGoals,
+    heroColorSlug,
     latestMatchGoalSummary,
     markMatchGoalsCelebrated,
     markMatchGoalToastHandled,
@@ -172,7 +175,6 @@ import {
 import {
     abandonExternalPurchaseAttempt,
     beginStorePurchase,
-    beginStoreRestore,
     canDismissPurchaseModal,
     completeExternalPurchase,
     currentExternalPurchaseAttempt,
@@ -211,7 +213,7 @@ import {
     missionIconSvg,
     videoPlayIconSvg,
 } from "./main_menu.missions.ts";
-import type { MenuMission, MenuRewardReceipt, MenuState, RankedResult } from "./main_menu.state.ts";
+import type { MenuGoalAdvance, MenuMission, MenuRewardReceipt, MenuState, RankedResult } from "./main_menu.state.ts";
 
 // Shared menu chrome, overlays, lifecycle, events, and state bridge.
 
@@ -1099,7 +1101,10 @@ function syncMenuMusic(nextState: MenuState | null, userGesture: boolean, volume
         menuMusic.activated = true;
         menuMusic.playBlocked = false;
     }
-    if (nextState.phase === "Playing" || nextState.loader_job === "EnterGame") {
+    if (
+        nextState.phase === "Playing" ||
+        (nextState.loader_job === "EnterGame" && nextState.intro_draft_prewarm !== true)
+    ) {
         audioEngine.primeBattleAudio();
     }
     if (menuMusicLoaderActive(nextState)) {
@@ -1197,7 +1202,7 @@ function renderTopbar() {
                 " class='sow-menu__currency sow-menu__" +
                 kind +
                 (shop ? " sow-control-crest' type='button' data-command='main_nav' data-nav-screen='store'" : "'") +
-                (window.SOW_PORTAL === "jest" && kind === "gems" ? " data-store-tab='gems'" : "") +
+                (portalSellsGems() && kind === "gems" ? " data-store-tab='gems'" : "") +
                 " data-sow-tooltip='" +
                 esc(String(amount)) +
                 "' data-sow-tooltip-title='" +
@@ -1632,6 +1637,76 @@ function updateTopbar(): void {
     }
 }
 
+let displayNameDoneBtn: HTMLButtonElement | null = null;
+let displayNameDoneListenersBound = false;
+
+function hideDisplayNameDone(): void {
+    if (displayNameDoneBtn) displayNameDoneBtn.hidden = true;
+}
+
+function repositionActiveDisplayNameDone(): void {
+    if (!displayNameDoneBtn || displayNameDoneBtn.hidden) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement && active.dataset.role === "display-name") {
+        positionDisplayNameDone(active);
+    }
+}
+
+function positionDisplayNameDone(input: HTMLInputElement): void {
+    if (!displayNameDoneBtn) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sow-menu__primary sow-guide-name-done";
+        btn.dataset.role = "display-name-done";
+        btn.addEventListener("pointerdown", function (event) {
+            event.preventDefault();
+        });
+        btn.addEventListener("click", function () {
+            const active = document.activeElement;
+            const target =
+                active instanceof HTMLInputElement && active.dataset.role === "display-name"
+                    ? active
+                    : root.querySelector<HTMLInputElement>("[data-role='display-name']");
+            target?.blur();
+        });
+        displayNameDoneBtn = btn;
+    }
+    if (!displayNameDoneListenersBound) {
+        displayNameDoneListenersBound = true;
+        window.addEventListener("resize", repositionActiveDisplayNameDone);
+        window.visualViewport?.addEventListener("resize", repositionActiveDisplayNameDone);
+        window.visualViewport?.addEventListener("scroll", repositionActiveDisplayNameDone);
+    }
+    const btn = displayNameDoneBtn;
+    if (!btn.isConnected) root.appendChild(btn);
+    btn.textContent = SOW_t("menu.done");
+    btn.hidden = false;
+    const rect = input.getBoundingClientRect();
+    btn.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - btn.offsetWidth - 8)) + "px";
+    const vp = window.visualViewport;
+    const vTop = (vp?.offsetTop ?? 0) + 8;
+    const vBottom = vTop + (vp?.height ?? window.innerHeight) - 16 - btn.offsetHeight;
+    const y = rect.bottom + 12 <= vBottom ? rect.bottom + 12 : rect.top - btn.offsetHeight - 12;
+    btn.style.top = Math.max(vTop, Math.min(y, vBottom)) + "px";
+}
+
+root.addEventListener("focusin", function (event) {
+    const target = event.target;
+    if (target instanceof HTMLInputElement && target.dataset.role === "display-name") {
+        positionDisplayNameDone(target);
+    }
+});
+
+root.addEventListener("focusout", function (event) {
+    const target = event.target;
+    if (target instanceof HTMLInputElement && target.dataset.role === "display-name") {
+        hideDisplayNameDone();
+        if (!target.value.trim()) {
+            target.value = menuUi.state?.player_name || SOW_t("menu.anonymous");
+        }
+    }
+});
+
 let pendingBackdrop: { desktop: string; mobile: string; url: string } | null = null;
 let backdropCrossfadeTimer: number | null = null;
 const transientClassHandles = new WeakMap<HTMLElement, { raf?: number; timer?: number }>();
@@ -1950,10 +2025,14 @@ function sendSkinPreview() {
         stage.width / blade.width,
         stage.height / blade.height,
     ];
-    const key = area.join();
+    const color = skinLandColor(panel);
+    const skinId = menuUi.skinPreviewId;
+    const view = menuUi.heroColorPreview;
+    const master = Boolean(view && leaderById(view.leaderId).colors?.options[view.color]?.master);
+    const key = [skinId, ...color, ...area].join();
     if (key === sentSkinStage) return;
     sentSkinStage = key;
-    send("preview_skin", { skin_id: menuUi.skinPreviewId, stage: area, color: skinLandColor(panel) });
+    send("preview_skin", { skin_id: skinId === PLAIN_LAND ? "" : skinId, master, stage: area, color });
 }
 
 // Only a requested, confirmed selection counts. Loading a profile, opening a
@@ -1979,8 +2058,95 @@ function reconcileSkinEquip(state: MenuState) {
     }
 }
 
+// A look can change both the color and the skin; the account takes one change at a time.
+let pendingLookSkin: { leaderId: string; color: number; skinId: string; account: string | null } | null = null;
+
+function equipHeroLook() {
+    const state = menuUi.state;
+    const view = menuUi.heroColorPreview;
+    if (!state || !view || state.store_busy) return;
+    const skinId = !menuUi.skinPreviewId || menuUi.skinPreviewId === PLAIN_LAND ? "" : menuUi.skinPreviewId;
+    const skinChanges = (state.selected_skin || "") !== skinId;
+    if (leaderById(view.leaderId).colors?.selected === view.color) {
+        if (skinChanges) requestSkinEquip(skinId);
+        return;
+    }
+    pendingLookSkin = skinChanges
+        ? { leaderId: view.leaderId, color: view.color, skinId, account: state.account_id }
+        : null;
+    send("hero_color", { leader_id: view.leaderId, color: view.color });
+}
+
+function reconcileLookSkin(state: MenuState) {
+    if (!pendingLookSkin || state.store_busy) return;
+    const requested = pendingLookSkin;
+    if (state.account_id !== requested.account || state.error) {
+        pendingLookSkin = null;
+    } else if (leaderById(requested.leaderId).colors?.selected === requested.color) {
+        pendingLookSkin = null;
+        requestSkinEquip(requested.skinId);
+    }
+}
+
+function openHeroLook(leaderId: string, color: number) {
+    menuUi.heroColorPreview = { leaderId, color, confirming: false };
+    openSkinPreview(menuUi.state?.selected_skin || PLAIN_LAND);
+}
+
+/** Buttons of the hero look window and of the color circles that open it. */
+function handleHeroLookCommand(command: string, target: HTMLElement): boolean {
+    if (!HERO_COLORS_ENABLED) return false;
+    if (command === "open_hero_look") {
+        const leaderId = target.dataset.leaderId;
+        if (leaderId) {
+            MenuSfx.modalOpen();
+            openHeroLook(leaderId, Number(target.dataset.color) || 0);
+        }
+        return true;
+    }
+    const view = menuUi.heroColorPreview;
+    if (command === "view_hero_color" || command === "view_hero_skin") {
+        if (!view) return true;
+        MenuSfx.filterChip(target);
+        view.confirming = false;
+        if (command === "view_hero_color") view.color = Number(target.dataset.color) || 0;
+        else {
+            menuUi.skinPreviewId = target.dataset.skinId || PLAIN_LAND;
+            syncMenuSkinTheme(menuUi.state);
+        }
+        syncOverlaysOnly();
+        sendSkinPreview();
+        return true;
+    }
+    if (command === "equip_hero_look") {
+        if (!menuUi.state?.store_busy) {
+            playUiCue(AudioCue.UiHeroEquip);
+            equipHeroLook();
+        }
+        return true;
+    }
+    if (command === "unlock_hero_color") {
+        const cost = view && leaderById(view.leaderId).colors?.options[view.color]?.gems;
+        if (!view || !cost || menuUi.state?.store_busy) return true;
+        if (Number(menuUi.state?.gems || 0) < cost) {
+            MenuSfx.purchaseDenied();
+        } else if (!view.confirming) {
+            MenuSfx.purchaseOpen();
+            view.confirming = true;
+            syncOverlaysOnly();
+        } else {
+            MenuSfx.purchaseConfirm();
+            view.confirming = false;
+            send("hero_color", { leader_id: view.leaderId, color: view.color, buy: true });
+        }
+        return true;
+    }
+    return false;
+}
+
 function openSkinPreview(skinId: string) {
-    window.SOW_trackExperienceEvent?.({ name: "skin_preview", props: { item_id: skinId } });
+    if (!menuUi.heroColorPreview)
+        window.SOW_trackExperienceEvent?.({ name: "skin_preview", props: { item_id: skinId } });
     menuUi.skinPreviewId = skinId;
     sentSkinStage = "";
     syncMenuSkinTheme(menuUi.state);
@@ -2001,6 +2167,7 @@ function openSkinPreview(skinId: string) {
 function leaveSkinPreview() {
     if (!menuUi.skinPreviewId) return;
     menuUi.skinPreviewId = null;
+    menuUi.heroColorPreview = null;
     skinPreviewDrawn = false;
     send("preview_skin");
     syncMenuSkinTheme(menuUi.state);
@@ -2488,10 +2655,7 @@ function createRewardStage(
             const showcase = document.createElement("div");
             showcase.className = "sow-heroes__featured sow-menu__reward-leader-showcase";
             showcase.dataset.rarity = (leader && leader.rarity) || "common";
-            showcase.style.setProperty(
-                "--sow-hero-featured-placeholder",
-                "url(" + JSON.stringify(avatarImage(stage.slug)) + ")",
-            );
+            setAvatarBackgroundPlaceholder(showcase, avatarImage(stage.slug));
             showcase.innerHTML =
                 "<picture>" +
                 "<source media='(orientation: portrait)' width='1920' height='1080' srcset='" +
@@ -3397,16 +3561,67 @@ function runChoreographedStage(config: ChoreographedStageOptions) {
     frameId = requestAnimationFrame(stepFrame);
 }
 
+/** A color earned in these matches: show it on its hero and offer to wear it right there. */
+function offerUnlockedColor(receipts: MenuRewardReceipt[], done: () => void): boolean {
+    if (!HERO_COLORS_ENABLED) return false;
+    for (const receipt of receipts) {
+        for (const advance of receipt.goal_advances || []) {
+            const slug = heroColorSlug(advance);
+            if (!slug || advance.after < advance.target) continue;
+            const leader = leaderById(slug);
+            const colors = leader.colors;
+            const index = colors?.options.findIndex((option) => option.matches === advance.target) ?? -1;
+            const option = colors?.options[index];
+            if (leader.slug !== slug || !option?.owned || option.bought || colors?.selected === index) continue;
+            presentUnlockedLook({
+                kicker: leaderDisplayName(leader),
+                label: SOW_t(option.master ? "heroes.color_master_unlocked" : "heroes.color_unlocked"),
+                art:
+                    "<div class='sow-hero-color-unlock" + (option.master ? " is-master" : "") +
+                    "' style='--sow-hero-color:" + esc(option.hex) + "'><img " +
+                    avatarImageAttribute(asset("gameplay/avatars/" + leaderArtSlug(leader) + ".webp")) +
+                    " alt='' width='128' height='128'></div>",
+                equip: () => send("hero_color", { leader_id: leader.id, color: index }),
+                done,
+            });
+            return true;
+        }
+    }
+    return false;
+}
+
 function offerUnlockedSkin(receipts: MenuRewardReceipt[], done: () => void): boolean {
     const skin = menuUi.state?.store?.skins?.find((item) =>
         item.owned && receipts.some((receipt) => receipt.unlocked_skin === item.id),
     );
     if (!skin || !menuUi.state || menuUi.state.selected_skin === skin.id) return false;
 
-    const layer = document.createElement("div");
     const skinId = skin.id;
-    const label = skinName(skin);
-    layer.dataset.skinReward = skinId;
+    presentUnlockedLook({
+        kicker: SOW_t("store.skins"),
+        label: skinName(skin),
+        art:
+            "<div class='sow-store__skin-art'><img " +
+            skinIconAttributes(skin.id, asset(skin.asset_path)) +
+            " alt='' width='128' height='128'></div>",
+        equip: () => requestSkinEquip(skinId),
+        done,
+        skinId,
+    });
+    return true;
+}
+
+function presentUnlockedLook(look: {
+    kicker: string;
+    label: string;
+    art: string;
+    equip: () => void;
+    done: () => void;
+    skinId?: string;
+}) {
+    const { label } = look;
+    const layer = document.createElement("div");
+    if (look.skinId) layer.dataset.skinReward = look.skinId;
     layer.className = "sow-menu__overlay is-entering sow-menu__skin-unlock";
     layer.innerHTML =
         "<section class='sow-menu__modal sow-skin-unlock-modal' role='dialog' aria-modal='true' aria-label='" +
@@ -3414,7 +3629,7 @@ function offerUnlockedSkin(receipts: MenuRewardReceipt[], done: () => void): boo
         "'>" +
         "<div class='sow-menu__modal-head'>" +
         "<div><p class='sow-menu__panel-label'>" +
-        esc(SOW_t("store.skins")) +
+        esc(look.kicker) +
         "</p><h2>" +
         esc(label) +
         "</h2></div>" +
@@ -3423,9 +3638,7 @@ function offerUnlockedSkin(receipts: MenuRewardReceipt[], done: () => void): boo
         "'><svg viewBox='0 0 24 24' width='18' height='18' fill='none' stroke='currentColor' stroke-width='2.4' stroke-linecap='round' aria-hidden='true'><line x1='18' y1='6' x2='6' y2='18'/><line x1='6' y1='6' x2='18' y2='18'/></svg></button>" +
         "</div>" +
         "<div class='sow-skin-unlock__showcase'>" +
-        "<div class='sow-store__skin-art'><img " +
-        skinIconAttributes(skin.id, asset(skin.asset_path)) +
-        " alt='' width='128' height='128'></div>" +
+        look.art +
         "</div>" +
         "<div class='sow-skin-unlock__actions'>" +
         "<button class='sow-menu__secondary' type='button' data-skin-continue>" +
@@ -3444,8 +3657,8 @@ function offerUnlockedSkin(receipts: MenuRewardReceipt[], done: () => void): boo
     activeRewardStage = layer;
 
     function close(equip: boolean) {
-        if (equip) requestSkinEquip(skinId);
-        done();
+        if (equip) look.equip();
+        look.done();
     }
     layer.querySelectorAll("[data-skin-continue]").forEach((btn) =>
         btn.addEventListener("click", () => close(false)),
@@ -3459,7 +3672,6 @@ function offerUnlockedSkin(receipts: MenuRewardReceipt[], done: () => void): boo
         }
     });
     equip?.focus({ preventScroll: true });
-    return true;
 }
 
 function runRewardPresentation(receipts: MenuRewardReceipt[]) {
@@ -3567,7 +3779,12 @@ function runRewardPresentation(receipts: MenuRewardReceipt[]) {
         writeProgression(progressionFromState());
         if (shown && !skinPresented) {
             removeRewardStage();
-            if (offerUnlockedSkin(receipts, () => finish(true, true))) return;
+            const next = () => finish(true, true);
+            const thenColor = () => {
+                removeRewardStage();
+                if (!offerUnlockedColor(receipts, next)) next();
+            };
+            if (offerUnlockedSkin(receipts, thenColor) || offerUnlockedColor(receipts, next)) return;
         }
         if (shown && !celebrated && celebrationSpecs.length) {
             removeRewardStage();
@@ -4080,6 +4297,29 @@ function goalToastRow(highlight: MatchGoalHighlight): string {
     );
 }
 
+/** How far the hero of the match is from its next color. */
+function colorToastRow(advance: MenuGoalAdvance | null): string {
+    if (!HERO_COLORS_ENABLED) return "";
+    const slug = advance && heroColorSlug(advance);
+    if (!advance || !slug || advance.after >= advance.target) return "";
+    const leader = leaderById(slug);
+    const option = leader.colors?.options.find((item) => item.matches === advance.target);
+    if (leader.slug !== slug || !option || option.owned) return "";
+    const width = (value: number) => ((100 * value) / advance.target).toFixed(2) + "%";
+    return (
+        "<li class='sow-match-goals-toast__item'><div class='sow-match-goals-toast__row'>" +
+        "<span class='sow-match-goals-toast__icon sow-match-goals-toast__icon--color" +
+        (option.master ? " is-master" : "") + "' style='--sow-hero-color:" + esc(option.hex) +
+        "' aria-hidden='true'></span><div class='sow-match-goals-toast__body'>" +
+        "<div class='sow-match-goals-toast__meta'><small>" + esc(leaderDisplayName(leader)) +
+        "</small><b class='sow-match-goals-toast__count'>" + advance.after + "/" + advance.target +
+        " <i>+" + (advance.after - advance.before) + "</i></b></div><strong>" +
+        esc(SOW_t("heroes.color_next")) + "</strong></div></div><div class='sow-match-goals-toast__meter'><i style='width:" +
+        width(advance.before) + "'></i><b style='inset-inline-start:" + width(advance.before) + ";width:" +
+        width(advance.after - advance.before) + "'></b></div></li>"
+    );
+}
+
 function toastOverlapsControl(toast: HTMLElement): boolean {
     const rect = toast.getBoundingClientRect();
     const controls = root.querySelectorAll<HTMLElement>(
@@ -4162,6 +4402,7 @@ function showMatchGoalToast(
         closeIcon +
         "</button></header><ul class='sow-match-goals-toast__list'>" +
         highlights.map(goalToastRow).join("") +
+        colorToastRow(summary.color) +
         "</ul><footer class='sow-match-goals-toast__foot'>" +
         "<button class='sow-match-goals-toast__review' type='button' data-match-goals-review><span>" +
         esc(
@@ -4291,7 +4532,7 @@ function maybePresentMatchGoalToast(): void {
     const visibleHighlights = hasCelebratedMatchGoals(accountId, summary.matchId)
         ? highlights.filter((highlight) => highlight.kind !== "unlock")
         : highlights;
-    if (visibleHighlights.length) showMatchGoalToast(accountId, summary, visibleHighlights);
+    if (visibleHighlights.length || colorToastRow(summary.color)) showMatchGoalToast(accountId, summary, visibleHighlights);
 }
 
 function syncMatchGoalProfileBadge(): void {
@@ -4399,6 +4640,7 @@ function menuGuideFacts() {
         authModalOpen: Boolean(menuUi.authModalOpen),
         skinPickerOpen: Boolean(menuUi.skinPickerOpen),
         skinPreviewOpen: Boolean(menuUi.skinPreviewId),
+        heroLook: menuUi.skinPreviewId ? menuUi.heroColorPreview : null,
         missionsTab: menuUi.activeMissionsTab || "onboarding",
         mapPickerOpen: menuUi.createMapPickerOpen,
         passwordOpen: menuUi.passwordLobbyId != null,
@@ -4727,7 +4969,10 @@ root.addEventListener("click", function (event) {
     // Buying and equipping keep the preview; any other way out of its panel leaves it.
     if (
         target.closest("[data-menu-overlay='skin-preview']") &&
-        !["open_skin_purchase", "equip_skin", "unequip_skin"].includes(command)
+        ![
+            "open_skin_purchase", "equip_skin", "unequip_skin",
+            "view_hero_color", "view_hero_skin", "equip_hero_look", "unlock_hero_color",
+        ].includes(command)
     ) {
         leaveSkinPreview();
         syncOverlaysOnly();
@@ -4736,6 +4981,7 @@ root.addEventListener("click", function (event) {
             return;
         }
     }
+    if (handleHeroLookCommand(command, target)) return;
     if (command === "preview_skin") {
         if (target.dataset.skinId) {
             MenuSfx.modalOpen();
@@ -4833,14 +5079,9 @@ root.addEventListener("click", function (event) {
         beginStorePurchase(target.dataset.productId);
         return;
     }
-    if (command === "restore_purchases") {
-        beginStoreRestore();
-        return;
-    }
     /* POKI_SHARED_STORE_ACTIONS_END */
     if (command === "main_nav") {
         const navScreen = target.dataset.navScreen || "battle";
-        menuUi.storeCheckoutRequestId = null;
         menuUi.storeCheckoutBusy = false;
         menuUi.purchaseModal = null;
         menuUi.purchaseIntent = null;
@@ -4887,7 +5128,7 @@ root.addEventListener("click", function (event) {
         }
         if (navScreen === "store") {
             // Opens on the offers. Only a button that asks for gems goes straight to them.
-            const toGems = window.SOW_PORTAL === "jest" && target.dataset.storeTab === "gems";
+            const toGems = portalSellsGems() && target.dataset.storeTab === "gems";
             const wasOpen = currentScreen() === "store";
             if (toGems) menuUi.storeTab = "gems";
             menuUi.heroInfoOpen = false;
@@ -6373,6 +6614,14 @@ function claimAchievementReward(achievementId: string): void {
 
 document.addEventListener("pointerdown", function (event) {
     const target = event.target instanceof Element ? event.target : null;
+    const activeEl = document.activeElement;
+    if (
+        activeEl instanceof HTMLInputElement &&
+        activeEl.dataset.role === "display-name" &&
+        (!target || !target.closest(".sow-menu__name, [data-role='display-name-done'], .sow-guide-name-done"))
+    ) {
+        activeEl.blur();
+    }
     if (
         target instanceof HTMLInputElement &&
         target.type === "range" &&
@@ -6441,54 +6690,8 @@ window.addEventListener("identity:auth-error", function (event) {
 /* POKI_SHARED_AUTH_EVENTS_END */
 
 /* POKI_SHARED_STORE_EVENTS_BEGIN */
-window.addEventListener("sow:android-purchase-bridge-ready", function () {
+window.addEventListener("sow:android-bridge-ready", function () {
     if (menuUi.state && !root.hidden) render();
-});
-
-window.addEventListener("sow:android-purchase-result", function (event) {
-    const result = event.detail as { request_id?: string; status?: string; product_id?: string };
-    if (
-        result.request_id &&
-        menuUi.storeCheckoutRequestId &&
-        result.request_id !== menuUi.storeCheckoutRequestId
-    )
-        return;
-    menuUi.storeCheckoutBusy = false;
-    if (!menuUi.state) return;
-    menuUi.storeCheckoutRequestId = null;
-    if (result.status === "success") {
-        menuUi.state.error = null;
-        const attempt =
-            typeof currentExternalPurchaseAttempt === "function" ? currentExternalPurchaseAttempt() : null;
-        if (attempt && (!result.product_id || attempt.product_id === result.product_id)) {
-            completeExternalPurchase(attempt.product_id);
-        } else {
-            menuUi.purchaseIntent = null;
-            send("refresh_profile");
-        }
-    } else if (result.status === "restored") {
-        menuUi.purchaseIntent = null;
-        send("refresh_profile");
-    } else if (result.status === "cancelled") {
-        if (typeof abandonExternalPurchaseAttempt === "function")
-            abandonExternalPurchaseAttempt(result.product_id);
-        if (typeof dismissPurchaseModal === "function") dismissPurchaseModal();
-        else {
-            menuUi.purchaseModal = null;
-            menuUi.purchaseIntent = null;
-        }
-        menuUi.state.error = SOW_t("menu.purchase_cancelled");
-    } else {
-        if (typeof abandonExternalPurchaseAttempt === "function")
-            abandonExternalPurchaseAttempt(result.product_id);
-        if (typeof dismissPurchaseModal === "function") dismissPurchaseModal();
-        else {
-            menuUi.purchaseModal = null;
-            menuUi.purchaseIntent = null;
-        }
-        menuUi.state.error = SOW_t("menu.purchase_failed");
-    }
-    render();
 });
 /* POKI_SHARED_STORE_EVENTS_END */
 
@@ -6686,6 +6889,15 @@ root.addEventListener("keydown", function (event) {
         menuUi.profileDetailRequestKey = null;
         syncOverlaysOnly();
         return;
+    }
+    if (event.key === "Escape") {
+        const input = event.target;
+        if (input instanceof HTMLInputElement && input.dataset.role === "display-name") {
+            input.value = menuUi.state?.player_name || SOW_t("menu.anonymous");
+            event.preventDefault();
+            input.blur();
+            return;
+        }
     }
     if (event.key === "Enter") {
         const input = event.target;
@@ -7101,6 +7313,7 @@ export function syncMenuStateView() {
     syncWikiPhase(state.phase);
     if (state.phase !== "MainMenu") leaveSkinPreview();
     if (state.phase === "Playing") {
+        hideDisplayNameDone();
         clearPreservedHomeLobbyList();
         menuViewPending = false;
         if (!root.hidden) {
@@ -7162,6 +7375,7 @@ function handleMenuStateUpdate(raw: string, parsed: MenuState) {
     menuUi.lastRaw = raw;
     menuUi.state = parsed;
     reconcileSkinEquip(parsed);
+    reconcileLookSkin(parsed);
     reconcileMissionClaimResult(menuUi.state);
     if (menuUi.state?.settings) {
         syncAudioSettings(menuUi.state.settings);

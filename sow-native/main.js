@@ -1,4 +1,4 @@
-const { app, BrowserWindow, protocol, net } = require('electron');
+const { app, BrowserWindow, protocol, net, shell } = require('electron');
 const path = require('path');
 const url = require('url');
 const fs = require('fs');
@@ -7,9 +7,15 @@ if (process.platform === 'linux') {
   app.commandLine.appendSwitch('disable-gpu-sandbox');
 }
 
-const webroot = process.argv[2] || process.env.SOW_WEBROOT || path.join(__dirname, 'web');
-const liveRoot = process.env.SOW_LIVE_ROOT || '';
-const liveAssets = process.env.SOW_LIVE_ASSETS || '';
+// A packaged build plays only its own files: a store's launch arguments must not pick the webroot.
+const packaged = app.isPackaged;
+const webroot = packaged ? path.join(__dirname, 'web') : process.argv[2] || process.env.SOW_WEBROOT || path.join(__dirname, 'web');
+const liveRoot = packaged ? '' : process.env.SOW_LIVE_ROOT || '';
+const liveAssets = packaged ? '' : process.env.SOW_LIVE_ASSETS || '';
+
+// Present only in the Steam build (steam/build.sh), or when a development run asks for it.
+const steamDir = path.join(__dirname, 'steam');
+const steam = packaged ? fs.existsSync(steamDir) : Boolean(process.env.SOW_STEAM_GAME_API);
 
 const VIEWPORT_PRESETS = [
   { name: 'Desktop', width: 1280, height: 720 },
@@ -104,8 +110,11 @@ app.whenReady().then(() => {
       contextIsolation: true,
       webSecurity: true,
       backgroundThrottling: !verifyBoot,
+      ...(steam ? { preload: path.join(steamDir, 'preload.js') } : {}),
     },
   });
+
+  if (steam) require(path.join(steamDir, 'browser.js'))(win);
 
   if (liveRoot) {
     win.webContents.on('console-message', (event) => {
@@ -145,6 +154,9 @@ app.whenReady().then(() => {
     if (input.key === 'F11') {
       win.setFullScreen(!win.isFullScreen());
       event.preventDefault();
+    } else if (packaged) {
+      // The keys below are developer tools; one of them erases the player's saved account.
+      return;
     } else if (input.key === 'F5' || (input.control && !input.shift && input.key.toLowerCase() === 'r')) {
       win.webContents.reloadIgnoringCache();
       event.preventDefault();
@@ -169,9 +181,24 @@ app.whenReady().then(() => {
     }
   });
 
-  const loadTarget = verifyBoot
-    ? 'sow://app/play/index.html?diag=1'
-    : 'sow://app/play/index.html';
+  if (packaged) {
+    // Web links open in the player's browser; the game window never leaves the game.
+    const openOutside = (target) => {
+      if (/^(https|mailto):/i.test(target)) shell.openExternal(target);
+    };
+    win.webContents.setWindowOpenHandler(({ url: target }) => {
+      openOutside(target);
+      return { action: 'deny' };
+    });
+    win.webContents.on('will-navigate', (event) => {
+      if (event.url.startsWith('sow://app/')) return;
+      event.preventDefault();
+      openOutside(event.url);
+    });
+  }
+
+  const entry = packaged ? 'sow://app/index.html' : 'sow://app/play/index.html';
+  const loadTarget = verifyBoot ? `${entry}?diag=1` : entry;
   win.loadURL(loadTarget);
 
   if (verifyBoot) {

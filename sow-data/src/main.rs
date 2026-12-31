@@ -1,4 +1,6 @@
 mod match_exit;
+mod steam;
+mod stripe;
 
 use sow_data::crazygames;
 use sow_data::db::PlayerDb;
@@ -45,8 +47,9 @@ struct AppState {
     auth: sow_data::auth::AuthService,
     secret_token: String,
     relay_settlement_secret: String,
-    revenuecat_webhook_secret: Option<String>,
     jest: Option<sow_data::jest::JestConfig>,
+    steam: Option<steam::SteamConfig>,
+    stripe: Option<stripe::StripeConfig>,
     redb_path: String,
     legacy_events: std::sync::Mutex<sow_data::events::EventSink>,
     playgames_handoffs: std::sync::Mutex<HashMap<String, PlayGamesHandoff>>,
@@ -266,6 +269,7 @@ struct VerifyResponse {
     leader: Option<String>,
     #[serde(default)]
     skin_style: u8,
+    hero_color: u8,
 }
 
 #[derive(Deserialize)]
@@ -291,6 +295,7 @@ struct VerifiedIdentityResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     leader: Option<String>,
     skin_style: u8,
+    hero_color: u8,
     account: sow_data::db::PlayerAccount,
 }
 
@@ -405,35 +410,21 @@ struct UnlockBundleRequest {
 }
 
 #[derive(Deserialize)]
+struct HeroColorRequest {
+    account_id: String,
+    #[serde(default)]
+    auth_secret: Option<String>,
+    leader_id: String,
+    color: u8,
+}
+
+#[derive(Deserialize)]
 struct EquipSkinRequest {
     account_id: String,
     #[serde(default)]
     auth_secret: Option<String>,
     #[serde(default)]
     skin_id: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct RevenueCatWebhookRequest {
-    event: RevenueCatWebhookEvent,
-}
-
-#[derive(Deserialize)]
-struct RevenueCatWebhookEvent {
-    id: String,
-    #[serde(rename = "type")]
-    event_type: String,
-    app_user_id: String,
-    #[serde(default)]
-    product_id: Option<String>,
-    #[serde(default)]
-    transaction_id: Option<String>,
-    #[serde(default = "default_purchase_environment")]
-    environment: String,
-}
-
-fn default_purchase_environment() -> String {
-    "PRODUCTION".to_string()
 }
 
 #[derive(Deserialize)]
@@ -629,7 +620,8 @@ struct JestPurchaseRequest {
     purchase_signed: String,
 }
 
-/// POST /store/jest/purchases — grant Jest checkouts. Jest players play on
+/// POST /store/jest/purchases — grant Jest and Steam checkouts (steam.rs issues
+/// Steam's in the same signed format). These players play on
 /// their anonymous account; the caller proves it (account_id + auth_secret),
 /// sends `playerSigned` in X-Platform-Auth and the untouched `purchaseSigned`
 /// (or `purchasesSigned` from getIncompletePurchases) as `purchase_signed`.
@@ -642,18 +634,18 @@ async fn handle_jest_purchase(
     Json(payload): Json<JestPurchaseRequest>,
 ) -> impl IntoResponse {
     let unauthorized = |error: String| (StatusCode::UNAUTHORIZED, Json(ErrorResponse { error })).into_response();
-    let Some(config) = state.jest.as_ref() else {
+    if state.jest.is_none() && state.steam.is_none() {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(ErrorResponse { error: "Jest purchases are not configured".to_string() }),
         )
             .into_response();
-    };
+    }
     let Some(token) = platform_auth_token(&headers) else {
         return unauthorized("Jest purchases require X-Platform-Auth playerSigned".to_string());
     };
-    let player = match config.verify_player(&token, sow_data::commerce::unix_now()) {
-        Ok(player) => player,
+    let (config, player) = match state.verify_signed_player(&token) {
+        Ok(verified) => verified,
         Err(error) => return unauthorized(error),
     };
     let purchases = match config.verify_purchases(&payload.purchase_signed, &player.player_id) {
@@ -677,7 +669,7 @@ async fn handle_jest_purchase(
     }
     let account = match state
         .db
-        .resolve_verified_identity("jest", "production", &player.player_id, Some(&account_id))
+        .resolve_verified_identity(config.provider, "production", &player.player_id, Some(&account_id))
         .await
     {
         Ok(account) => account,
@@ -685,7 +677,8 @@ async fn handle_jest_purchase(
     };
     if account.id != account_id {
         warn!(
-            "[store] jest player already linked to account={}; granting there",
+            "[store] {} player already linked to account={}; granting there",
+            config.provider,
             account_hint(Some(&account.id))
         );
     }
@@ -694,8 +687,9 @@ async fn handle_jest_purchase(
     for purchase in &purchases {
         match state
             .db
-            .grant_jest_purchase(
+            .grant_store_purchase(
                 &account.id,
+                config.provider,
                 &purchase.purchase_token,
                 &purchase.product_sku,
                 purchase.sandbox == Some(true),
@@ -704,7 +698,8 @@ async fn handle_jest_purchase(
         {
             Ok((_, granted)) => {
                 info!(
-                    "[store] jest purchase account={} sku={} granted={granted} sandbox={}",
+                    "[store] {} purchase account={} sku={} granted={granted} sandbox={}",
+                    config.provider,
                     account_hint(Some(&account.id)),
                     purchase.product_sku,
                     purchase.sandbox == Some(true)
@@ -712,7 +707,8 @@ async fn handle_jest_purchase(
                 delivered.push(purchase.purchase_token.clone());
             }
             Err(error) => warn!(
-                "[store] jest purchase not granted account={} sku={}: {error}",
+                "[store] {} purchase not granted account={} sku={}: {error}",
+                config.provider,
                 account_hint(Some(&account.id)),
                 purchase.product_sku
             ),
@@ -1013,159 +1009,54 @@ async fn handle_equip_skin(
     }
 }
 
-async fn handle_revenuecat_webhook(
+async fn handle_unlock_hero_color(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
-    Json(payload): Json<RevenueCatWebhookRequest>,
+    Json(payload): Json<HeroColorRequest>,
 ) -> impl IntoResponse {
-    let Some(webhook_secret) = state.revenuecat_webhook_secret.as_deref() else {
-        error!("RevenueCat webhook rejected: webhook secret is not configured");
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(ErrorResponse {
-                error: "RevenueCat webhook is not configured".to_string(),
-            }),
-        )
-            .into_response();
-    };
-    let authorized = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value == webhook_secret);
-    if !authorized {
-        warn!("Unauthorized RevenueCat webhook request");
-        return (
-            StatusCode::UNAUTHORIZED,
-            Json(ErrorResponse {
-                error: "Unauthorized".to_string(),
-            }),
-        )
-            .into_response();
-    }
+    handle_hero_color(state, headers, payload, true).await
+}
 
-    let event = payload.event;
-    // Grants flow one way; reversals flow the other. Refund/void/chargeback
-    // notifications revoke the bundle amount (floored at zero, deduplicated
-    // by event id) so the no-refund economy in the Terms stays real instead
-    // of aspirational. Suspension for abuse stays a manual operator call.
-    let refund = matches!(
-        event.event_type.as_str(),
-        "CANCELLATION" | "REFUND" | "VOIDED_PURCHASE"
-    );
-    if event.event_type != "NON_RENEWING_PURCHASE" && !refund {
-        info!(
-            "RevenueCat event ignored type={} event={}",
-            event.event_type, event.id
-        );
-        return (
-            StatusCode::OK,
-            Json(serde_json::json!({ "status": "ignored" })),
-        )
-            .into_response();
-    }
-    let Some(raw_product_id) = event.product_id.as_deref() else {
-        warn!("RevenueCat purchase event {} has no product_id", event.id);
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(ErrorResponse {
-                error: "RevenueCat event missing product_id".to_string(),
-            }),
-        )
-            .into_response();
-    };
-    let product_id = raw_product_id.to_string();
-    if !sow_data::commerce::is_store_product(&product_id) {
-        warn!("RevenueCat event {} has an unknown product_id", event.id);
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(ErrorResponse {
-                error: "unknown store product".to_string(),
-            }),
-        )
-            .into_response();
-    }
-    if refund {
-        return match state
-            .db
-            .revoke_revenuecat_product(
-                &event.id,
-                &event.app_user_id,
-                &product_id,
-                event.transaction_id.as_deref(),
-                &event.environment,
-            )
-            .await
-        {
-            Ok((account, true)) => {
-                info!(
-                    "RevenueCat purchase revoked account={} product={} gems={} type={}",
-                    account_hint(Some(&account.id)),
-                    product_id,
-                    account.profile.gems,
-                    event.event_type
-                );
-                (
-                    StatusCode::OK,
-                    Json(serde_json::json!({ "status": "revoked" })),
-                )
-                    .into_response()
-            }
-            Ok((_, false)) => (
-                StatusCode::OK,
-                Json(serde_json::json!({ "status": "duplicate" })),
-            )
-                .into_response(),
-            Err(error) => {
-                error!("RevenueCat purchase revocation failed: {error}");
-                (
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    Json(ErrorResponse {
-                        error: "purchase revocation unavailable".to_string(),
-                    }),
-                )
-                    .into_response()
-            }
-        };
-    }
-    match state
-        .db
-        .grant_revenuecat_product(
-            &event.id,
-            &event.app_user_id,
-            &product_id,
-            event.transaction_id.as_deref(),
-            &event.environment,
-        )
-        .await
+async fn handle_equip_hero_color(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(payload): Json<HeroColorRequest>,
+) -> impl IntoResponse {
+    handle_hero_color(state, headers, payload, false).await
+}
+
+async fn handle_hero_color(
+    state: Arc<AppState>,
+    headers: HeaderMap,
+    payload: HeroColorRequest,
+    buy: bool,
+) -> axum::response::Response {
+    let account_id = match store_account_for_request(
+        &state,
+        &headers,
+        &payload.account_id,
+        payload.auth_secret.as_deref(),
+    )
+    .await
     {
-        Ok((account, true)) => {
-            info!(
-                "RevenueCat gems granted account={} product={} gems={}",
-                account_hint(Some(&account.id)),
-                product_id,
-                account.profile.gems
-            );
-            (
-                StatusCode::OK,
-                Json(serde_json::json!({ "status": "granted" })),
-            )
-                .into_response()
-        }
-        Ok((_, false)) => (
-            StatusCode::OK,
-            Json(serde_json::json!({ "status": "duplicate" })),
+        Ok(account_id) => account_id,
+        Err(response) => return response.into_response(),
+    };
+    let (leader, color) = (payload.leader_id.as_str(), payload.color);
+    let result = if buy {
+        state.db.unlock_hero_color(&account_id, leader, color).await
+    } else {
+        state.db.equip_hero_color(&account_id, leader, color).await
+    };
+    match result {
+        Ok(account) => (StatusCode::OK, Json(account.without_auth_secret())).into_response(),
+        Err(error) => (
+            StatusCode::CONFLICT,
+            Json(ErrorResponse {
+                error: error.to_string(),
+            }),
         )
             .into_response(),
-        Err(error) => {
-            error!("RevenueCat gem grant failed: {error}");
-            (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(ErrorResponse {
-                    error: "purchase grant unavailable".to_string(),
-                }),
-            )
-                .into_response()
-        }
     }
 }
 
@@ -1576,6 +1467,20 @@ async fn handle_internal_verify(
                         .into_response();
                 }
             };
+            let hero_color = match state
+                .db
+                .hero_color_for_account(&account_id, leader.as_deref())
+                .await
+            {
+                Ok(color) => color,
+                Err(error) => {
+                    error!(
+                        "[identity] hero color resolution failed account={} error={error}",
+                        account_hint(Some(&account_id))
+                    );
+                    0
+                }
+            };
             info!(
                 "[identity] verify ok provider={provider} account={}",
                 account_hint(Some(&account_id))
@@ -1586,6 +1491,7 @@ async fn handle_internal_verify(
                     account_id,
                     leader,
                     skin_style,
+                    hero_color,
                 }),
             )
                 .into_response()
@@ -1687,6 +1593,7 @@ async fn handle_internal_identity_resolve(
         &account.profile.owned_skins,
         account.profile.selected_skin.as_deref(),
     );
+    let hero_color = account.profile.hero_color(leader.as_deref());
     // These are deliberately accepted at the boundary for future profile
     // enrichment. PlayerAccount currently owns only its display name.
     let _ = (payload.display_name, payload.avatar_url);
@@ -1696,6 +1603,7 @@ async fn handle_internal_identity_resolve(
             account_id: account.id.clone(),
             leader,
             skin_style,
+            hero_color,
             account: account.without_auth_secret(),
         }),
     )
@@ -1951,10 +1859,6 @@ async fn main() {
         .filter(|value| !value.trim().is_empty())
         .expect("SOW_RELAY_SETTLEMENT_SECRET must be set; refusing shared settlement auth");
 
-    let revenuecat_webhook_secret = std::env::var("SOW_REVENUECAT_WEBHOOK_SECRET")
-        .ok()
-        .filter(|value| !value.trim().is_empty());
-
     let crazygames_api_key = std::env::var("CRAZYGAMES_API_KEY").ok();
 
     let jest = match sow_data::jest::JestConfig::from_env() {
@@ -1963,6 +1867,18 @@ async fn main() {
         None => None,
     };
     info!("Jest purchases configured: {}", jest.is_some());
+    let steam = match steam::SteamConfig::from_env() {
+        Some(Ok(config)) => Some(config),
+        Some(Err(error)) => panic!("Steam configuration is invalid: {error}"),
+        None => None,
+    };
+    info!("Steam purchases configured: {}", steam.is_some());
+    let stripe = match stripe::StripeConfig::from_env() {
+        Some(Ok(config)) => Some(config),
+        Some(Err(error)) => panic!("Stripe configuration is invalid: {error}"),
+        None => None,
+    };
+    info!("Stripe purchases configured: {}", stripe.is_some());
 
     let sanitized_valkey = if let Some(pos) = valkey_url.find('@') {
         if let Some(scheme_pos) = valkey_url.find("://") {
@@ -1979,11 +1895,10 @@ async fn main() {
     };
 
     info!(
-        "Config - Port: {}, Valkey: {}, Secret: [REDACTED], CG API Key Configured: {}, RevenueCat Webhook Configured: {}",
+        "Config - Port: {}, Valkey: {}, Secret: [REDACTED], CG API Key Configured: {}",
         port,
         sanitized_valkey,
-        crazygames_api_key.is_some(),
-        revenuecat_webhook_secret.is_some()
+        crazygames_api_key.is_some()
     );
 
     // Open REDB persistent database
@@ -2046,8 +1961,9 @@ async fn main() {
         db: player_db,
         secret_token,
         relay_settlement_secret,
-        revenuecat_webhook_secret,
         jest,
+        steam,
+        stripe,
         redb_path: redb_path.clone(),
         legacy_events: std::sync::Mutex::new(legacy_events),
         playgames_handoffs: std::sync::Mutex::new(HashMap::new()),
@@ -2068,6 +1984,8 @@ async fn main() {
         Arc::clone(&state),
         replay_verification_rx,
     ));
+
+    tokio::spawn(steam::settlement_worker(Arc::clone(&state)));
 
     let sync_state = Arc::clone(&state);
     tokio::spawn(async move {
@@ -2130,6 +2048,11 @@ async fn main() {
         .route("/store/catalog", get(handle_store_catalog))
         .route("/store/purchases", post(handle_store_purchases))
         .route("/store/jest/purchases", post(handle_jest_purchase))
+        .route("/store/steam/products", get(steam::handle_products))
+        .route("/store/steam/login", post(steam::handle_login))
+        .route("/store/steam/orders", post(steam::handle_order))
+        .route("/store/steam/orders/settle", post(steam::handle_settle))
+        .route("/store/stripe/checkout", post(stripe::handle_checkout))
         .route(
             "/profile/reward-receipts/ack",
             post(handle_reward_receipts_ack),
@@ -2146,9 +2069,11 @@ async fn main() {
         .route("/store/skins/unlock", post(handle_unlock_skin))
         .route("/store/bundles/unlock", post(handle_unlock_bundle))
         .route("/store/skins/equip", post(handle_equip_skin))
+        .route("/store/hero-colors/unlock", post(handle_unlock_hero_color))
+        .route("/store/hero-colors/equip", post(handle_equip_hero_color))
         .route(
-            "/internal/revenuecat/webhook",
-            post(handle_revenuecat_webhook),
+            "/internal/stripe/webhook",
+            post(stripe::handle_webhook),
         )
         .route("/profiles/search", get(handle_public_profile_search))
         .route("/profiles/{account_id}", get(handle_public_profile))
@@ -3397,7 +3322,7 @@ async fn handle_anonymous_profile(
             .map(|name| name.chars().count())
             .unwrap_or(0)
     );
-    // Jest: a guest keeps its playerId when it registers, so the device's account is
+    // Jest (and the Steam build, which speaks its format): a guest keeps its playerId when it registers, so the device's account is
     // simply associated with that player. A player who already has a SOW account
     // opens it here instead, on any device; nothing is copied between accounts.
     let jest_player = (headers
@@ -3406,18 +3331,18 @@ async fn handle_anonymous_profile(
         == Some("jest"))
     .then(|| platform_auth_token(&headers))
     .flatten()
-    .zip(state.jest.as_ref())
-    .and_then(|(token, config)| {
-        config
-            .verify_player(&token, sow_data::commerce::unix_now())
+    .filter(|_| state.jest.is_some() || state.steam.is_some())
+    .and_then(|token| {
+        state
+            .verify_signed_player(&token)
             .map_err(|error| warn!("[identity] jest proof rejected id={request_id}: {error}"))
             .ok()
     })
-    .map(|player| player.player_id);
+    .map(|(config, player)| (config.provider, player.player_id));
     let jest_owner = match jest_player.as_ref() {
-        Some(player_id) => match state
+        Some((provider, player_id)) => match state
             .db
-            .get_existing_identity("jest".to_string(), player_id.clone())
+            .get_existing_identity(provider.to_string(), player_id.clone())
             .await
         {
             Ok(owner) => owner,
@@ -3463,10 +3388,10 @@ async fn handle_anonymous_profile(
         }
     };
     let account = match (account, link) {
-        (Ok(account), Some(player_id)) => {
+        (Ok(account), Some((provider, player_id))) => {
             state
                 .db
-                .resolve_verified_identity("jest", "production", &player_id, Some(&account.id))
+                .resolve_verified_identity(provider, "production", &player_id, Some(&account.id))
                 .await
         }
         (account, _) => account,
@@ -4150,8 +4075,8 @@ async fn handle_playgames_exchange(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<PlayGamesExchangeRequest>,
 ) -> impl IntoResponse {
-    if payload.package_name != "com.shacklesofwar"
-        && payload.package_name != "com.shacklesofwar.debug"
+    if payload.package_name != "com.shadowsofwar"
+        && payload.package_name != "com.shadowsofwar.debug"
     {
         return (
             StatusCode::BAD_REQUEST,
@@ -5629,8 +5554,9 @@ mod public_leaderboard_security_tests {
             auth,
             secret_token: "test-secret".into(),
             relay_settlement_secret: "relay-secret".into(),
-            revenuecat_webhook_secret: None,
             jest: None,
+            steam: None,
+            stripe: None,
             redb_path: redb_path.to_string_lossy().into_owned(),
             legacy_events: std::sync::Mutex::new(legacy_events),
             playgames_handoffs: std::sync::Mutex::new(HashMap::new()),

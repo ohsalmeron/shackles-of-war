@@ -5,6 +5,15 @@ export interface MatchGoalSummary {
     createdAt: number;
     advances: MenuGoalAdvance[];
     unlockedIds: string[];
+    /** Step toward the hero's next color; it has its own line beside the achievements. */
+    color: MenuGoalAdvance | null;
+}
+
+const HERO_COLOR_CHAIN = "hero_color:";
+
+/** Hero slug of a color step, or null for any other milestone. */
+export function heroColorSlug(advance: MenuGoalAdvance): string | null {
+    return advance.chain_id.startsWith(HERO_COLOR_CHAIN) ? advance.chain_id.slice(HERO_COLOR_CHAIN.length) : null;
 }
 
 export interface MatchGoalAchievement {
@@ -136,6 +145,7 @@ export function latestMatchGoalSummary(receipts: MenuRewardReceipt[]): MatchGoal
         const advancesByChain = new Map<string, MenuGoalAdvance>();
         const unlockedIds = new Set<string>();
         let createdAt = 0;
+        let color: MenuGoalAdvance | null = null;
         for (const receipt of ordered) {
             createdAt = Math.max(createdAt, Number(receipt.created_at) || 0);
             for (const id of receipt.unlocked_achievements || []) {
@@ -143,6 +153,10 @@ export function latestMatchGoalSummary(receipts: MenuRewardReceipt[]): MatchGoal
             }
             for (const rawAdvance of receipt.goal_advances || []) {
                 if (!validAdvance(rawAdvance)) continue;
+                if (heroColorSlug(rawAdvance) !== null) {
+                    color = rawAdvance;
+                    continue;
+                }
                 const prior = advancesByChain.get(rawAdvance.chain_id);
                 advancesByChain.set(
                     rawAdvance.chain_id,
@@ -161,6 +175,7 @@ export function latestMatchGoalSummary(receipts: MenuRewardReceipt[]): MatchGoal
             createdAt,
             advances: Array.from(advancesByChain.values()),
             unlockedIds: Array.from(unlockedIds).sort(),
+            color,
         });
     }
     summaries.sort(

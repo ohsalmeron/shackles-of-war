@@ -17,11 +17,9 @@ def sowVersionName = (project.findProperty("sowVersionName") ?: "0.2.0").toStrin
 def sowWebCacheBust = (project.findProperty("sowWebCacheBust") ?: sowVersionCode.toString()).toString()
 def sowSourceSha = (project.findProperty("sowSourceSha") ?: "unknown").toString()
 def sowSourceUrl = (project.findProperty("sowSourceUrl") ?: "unknown").toString()
-def revenueCatPublicKey = (project.findProperty("revenueCatAndroidPublicKey") ?: "").toString()
 def playGamesAppId = (project.findProperty("sowPlayGamesAppId") ?: System.getenv("SOW_PLAY_GAMES_APP_ID") ?: "").toString()
 def playGamesWebClientId = (project.findProperty("sowPlayGamesWebClientId") ?: System.getenv("SOW_PLAY_GAMES_WEB_CLIENT_ID") ?: "").toString()
 def playGamesAuthUrl = (project.findProperty("sowPlayGamesAuthUrl") ?: System.getenv("SOW_PLAY_GAMES_AUTH_URL") ?: "https://shacklesofwar.com/api").toString()
-def escapedRevenueCatPublicKey = revenueCatPublicKey.replace("\\", "\\\\").replace('"', '\\"')
 def escapedPlayGamesWebClientId = playGamesWebClientId.replace("\\", "\\\\").replace('"', '\\"')
 def escapedPlayGamesAuthUrl = playGamesAuthUrl.replace("\\", "\\\\").replace('"', '\\"')
 def escapedSowSourceSha = sowSourceSha.replace("\\", "\\\\").replace('"', '\\"')
@@ -42,12 +40,11 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.shacklesofwar"
+        applicationId "com.shadowsofwar"
         minSdk 24
         targetSdk 36
         versionCode sowVersionCode
         versionName sowVersionName
-        buildConfigField "String", "REVENUECAT_ANDROID_PUBLIC_KEY", "\"${escapedRevenueCatPublicKey}\""
         buildConfigField "String", "PLAY_GAMES_WEB_CLIENT_ID", "\"${escapedPlayGamesWebClientId}\""
         buildConfigField "String", "PLAY_GAMES_AUTH_URL", "\"${escapedPlayGamesAuthUrl}\""
         buildConfigField "String", "SOW_SOURCE_SHA", "\"${escapedSowSourceSha}\""
@@ -107,7 +104,6 @@ dependencies {
     implementation 'androidx.browser:browser:1.10.0'
     implementation 'com.google.android.gms:play-services-games-v2:22.0.0'
     implementation 'com.google.android.gms:play-services-oss-licenses:17.5.2'
-    implementation 'com.revenuecat.purchases:purchases:10.19.1'
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'com.google.android.material:material:1.11.0'
 }

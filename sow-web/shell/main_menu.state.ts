@@ -22,7 +22,25 @@ export interface MenuLeader {
     rarity?: "common" | "rare" | "epic" | "legendary";
     gender?: "female" | "male" | null;
     xp?: number;
+    colors?: HeroColors;
     stats?: HeroCareerStats;
+}
+
+// sow-client web_menu.rs hero_colors_payload.
+export interface HeroColors {
+    /** Finished matches that count toward the colors. */
+    matches: number;
+    selected: number;
+    options: HeroColorOption[];
+}
+
+export interface HeroColorOption {
+    hex: string;
+    owned: boolean;
+    bought: boolean;
+    matches: number;
+    gems: number | null;
+    master: boolean;
 }
 
 export interface HeroCareerStats {
@@ -275,6 +293,7 @@ export interface MenuGemBundle {
     product_id: string;
     gems: number;
     asset_path: string;
+    price_cents: number;
     bonus_percent: number;
 }
 

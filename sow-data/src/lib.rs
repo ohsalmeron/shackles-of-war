@@ -30,6 +30,7 @@ pub mod events;
 #[cfg(feature = "server")]
 pub mod jest;
 pub mod geo_entities;
+pub mod hero_colors;
 pub mod leaders;
 #[cfg(feature = "server")]
 mod mail;

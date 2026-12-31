@@ -30,26 +30,6 @@ class TwaLauncherActivity : LauncherActivity() {
         private var messageSession: CustomTabsSession? = null
 
         @JvmStatic
-        fun postPurchaseResult(requestId: String?, status: String, productId: String?) {
-            val session = messageSession
-            if (session == null) {
-                Log.w(TAG, "purchase result dropped; TWA message session unavailable")
-                return
-            }
-            try {
-                val result = JSONObject()
-                    .put("type", "purchase_result")
-                    .put("request_id", requestId.orEmpty())
-                    .put("status", status)
-                if (productId != null) result.put("product_id", productId)
-                val code = session.postMessage(result.toString(), null)
-                Log.i(TAG, "purchase result posted status=$status code=$code")
-            } catch (error: Exception) {
-                Log.w(TAG, "could not post purchase result", error)
-            }
-        }
-
-        @JvmStatic
         fun postPlayGamesAuthResult(status: String, rendezvousId: String?) {
             val session = messageSession
             if (session == null) {
@@ -105,21 +85,16 @@ class TwaLauncherActivity : LauncherActivity() {
         override fun onMessageChannelReady(extras: Bundle?) {
             val session = findMessageSession() ?: return
             messageSession = session
-            val products = JSONArray()
-            PurchaseActivity.storeProductIds().forEach(products::put)
             val ready = JSONObject()
                 .put("type", "sow_bridge_ready")
                 .put("bridge_version", 2)
                 .put(
                     "capabilities",
                     JSONArray()
-                        .put("purchase")
-                        .put("restore")
                         .put("playgames_silent_auth")
                         .put("open_source_licenses")
                         .put("open_external_link")
                 )
-                .put("products", products)
             val result = session.postMessage(ready.toString(), null)
             Log.i(TAG, "native bridge ready result=$result")
         }
@@ -136,8 +111,6 @@ class TwaLauncherActivity : LauncherActivity() {
                 "open_source_licenses" -> startActivity(Intent(this, OssLicensesMenuActivity::class.java))
                 "open_external_link" -> openExternalLink(request.optString("url"))
                 "playgames_silent_auth" -> startSilentPlayGamesAuth(request)
-                "purchase" -> handlePurchaseRequest(request)
-                "restore" -> handleRestoreRequest(request)
             }
         } catch (error: Exception) {
             Log.w(TAG, "invalid native bridge message", error)
@@ -146,7 +119,7 @@ class TwaLauncherActivity : LauncherActivity() {
 
     private fun openExternalLink(rawUrl: String) {
         val uri = Uri.parse(rawUrl)
-        if (uri.scheme != "https" || uri.host !in setOf("shacklesofwar.com", "shacklesofwar.com", "discord.gg", "t.me", "github.com")) {
+        if (uri.scheme != "https" || uri.host !in setOf("shacklesofwar.com", "discord.gg", "t.me", "github.com")) {
             Log.w(TAG, "blocked external link outside the game allowlist")
             return
         }
@@ -185,43 +158,6 @@ class TwaLauncherActivity : LauncherActivity() {
             }
         }
     }
-
-    private fun handlePurchaseRequest(request: JSONObject) {
-        val productId = request.optString("product_id", "")
-        val appUserId = request.optString("app_user_id", "")
-        val requestId = request.optString("request_id", "")
-        if (!PurchaseActivity.isStoreProduct(productId) ||
-            !PurchaseActivity.isCanonicalAccountId(appUserId) ||
-            !validRequestId(requestId)
-        ) {
-            Log.w(TAG, "rejected invalid purchase bridge request")
-            postPurchaseResult(requestId, "error", productId)
-            return
-        }
-        val data = Uri.parse("sow://purchase").buildUpon()
-            .appendQueryParameter("product_id", productId)
-            .appendQueryParameter("app_user_id", appUserId)
-            .appendQueryParameter("request_id", requestId)
-            .build()
-        startActivity(Intent(this, PurchaseActivity::class.java).setData(data))
-    }
-
-    private fun handleRestoreRequest(request: JSONObject) {
-        val appUserId = request.optString("app_user_id", "")
-        val requestId = request.optString("request_id", "")
-        if (!PurchaseActivity.isCanonicalAccountId(appUserId) || !validRequestId(requestId)) {
-            Log.w(TAG, "rejected invalid restore bridge request")
-            postPurchaseResult(requestId, "error", null)
-            return
-        }
-        val data = Uri.parse("sow://restore").buildUpon()
-            .appendQueryParameter("app_user_id", appUserId)
-            .appendQueryParameter("request_id", requestId)
-            .build()
-        startActivity(Intent(this, PurchaseActivity::class.java).setData(data))
-    }
-
-    private fun validRequestId(value: String): Boolean = value.matches(Regex("[A-Za-z0-9_-]{1,80}"))
 
     private fun findMessageSession(): CustomTabsSession? {
         return try {

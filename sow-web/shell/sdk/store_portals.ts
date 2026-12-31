@@ -232,7 +232,7 @@
 
     function isAndroidTwa() {
         const referrer = String(document.referrer || "");
-        if (/^android-app:\/\/com\.shacklesofwar(?:\/|$)/i.test(referrer)) {
+        if (/^android-app:\/\/com\.shadowsofwar(?:\/|$)/i.test(referrer)) {
             return true;
         }
         try {
@@ -250,8 +250,7 @@
     const ANDROID_MODE_KEY = "sow_playgames_mode";
     const ANDROID_ANONYMOUS_MODE = "anonymous";
     const ANDROID_PENDING_KEY = "sow_playgames_pending";
-    let androidPurchasePort = null;
-    let androidPurchaseProducts = null;
+    let androidBridgePort = null;
     let androidBridgeCapabilities = [];
     let androidAuthAttempt = 0;
     let androidLoaderReady = false;
@@ -268,9 +267,6 @@
             }
             window.dispatchEvent(new CustomEvent("sow:android-playgames-auth-result", { detail: message }));
             return;
-        }
-        if (message.type === "purchase_result") {
-            window.dispatchEvent(new CustomEvent("sow:android-purchase-result", { detail: message }));
         }
     }
 
@@ -293,9 +289,9 @@
     }
 
     function postAndroidBridgeMessage(message) {
-        if (!androidPurchasePort) return false;
+        if (!androidBridgePort) return false;
         try {
-            androidPurchasePort.postMessage(JSON.stringify(message));
+            androidBridgePort.postMessage(JSON.stringify(message));
             return true;
         } catch {
             return false;
@@ -304,7 +300,7 @@
 
     function requestAndroidSilentAuth() {
         const pending = androidPending();
-        if (!androidLoaderReady || !pending || pending.indexOf("auto:") !== 0 || !androidPurchasePort) return false;
+        if (!androidLoaderReady || !pending || pending.indexOf("auto:") !== 0 || !androidBridgePort) return false;
         const rendezvousId = pending.slice("auto:".length);
         if (
             !postAndroidBridgeMessage({
@@ -339,10 +335,9 @@
         }
         const port = event.ports && event.ports[0];
         if (!port) return;
-        androidPurchasePort = port;
-        androidPurchaseProducts = Array.isArray(ready.products) ? ready.products : null;
+        androidBridgePort = port;
         androidBridgeCapabilities = Array.isArray(ready.capabilities) ? ready.capabilities : [];
-        window.dispatchEvent(new CustomEvent("sow:android-purchase-bridge-ready"));
+        window.dispatchEvent(new CustomEvent("sow:android-bridge-ready"));
         requestAndroidSilentAuth();
         port.onmessage = function (messageEvent) {
             try {
@@ -353,13 +348,13 @@
         port.postMessage(JSON.stringify({ type: "sow_bridge_ack" }));
     });
 
-    window.SOW_isAndroidPurchaseBridgeReady = function () {
-        return isAndroidTwa() && !!androidPurchasePort;
+    window.SOW_isAndroidBridgeReady = function () {
+        return isAndroidTwa() && !!androidBridgePort;
     };
 
     window.SOW_androidOssLicensesAvailable = function () {
         return (
-            window.SOW_isAndroidPurchaseBridgeReady() &&
+            window.SOW_isAndroidBridgeReady() &&
             androidBridgeCapabilities.indexOf("open_source_licenses") !== -1
         );
     };
@@ -373,7 +368,7 @@
 
     window.SOW_openAndroidExternalLink = function (url) {
         if (
-            !window.SOW_isAndroidPurchaseBridgeReady() ||
+            !window.SOW_isAndroidBridgeReady() ||
             androidBridgeCapabilities.indexOf("open_external_link") === -1
         )
             return false;
@@ -388,66 +383,6 @@
         } catch {
             return false;
         }
-    };
-
-    window.SOW_androidPurchaseSupports = function (productId) {
-        return (
-            window.SOW_isAndroidPurchaseBridgeReady() &&
-            Array.isArray(androidPurchaseProducts) &&
-            androidPurchaseProducts.indexOf(productId) !== -1
-        );
-    };
-
-    window.SOW_requestAndroidPurchase = function (productId, accountId) {
-        if (
-            !window.SOW_isAndroidPurchaseBridgeReady() ||
-            !productId ||
-            !accountId ||
-            (androidPurchaseProducts && androidPurchaseProducts.indexOf(productId) === -1)
-        ) {
-            return null;
-        }
-        let requestId;
-        try {
-            requestId =
-                window.crypto && typeof window.crypto.randomUUID === "function"
-                    ? window.crypto.randomUUID()
-                    : "purchase-" + Date.now() + "-" + Math.random().toString(36).slice(2);
-        } catch {
-            requestId = "purchase-" + Date.now();
-        }
-        if (
-            !postAndroidBridgeMessage({
-                type: "purchase",
-                request_id: requestId,
-                product_id: productId,
-                app_user_id: accountId,
-            })
-        )
-            return null;
-        return requestId;
-    };
-
-    window.SOW_requestAndroidRestore = function (accountId) {
-        if (!window.SOW_isAndroidPurchaseBridgeReady() || !accountId) return null;
-        let requestId;
-        try {
-            requestId =
-                window.crypto && typeof window.crypto.randomUUID === "function"
-                    ? window.crypto.randomUUID()
-                    : "restore-" + Date.now() + "-" + Math.random().toString(36).slice(2);
-        } catch {
-            requestId = "restore-" + Date.now();
-        }
-        if (
-            !postAndroidBridgeMessage({
-                type: "restore",
-                request_id: requestId,
-                app_user_id: accountId,
-            })
-        )
-            return null;
-        return requestId;
     };
 
     function androidStorage(mode) {

@@ -130,6 +130,8 @@ interface MenuUi {
     skinPickerOpen: boolean;
     /** The skin worn by the live territory of PREVIEW. */
     skinPreviewId: string | null;
+    /** The hero color shown in the preview; null while the preview is about a skin alone. */
+    heroColorPreview: { leaderId: string; color: number; confirming: boolean } | null;
     heroInfoOpen: boolean;
     heroInfoTab: "overview" | "biography" | "achievements";
     heroInfoLeaderId: string | null;
@@ -153,7 +155,6 @@ interface MenuUi {
     pendingCreatePreview: PendingCreatePreview | null;
     passwordLobbyId: number | null;
     passwordDraft: string;
-    storeCheckoutRequestId: string | null;
     storeCheckoutBusy: boolean;
     /** `leaderId:currency` awaiting a second tap in portal hero unlocks. */
     portalUnlockConfirm: string | null;
@@ -246,6 +247,7 @@ export const menuUi: MenuUi = {
     skinCollection: "all",
     skinPickerOpen: false,
     skinPreviewId: null,
+    heroColorPreview: null,
     heroInfoOpen: false,
     heroInfoTab: "overview",
     heroInfoLeaderId: null,
@@ -269,7 +271,6 @@ export const menuUi: MenuUi = {
     pendingCreatePreview: null,
     passwordLobbyId: null,
     passwordDraft: "",
-    storeCheckoutRequestId: null,
     storeCheckoutBusy: false,
     portalUnlockConfirm: null,
     purchaseModal: null,
@@ -1058,6 +1059,13 @@ export function portalOffersSignIn() {
     return ["poki", "jest", "crazygames"].indexOf(window.SOW_PORTAL) === -1;
 }
 
+// Gem packs: Jest and the website each have a checkout. The Android and iOS apps and the
+// embeds open this same page, and their stores forbid paying outside of them.
+export function portalSellsGems() {
+    if (window.SOW_PORTAL) return window.SOW_PORTAL === "jest";
+    return !window.SOW_isAndroidTwa?.() && !new URLSearchParams(window.location.search).get("sow_platform");
+}
+
 export function portalOffersStore() {
     return window.SOW_PORTAL !== "poki";
 }
@@ -1311,7 +1319,7 @@ export function screenRenderKey(screen: string): string {
             base.gems = state.gems;
             base.crowns = state.crowns;
             base.leaders_avail = (state.leaders || []).map(function (leader) {
-                return [leader.id, leader.available, leader.owned, leader.free_rotation];
+                return [leader.id, leader.available, leader.owned, leader.free_rotation, leader.colors];
             });
             base.skins = ((state.store && state.store.skins) || []).map(function (skin) {
                 return [skin.id, skin.owned, skin.cost_gems];
@@ -1338,6 +1346,7 @@ export function screenRenderKey(screen: string): string {
         case "store":
             base.storeTab = menuUi.storeTab;
             base.storeRarity = menuUi.storeRarity;
+            base.checkoutBusy = menuUi.storeCheckoutBusy;
             base.skinCollection = menuUi.skinCollection;
             // The time left on the offers changes every minute.
             base.storeMinute = Math.floor(Date.now() / 60_000);

@@ -9,7 +9,7 @@ mod ui;
 pub(crate) use skin_preview::SkinPreview;
 
 /// Frames the prewarmed match draws behind the hero draft before it goes idle.
-const DRAFT_WARMUP_FRAMES: u32 = 180;
+const DRAFT_WARMUP_FRAMES: u32 = 2;
 
 fn territory_blend_mode(
     player_type: sow_core::player::PlayerType,
@@ -75,9 +75,15 @@ fn pack_player_territory_color(rgb: [f32; 3], blend_mode: f32) -> u32 {
 impl SowApp {
     pub fn render_frame(&mut self, _event_loop: &dyn winit::event_loop::ActiveEventLoop) {
         // Behind the opaque hero draft the match only needs to warm up. Leave the GPU to the cards.
-        if self.intro_draft_prewarm.is_some()
+        if (self.intro_draft_prewarm.is_some()
             && self.ui.app.splash_state.done
-            && self.ui.app.splash_state.frames_drawn >= DRAFT_WARMUP_FRAMES
+            && self.ui.app.splash_state.frames_drawn >= DRAFT_WARMUP_FRAMES)
+            || (self.boot_campaign_pending.is_some()
+                && self.ui.app.phase == crate::ClientPhase::Splash
+                && matches!(
+                    self.ui.app.splash_state.job,
+                    crate::ui::loading_screen::SplashJob::Boot
+                ))
         {
             return;
         }
@@ -214,6 +220,8 @@ impl SowApp {
             let mut map_drawn = false;
             let post_enabled = draw_world
                 && self.gfx.map_renderer.is_some()
+                && self.ui.app.settings_state.graphics_quality
+                    != crate::ui::settings::GraphicsQuality::Low
                 && crate::theme::dev_config::DevConfig::with(|dev| {
                     sow_render::shader_params::number_value(&dev.shader_params, "post.enabled")
                         > 0.5
@@ -579,13 +587,13 @@ impl SowApp {
                             cache.skin_styles.styles.fill([0.0f32; 4]);
                             if let Some(snap) = &self.sim.current_snapshot {
                                 for p in &snap.players {
+                                    let rgb = sow_core::player::player_territory_rgb(
+                                        p.player_type,
+                                        p.team,
+                                        p.color,
+                                        p.is_campaign_faction,
+                                    );
                                     if (p.id as usize) < crate::render::gpu::PLAYER_COLOR_SLOTS {
-                                        let rgb = sow_core::player::player_territory_rgb(
-                                            p.player_type,
-                                            p.team,
-                                            p.color,
-                                            p.is_campaign_faction,
-                                        );
                                         let owner_blend_mode = territory_blend_mode(
                                             p.player_type,
                                             p.is_campaign_faction,
@@ -604,6 +612,9 @@ impl SowApp {
                                                 p.leader,
                                                 p.empowered_attack,
                                                 my_id != 0 && p.id == my_id,
+                                                sow_data::hero_colors::is_master_color(
+                                                    p.leader, rgb,
+                                                ),
                                             );
                                     }
                                 }
@@ -1478,7 +1489,7 @@ impl SowApp {
 
 /// Per-owner style row the map shader reads: `.x` skin, `.y` 1 while the owner's attack
 /// is "against the odds" (inverted conquest flash), `.z` 1 for a mountain-cost hero
-/// (amber mountain conquest flash). Hero tints are private: they stay zero for every
+/// (amber mountain conquest flash), `.w` 1 for land in its hero's prestige color. Hero tints are private: they stay zero for every
 /// owner except the local player, so an ability is never announced to the whole map.
 /// Derived from the same snapshot the combat uses.
 fn tile_effect_styles(
@@ -1486,6 +1497,7 @@ fn tile_effect_styles(
     leader: sow_core::player::Leader,
     empowered_attack: bool,
     hero_effects_visible: bool,
+    master_color: bool,
 ) -> [f32; 4] {
     let visible = u8::from(hero_effects_visible);
     [
@@ -1495,6 +1507,6 @@ fn tile_effect_styles(
             u8::from(leader.has_attacker_loss(sow_core::geo_entities::LossWhen::Mountain))
                 * visible,
         ),
-        0.0,
+        f32::from(u8::from(master_color)),
     ]
 }

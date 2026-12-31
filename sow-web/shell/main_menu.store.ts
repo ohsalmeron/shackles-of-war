@@ -1,10 +1,12 @@
-// Web and Android checkout, purchase delivery and catalog synchronization.
+// Website checkout, purchase delivery and catalog synchronization.
 import { MenuSfx } from "./audio/index.ts";
-import { esc, menuUi, root, selfCreds, send } from "./main_menu.core.ts";
+import { esc, menuUi, portalSellsGems, root, selfCreds, send } from "./main_menu.core.ts";
 import {
     beginPurchaseSuccessReveal,
     dismissPurchaseModal as dismissShopModal,
+    renderGemPacks,
     renderPurchaseModal as renderShopModal,
+    renderShopIcon,
     renderStorePage,
     resolvePurchaseModal as resolveShopModal,
     storeLeaderById,
@@ -67,7 +69,7 @@ function storeAuth() {
 
 export function isAndroidTwa() {
     const referrer = String(document.referrer || "");
-    if (/^android-app:\/\/com\.shacklesofwar(?:\/|$)/i.test(referrer)) return true;
+    if (/^android-app:\/\/com\.shadowsofwar(?:\/|$)/i.test(referrer)) return true;
     try {
         return (
             new URLSearchParams(window.location.search).get("sow_platform") === "android" &&
@@ -492,6 +494,16 @@ export function completeExternalPurchase(productId: string) {
 export function resumeExternalPurchaseDelivery(fromReturn: boolean) {
     const attempt = currentExternalPurchaseAttempt();
     if (!attempt) return;
+    const outcome = takeCheckoutReturn();
+    if (outcome === "success") {
+        completeExternalPurchase(attempt.product_id);
+        return;
+    }
+    if (outcome === "cancel") {
+        abandonExternalPurchaseAttempt(attempt.product_id);
+        menuUi.state!.error = SOW_t("menu.purchase_cancelled");
+        return;
+    }
     if (fromReturn && attempt.timed_out) {
         attempt.timed_out = false;
         attempt.dismissed = false;
@@ -542,83 +554,85 @@ export function resolvePurchaseModal() {
     resolveShopModal();
 }
 
-export function renderStore() {
-    const restoreAction =
-        isAndroidTwa() &&
-        menuUi.state!.account_id &&
-        typeof window.SOW_requestAndroidRestore === "function" &&
-        typeof window.SOW_isAndroidPurchaseBridgeReady === "function" &&
-        window.SOW_isAndroidPurchaseBridgeReady()
-            ? "<button class='sow-store__link' type='button' data-command='restore_purchases'>" +
-              esc(SOW_t("store.restore_purchases")) +
-              "</button>"
-            : "";
+function renderGems() {
+    const price = new Intl.NumberFormat(window.SOW_LOCALE, { style: "currency", currency: "USD" });
+    const packs = (menuUi.state?.store?.gem_bundles || []).map((bundle) => ({
+        ...bundle,
+        price_label: price.format(bundle.price_cents / 100),
+    }));
+    const buying = menuUi.storeCheckoutBusy ? currentExternalPurchaseAttempt()?.product_id || "" : "";
+    return "<div class='sow-vault'>" + renderGemPacks(packs, 'data-command="buy_product"', buying) + "</div>";
+}
 
+export function renderStore() {
+    const gems = portalSellsGems() ? { body: renderGems, icon: renderShopIcon } : undefined;
     return (
-        "<main class='sow-menu__main sow-menu__main--store' data-screen-panel='store'><section class='sow-menu__store-slot' data-store-slot aria-label='" +
+        "<main class='sow-menu__main sow-menu__main--store" +
+        (gems ? " sow-gem-shop" : "") +
+        "' data-screen-panel='store'><section class='sow-menu__store-slot' data-store-slot aria-label='" +
         esc(SOW_t("store.shop")) +
         "'>" +
         renderFeedback() +
-        renderStorePage(undefined, restoreAction) +
+        renderStorePage(gems) +
         "</section></main>"
     );
 }
 
-export function beginStorePurchase(productId: string | undefined) {
-    if (!productId || menuUi.storeCheckoutBusy) return false;
+/** Opens Stripe's payment page in this tab; `resumeExternalPurchaseDelivery` takes over on return. */
+export async function beginStorePurchase(productId: string | undefined) {
+    if (!productId || menuUi.storeCheckoutBusy || !portalSellsGems()) return;
     trackStoreEvent("store_buy_tap", "gem_pack", productId, "usd");
-    if (!beginExternalPurchaseAttempt(productId)) return false;
-    if (isAndroidTwa()) {
-        if (!menuUi.state!.account_id || typeof window.SOW_requestAndroidPurchase !== "function") {
-            abandonExternalPurchaseAttempt(productId);
-            menuUi.state!.error = SOW_t("store.store_unavailable");
-            MenuSfx.purchaseDenied();
-            render();
-            return false;
-        }
-        menuUi.storeCheckoutBusy = true;
-        const requestId = window.SOW_requestAndroidPurchase(productId, menuUi.state!.account_id);
-        if (!requestId) {
-            menuUi.storeCheckoutBusy = false;
-            abandonExternalPurchaseAttempt(productId);
-            menuUi.state!.error = SOW_t("store.android_checkout_unavailable");
-            MenuSfx.purchaseDenied();
-            render();
-        } else {
-            menuUi.storeCheckoutRequestId = requestId;
-            MenuSfx.purchaseConfirm();
-            trackStoreEvent("store_checkout_open", "gem_pack", productId, "usd");
-            render();
-        }
-        return !!requestId;
+    const auth = storeAuth();
+    const attempt = auth.available ? beginExternalPurchaseAttempt(productId) : null;
+    menuUi.state!.error = attempt ? null : SOW_t("store.store_unavailable");
+    if (!attempt) {
+        MenuSfx.purchaseDenied();
+        render();
+        return;
     }
-    // Only the Android app sells gem packs; there is no web checkout.
-    abandonExternalPurchaseAttempt(productId);
-    menuUi.state!.error = SOW_t("store.store_unavailable");
-    MenuSfx.purchaseDenied();
+    menuUi.storeCheckoutBusy = true;
+    MenuSfx.purchaseConfirm();
     render();
-    return false;
+    try {
+        const response = await fetch(profileApi("/store/stripe/checkout"), {
+            method: "POST",
+            headers: auth.headers,
+            body: JSON.stringify({
+                account_id: attempt.account_id,
+                auth_secret: auth.authSecret,
+                product_id: productId,
+                language: window.SOW_LOCALE,
+            }),
+        });
+        if (!response.ok) throw new Error("checkout HTTP " + response.status);
+        const { url } = await response.json();
+        trackStoreEvent("store_checkout_open", "gem_pack", productId, "usd");
+        window.location.assign(url);
+    } catch (error) {
+        console.warn("[store] checkout unavailable", error);
+        menuUi.storeCheckoutBusy = false;
+        abandonExternalPurchaseAttempt(productId);
+        if (menuUi.state) menuUi.state.error = SOW_t("store.action_unavailable");
+        MenuSfx.purchaseDenied();
+        render();
+    }
 }
 
-export function beginStoreRestore() {
-    if (
-        !isAndroidTwa() ||
-        menuUi.storeCheckoutBusy ||
-        !menuUi.state!.account_id ||
-        typeof window.SOW_requestAndroidRestore !== "function"
-    )
-        return;
-    menuUi.storeCheckoutBusy = true;
-    const requestId = window.SOW_requestAndroidRestore(menuUi.state!.account_id);
-    if (!requestId) {
-        menuUi.storeCheckoutBusy = false;
-        menuUi.state!.error = SOW_t("store.android_restore_unavailable");
-        MenuSfx.purchaseDenied();
-    } else {
-        menuUi.storeCheckoutRequestId = requestId;
-        MenuSfx.purchaseConfirm();
-    }
+// The browser's Back button may restore this page as it was left, still waiting for Stripe.
+window.addEventListener("pageshow", function (event) {
+    if (!event.persisted || !menuUi.storeCheckoutBusy) return;
+    menuUi.storeCheckoutBusy = false;
     render();
+});
+
+/** Stripe's answer in the address (`?checkout=success|cancel`), read once. */
+function takeCheckoutReturn() {
+    const url = new URL(window.location.href);
+    const outcome = url.searchParams.get("checkout");
+    if (!outcome) return null;
+    url.searchParams.delete("checkout");
+    window.history.replaceState(window.history.state, "", url);
+    return outcome;
 }
 
 export function loadStoreCatalog() {

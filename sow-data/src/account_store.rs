@@ -32,7 +32,6 @@ fn hot_account(account: &PlayerAccount) -> Result<Vec<u8>> {
     for key in [
         "reward_receipts",
         "purchase_history",
-        "processed_revenuecat_events",
     ] {
         profile.remove(key);
     }
@@ -58,16 +57,6 @@ fn event_rows(account: &PlayerAccount) -> Result<Vec<Event>> {
             data: serde_json::to_vec(purchase)?,
             match_id: None,
             created_at: purchase.updated_at,
-            pending: false,
-        });
-    }
-    for id in &account.profile.processed_revenuecat_events {
-        events.push(Event {
-            kind: "provider".into(),
-            id: id.clone(),
-            data: b"true".to_vec(),
-            match_id: None,
-            created_at: account.updated_at,
             pending: false,
         });
     }
@@ -140,9 +129,8 @@ fn attach(account: &mut PlayerAccount, event: Event) -> Result<()> {
                 .purchase_history
                 .insert(event.id, serde_json::from_slice(&event.data)?);
         }
-        "provider" => {
-            account.profile.processed_revenuecat_events.insert(event.id);
-        }
+        // Receipts of a retired payment provider; the purchases themselves are "purchase" rows.
+        "provider" => {}
         _ => return Err("unknown account event kind".into()),
     }
     Ok(())
