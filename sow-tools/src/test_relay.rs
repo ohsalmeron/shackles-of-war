@@ -527,7 +527,10 @@ async fn smoke(url: &Url, base: &Url, accounts_file: &std::path::Path, hold_secs
                     };
 
                     let ticket = relay_ticket.unwrap_or_else(|| fail("smoke did not receive RelayTicket"));
-                    let r_url = relay_url(url, relay_host.as_deref(), relay_port).unwrap_or_else(|| fail("smoke could not build relay_url"));
+                    let mut r_url = relay_url(url, relay_host.as_deref(), relay_port).unwrap_or_else(|| fail("smoke could not build relay_url"));
+                    if base.scheme() == "https" && r_url.scheme() == "ws" {
+                        let _ = r_url.set_scheme("wss");
+                    }
                     let mut relay_ws = None;
                     for attempt in 1..=10 {
                         match tokio::time::timeout(
