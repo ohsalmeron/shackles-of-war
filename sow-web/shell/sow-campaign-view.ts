@@ -1327,11 +1327,23 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
             hostNudgeFired && !stepChanged && hostConfig.nudge_key
                 ? hostConfig.nudge_key
                 : step.hint_key || step.body_key || step.title_key;
-        const calloutText = modal
+        const eraOverlayOpen = Boolean(
+            doc.querySelector(".sow-era:not(.hidden):not(.is-closing)"),
+        );
+        const eraInterruptBlocking =
+            eraOverlayOpen && step.guide?.target !== "era_offer_card";
+        const progressPillActive = Boolean(
+            !modal && context.guideMetric?.mode === "progress",
+        );
+        const offscreenAnchor = Boolean(!modal && context.anchor?.offscreen === true);
+        const rawCalloutText = modal || eraInterruptBlocking || progressPillActive
             ? ""
             : loanActive
               ? goldLoanText
-              : context.hostCalloutOverride || context.hintOverride || t(calloutKey, context.hintValues);
+              : offscreenAnchor
+                ? t("tutorial.campaign_deploy_ffa_recover_hint")
+                : context.hostCalloutOverride || context.hintOverride || t(calloutKey, context.hintValues);
+        const calloutText = rawCalloutText;
         const firstAppearance = lastHostStepId === null;
         const onScreen = hostBubbleState.visible && (!stepChanged || hostBubbleState.text === calloutText);
         const bubbleWouldShow =
@@ -2392,6 +2404,13 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
         root.dataset.localeScript =
             context.localeScript || doc.documentElement.dataset.localeScript || "latin";
         const modal = isModalStep(step);
+        const topAnchoredDialog = Boolean(
+            modal &&
+                (step.guide?.target === "attack_ratio" ||
+                    /ratio_intro|attack_ratio|build_bar|dock/i.test(String(step.id || "")) ||
+                    /ratio_intro/i.test(String(step.body_key || ""))),
+        );
+        dialog.classList.toggle("is-top-anchored", topAnchoredDialog);
         if (modal) {
             openLayer(shade);
             openLayer(dialog);
@@ -2416,8 +2435,15 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
         root.dataset.stepType = step.type;
         const cameraCue = isCameraCue(step);
         const hasHost = renderHost(step, modal, context, reducedMotion);
+        const eraInterruptActive = Boolean(
+            doc.querySelector(".sow-era:not(.hidden):not(.is-closing)") &&
+                step.guide?.target !== "era_offer_card",
+        );
+        if (eraInterruptActive) {
+            gesture.hidden = true;
+        }
         objective.hidden =
-            modal || hasHost || context.hideObjective === true || compactViewport || cameraCue;
+            modal || hasHost || eraInterruptActive || context.hideObjective === true || compactViewport || cameraCue;
         dialog.setAttribute("role", "dialog");
         dialog.setAttribute("aria-modal", "true");
         dialog.setAttribute(

@@ -183,7 +183,9 @@ export function createFfaObjectives(initialLearned?: Iterable<string>) {
     let rankingsArrivedAt = 0;
     // When each aimed tap landed: the troops get a few seconds on screen before the next lesson.
     const tappedAt = new Map<string, number>();
-    const WATCH_MS = 2400;
+    const WATCH_MS = 4000;
+    const DIPLOMACY_BEAT_MS = 4500;
+    let lastDiplomacyBeatAt = 0;
     let reachSince = 0;
     let tribesAtFind: number | null = null;
     let attackBase: number | null = null;
@@ -238,6 +240,7 @@ export function createFfaObjectives(initialLearned?: Iterable<string>) {
             return null;
         }
         if (!f.campaign_assault_ready_faction_ids?.includes(traitor)) return null;
+        if (lastDiplomacyBeatAt > 0 && Date.now() - lastDiplomacyBeatAt < DIPLOMACY_BEAT_MS) return null;
         const cue = traitor === "requested_ally" ? "betray_requested_intro" : "betray_offering_intro";
         if (!learned.has(cue)) return cue;
         learned.add("betrayal_done");
@@ -506,9 +509,13 @@ export function createFfaObjectives(initialLearned?: Iterable<string>) {
                 if (f.alliance_request_faction_ids?.includes("requested_ally")) return "ally_pending";
                 return f.menu_role === "requested_ally" ? "ally_request" : "ally_menu";
             }
-            // A sealed alliance gets its own beat (the camera travels to that ally) before the next lesson.
+            // A sealed alliance gets its own readable beat before the next diplomacy cue.
             if (f.live_allies?.includes("requested_ally") && !learned.has("ally_sealed")) {
-                if (active !== "ally_sealed") return "ally_sealed";
+                if (active !== "ally_sealed") {
+                    lastDiplomacyBeatAt = Date.now();
+                    return "ally_sealed";
+                }
+                if (Date.now() - lastDiplomacyBeatAt < DIPLOMACY_BEAT_MS) return "ally_sealed";
                 learned.add("ally_sealed");
             }
             // ...and accepts another, so there are allies to lose later.
@@ -519,7 +526,11 @@ export function createFfaObjectives(initialLearned?: Iterable<string>) {
             )
                 return learned.has("offer_intro") ? "offer_accept" : "offer_intro";
             if (f.live_allies?.includes("offering_ally") && !learned.has("offer_sealed")) {
-                if (active !== "offer_sealed") return "offer_sealed";
+                if (active !== "offer_sealed") {
+                    lastDiplomacyBeatAt = Date.now();
+                    return "offer_sealed";
+                }
+                if (Date.now() - lastDiplomacyBeatAt < DIPLOMACY_BEAT_MS) return "offer_sealed";
                 learned.add("offer_sealed");
             }
             if (
