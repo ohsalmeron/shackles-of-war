@@ -96,6 +96,24 @@ pub(crate) fn placement_controls(
     input: &InputState,
     sf: f32,
 ) -> PlacementControls {
+    placement_controls_for(
+        kind,
+        tile_idx,
+        map_w,
+        input,
+        sf,
+        crate::web_canvas::has_mobile_pointer(),
+    )
+}
+
+pub(crate) fn placement_controls_for(
+    kind: sow_core::game::BuildingKind,
+    tile_idx: u32,
+    map_w: u32,
+    input: &InputState,
+    sf: f32,
+    mobile: bool,
+) -> PlacementControls {
     let map_w = map_w.max(1);
     let footprint =
         sow_core::building::BuildingFootprint::at(kind, tile_idx % map_w, tile_idx / map_w);
@@ -103,9 +121,11 @@ pub(crate) fn placement_controls(
         footprint.left as f32 + footprint.width as f32 * 0.5,
         footprint.top as f32 + footprint.height as f32 * 0.5,
     ]);
+    let min_grab = if mobile { 40.0 * sf } else { 24.0 * sf };
+    let arrow_pad = if mobile { 24.0 * sf } else { 20.0 * sf };
     let grab_half =
-        (footprint.width.max(footprint.height) as f32 * 0.5 * input.camera_zoom).max(24.0 * sf);
-    let arrow_offset = grab_half + 20.0 * sf;
+        (footprint.width.max(footprint.height) as f32 * 0.5 * input.camera_zoom).max(min_grab);
+    let arrow_offset = grab_half + arrow_pad;
     PlacementControls {
         center,
         grab_half,
@@ -381,4 +401,43 @@ fn resolve_building_placement_tile_indexed(
     placement_site_status(query, index, query.click_x as u32, query.click_y as u32)
         .map(|()| query.click_y as u32 * query.map_w + query.click_x as u32)
         .map_err(|error| error.reason_key())
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mobile_placement_controls_expand_grab_zone_and_separate_arrows() {
+        let mut input = InputState::default();
+        input.camera_zoom = 1.0;
+        input.camera_x = 100.0;
+        input.camera_y = 100.0;
+        let desktop = placement_controls_for(
+            sow_core::game::BuildingKind::City,
+            10 * 100 + 10,
+            100,
+            &input,
+            1.0,
+            false,
+        );
+        let mobile = placement_controls_for(
+            sow_core::game::BuildingKind::City,
+            10 * 100 + 10,
+            100,
+            &input,
+            1.0,
+            true,
+        );
+        assert!(mobile.grab_half >= 40.0);
+        assert!(mobile.grab_half > desktop.grab_half);
+        // Finger 35px off-center grabs on mobile, missed on desktop.
+        assert!(mobile.grabs(mobile.center[0] + 35.0, mobile.center[1]));
+        assert!(!desktop.grabs(desktop.center[0] + 35.0, desktop.center[1]));
+        // Every directional arrow sits cleanly outside the grab zone.
+        for (_, pos) in mobile.arrows {
+            assert!(!mobile.grabs(pos[0], pos[1]));
+        }
+    }
 }
