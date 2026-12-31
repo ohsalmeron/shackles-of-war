@@ -410,10 +410,47 @@ mod tests {
 
     #[test]
     fn mobile_placement_controls_expand_grab_zone_and_separate_arrows() {
-        let mut input = InputState::default();
-        input.camera_zoom = 1.0;
-        input.camera_x = 100.0;
-        input.camera_y = 100.0;
+        let input = InputState {
+            tabletop: None,
+            camera_x: 100.0,
+            camera_y: 100.0,
+            camera_zoom: 1.0,
+            target_zoom: 1.0,
+            screen_w: 360.0,
+            screen_h: 800.0,
+            dragging: false,
+            last_mouse_x: 0.0,
+            last_mouse_y: 0.0,
+            hover_pointer: crate::app::HoverPointer::Touch,
+            active_touches: std::collections::HashMap::new(),
+            map_pointer_start: None,
+            last_pinch_state: None,
+            touch_pan_residual: (0.0, 0.0),
+            map_context_menu: None,
+            map_context_menu_session: 0,
+            last_selected_city_id: None,
+            last_right_press: None,
+            building_drag: None,
+            aimed_nuke_tile: None,
+            shift_pressed: false,
+            has_snapped_camera_to_spawn: false,
+            spawn_intent_rate: Default::default(),
+            key_pan_up: false,
+            key_pan_down: false,
+            key_pan_left: false,
+            key_pan_right: false,
+            camera_focus_target: None,
+            camera_focus_waiting_for_input_release: false,
+            tutorial_camera_focus: false,
+            home_camera_glide: false,
+            camera_shot: None,
+            tutorial_zoom_in_events: 0,
+            tutorial_zoom_out_events: 0,
+            tutorial_camera_drag_events: 0,
+            tutorial_camera_key_pan_events: 0,
+            tutorial_camera_drag_recorded: false,
+            input_focused: false,
+        };
         let desktop = placement_controls_for(
             sow_core::game::BuildingKind::City,
             10 * 100 + 10,

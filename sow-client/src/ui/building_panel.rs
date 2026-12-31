@@ -821,6 +821,7 @@ mod tests {
             last_selected_city_id: None,
             last_right_press: None,
             building_drag: None,
+            aimed_nuke_tile: None,
             shift_pressed: false,
             has_snapped_camera_to_spawn: false,
             spawn_intent_rate: Default::default(),

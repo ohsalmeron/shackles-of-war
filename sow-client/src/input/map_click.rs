@@ -1989,7 +1989,7 @@ impl SowApp {
         });
     }
 
-    fn launch_nuke_at(&mut self, kind: sow_core::game::NukeKind, tile_idx: u32) -> bool {
+    pub(crate) fn launch_nuke_at(&mut self, kind: sow_core::game::NukeKind, tile_idx: u32) -> bool {
         if self.map_target(tile_idx).is_none() {
             return false;
         }
@@ -1998,6 +1998,7 @@ impl SowApp {
             target_tile: tile_idx,
         });
         self.ui.app.hud_state.selected_nuke_kind = None;
+        self.input.aimed_nuke_tile = None;
         true
     }
 

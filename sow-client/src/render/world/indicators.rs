@@ -199,6 +199,7 @@ impl TargetIndicators {
 }
 
 pub struct Aim {
+    target_tile: u32,
     target: BlastInstanceGpu,
     source: Option<BlastInstanceGpu>,
     arc: Option<NukeArcPath>,
@@ -206,6 +207,10 @@ pub struct Aim {
 }
 
 impl Aim {
+    pub fn target_tile(&self) -> u32 {
+        self.target_tile
+    }
+
     pub fn at_pointer(
         kind: NukeKind,
         sim: &SimState,
@@ -354,6 +359,7 @@ impl Aim {
                 .min_by(f32::total_cmp)
         });
         Some(Self {
+            target_tile: tile,
             target,
             source,
             arc,

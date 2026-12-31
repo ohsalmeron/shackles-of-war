@@ -1182,6 +1182,7 @@ impl SowApp {
                                 dial_phase,
                             )
                         });
+                        self.input.aimed_nuke_tile = aim.as_ref().map(|a| a.target_tile());
                         let indicators = aim.is_some()
                             || self
                                 .sim

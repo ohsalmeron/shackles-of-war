@@ -486,6 +486,8 @@ pub struct InputState {
     /// Time of the last accepted right press; a repeat inside the lockout is ignored.
     pub last_right_press: Option<web_time::Instant>,
     pub building_drag: Option<BuildingDrag>,
+    /// Tile currently under the live nuke aiming reticle.
+    pub aimed_nuke_tile: Option<u32>,
     pub shift_pressed: bool,
     pub has_snapped_camera_to_spawn: bool,
     pub spawn_intent_rate: sow_core::spawn_rate_limit::SpawnIntentRateLimit,
