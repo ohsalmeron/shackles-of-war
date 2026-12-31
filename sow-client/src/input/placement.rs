@@ -96,6 +96,24 @@ pub(crate) fn placement_controls(
     input: &InputState,
     sf: f32,
 ) -> PlacementControls {
+    placement_controls_for(
+        kind,
+        tile_idx,
+        map_w,
+        input,
+        sf,
+        crate::web_canvas::has_mobile_pointer(),
+    )
+}
+
+pub(crate) fn placement_controls_for(
+    kind: sow_core::game::BuildingKind,
+    tile_idx: u32,
+    map_w: u32,
+    input: &InputState,
+    sf: f32,
+    mobile: bool,
+) -> PlacementControls {
     let map_w = map_w.max(1);
     let footprint =
         sow_core::building::BuildingFootprint::at(kind, tile_idx % map_w, tile_idx / map_w);
@@ -103,9 +121,11 @@ pub(crate) fn placement_controls(
         footprint.left as f32 + footprint.width as f32 * 0.5,
         footprint.top as f32 + footprint.height as f32 * 0.5,
     ]);
+    let min_grab = if mobile { 40.0 * sf } else { 24.0 * sf };
+    let arrow_pad = if mobile { 24.0 * sf } else { 20.0 * sf };
     let grab_half =
-        (footprint.width.max(footprint.height) as f32 * 0.5 * input.camera_zoom).max(24.0 * sf);
-    let arrow_offset = grab_half + 20.0 * sf;
+        (footprint.width.max(footprint.height) as f32 * 0.5 * input.camera_zoom).max(min_grab);
+    let arrow_offset = grab_half + arrow_pad;
     PlacementControls {
         center,
         grab_half,
@@ -381,4 +401,80 @@ fn resolve_building_placement_tile_indexed(
     placement_site_status(query, index, query.click_x as u32, query.click_y as u32)
         .map(|()| query.click_y as u32 * query.map_w + query.click_x as u32)
         .map_err(|error| error.reason_key())
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mobile_placement_controls_expand_grab_zone_and_separate_arrows() {
+        let input = InputState {
+            tabletop: None,
+            camera_x: 100.0,
+            camera_y: 100.0,
+            camera_zoom: 1.0,
+            target_zoom: 1.0,
+            screen_w: 360.0,
+            screen_h: 800.0,
+            dragging: false,
+            last_mouse_x: 0.0,
+            last_mouse_y: 0.0,
+            hover_pointer: crate::app::HoverPointer::Touch,
+            active_touches: std::collections::HashMap::new(),
+            map_pointer_start: None,
+            last_pinch_state: None,
+            touch_pan_residual: (0.0, 0.0),
+            map_context_menu: None,
+            map_context_menu_session: 0,
+            last_selected_city_id: None,
+            last_right_press: None,
+            building_drag: None,
+            aimed_nuke_tile: None,
+            shift_pressed: false,
+            has_snapped_camera_to_spawn: false,
+            spawn_intent_rate: Default::default(),
+            key_pan_up: false,
+            key_pan_down: false,
+            key_pan_left: false,
+            key_pan_right: false,
+            camera_focus_target: None,
+            camera_focus_waiting_for_input_release: false,
+            tutorial_camera_focus: false,
+            home_camera_glide: false,
+            camera_shot: None,
+            tutorial_zoom_in_events: 0,
+            tutorial_zoom_out_events: 0,
+            tutorial_camera_drag_events: 0,
+            tutorial_camera_key_pan_events: 0,
+            tutorial_camera_drag_recorded: false,
+            input_focused: false,
+        };
+        let desktop = placement_controls_for(
+            sow_core::game::BuildingKind::City,
+            10 * 100 + 10,
+            100,
+            &input,
+            1.0,
+            false,
+        );
+        let mobile = placement_controls_for(
+            sow_core::game::BuildingKind::City,
+            10 * 100 + 10,
+            100,
+            &input,
+            1.0,
+            true,
+        );
+        assert!(mobile.grab_half >= 40.0);
+        assert!(mobile.grab_half > desktop.grab_half);
+        // Finger 35px off-center grabs on mobile, missed on desktop.
+        assert!(mobile.grabs(mobile.center[0] + 35.0, mobile.center[1]));
+        assert!(!desktop.grabs(desktop.center[0] + 35.0, desktop.center[1]));
+        // Every directional arrow sits cleanly outside the grab zone.
+        for (_, pos) in mobile.arrows {
+            assert!(!mobile.grabs(pos[0], pos[1]));
+        }
+    }
 }

@@ -19,9 +19,9 @@ const WARSHIP_TAP_RADIUS_CSS: f32 = 24.0;
 /// Phone taps on water reach boats this far (CSS px): boats are small.
 const WARSHIP_WATER_TAP_RADIUS_CSS: f32 = 72.0;
 /// Drag and tap snap the preview to a legal foundation within this many tiles.
-const PLACEMENT_SNAP_RADIUS: i32 = 6;
-/// Arrow keys look this far ahead for the next legal foundation.
-const PLACEMENT_NUDGE_REACH: i32 = 8;
+const PLACEMENT_SNAP_RADIUS: i32 = 10;
+/// Arrow keys look this far ahead for the next legal foundation without teleporting.
+pub(crate) const PLACEMENT_NUDGE_REACH: i32 = 4;
 
 enum FleetRouteCheck {
     Access,
@@ -1471,20 +1471,24 @@ impl SowApp {
         let Some(tile_idx) = tile else {
             return;
         };
+        let map_w = engine.state.map.width;
+        let kind = placement.kind;
         if let Some(placement) = self.ui.app.hud_state.building_placement.as_mut() {
             placement.tile_idx = tile_idx;
-            if crate::web_canvas::has_mobile_pointer() {
-                let footprint = sow_core::building::BuildingFootprint::at(
-                    placement.kind,
-                    tile_idx % engine.state.map.width,
-                    tile_idx / engine.state.map.width,
-                );
-                let cx = footprint.left as f32 + footprint.width as f32 * 0.5;
-                let cy = footprint.top as f32 + footprint.height as f32 * 0.5;
-                self.input.touch_pan_residual = (0.0, 0.0);
-                self.input.camera_focus_target = Some((cx, cy));
-                self.input.camera_focus_waiting_for_input_release = false;
-            }
+        }
+        if crate::web_canvas::has_mobile_pointer()
+            && !self.building_footprint_is_visible(kind, tile_idx)
+        {
+            let footprint = sow_core::building::BuildingFootprint::at(
+                kind,
+                tile_idx % map_w,
+                tile_idx / map_w,
+            );
+            let cx = footprint.left as f32 + footprint.width as f32 * 0.5;
+            let cy = footprint.top as f32 + footprint.height as f32 * 0.5;
+            self.input.touch_pan_residual = (0.0, 0.0);
+            self.input.camera_focus_target = Some((cx, cy));
+            self.input.camera_focus_waiting_for_input_release = false;
         }
     }
 
@@ -1555,15 +1559,19 @@ impl SowApp {
                     .is_ok()
                 }
             });
-        if let Some(tile) = next
-            && let Some(placement) = self.ui.app.hud_state.building_placement.as_mut()
-        {
-            placement.tile_idx = tile;
-            if crate::web_canvas::has_mobile_pointer() {
+        let map_w = map.width;
+        let kind = placement.kind;
+        if let Some(tile) = next {
+            if let Some(placement) = self.ui.app.hud_state.building_placement.as_mut() {
+                placement.tile_idx = tile;
+            }
+            if crate::web_canvas::has_mobile_pointer()
+                && !self.building_footprint_is_visible(kind, tile)
+            {
                 let footprint = sow_core::building::BuildingFootprint::at(
-                    placement.kind,
-                    tile % map.width,
-                    tile / map.width,
+                    kind,
+                    tile % map_w,
+                    tile / map_w,
                 );
                 let cx = footprint.left as f32 + footprint.width as f32 * 0.5;
                 let cy = footprint.top as f32 + footprint.height as f32 * 0.5;
@@ -1981,7 +1989,7 @@ impl SowApp {
         });
     }
 
-    fn launch_nuke_at(&mut self, kind: sow_core::game::NukeKind, tile_idx: u32) -> bool {
+    pub(crate) fn launch_nuke_at(&mut self, kind: sow_core::game::NukeKind, tile_idx: u32) -> bool {
         if self.map_target(tile_idx).is_none() {
             return false;
         }
@@ -1990,6 +1998,7 @@ impl SowApp {
             target_tile: tile_idx,
         });
         self.ui.app.hud_state.selected_nuke_kind = None;
+        self.input.aimed_nuke_tile = None;
         true
     }
 

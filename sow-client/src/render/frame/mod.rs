@@ -1182,6 +1182,7 @@ impl SowApp {
                                 dial_phase,
                             )
                         });
+                        self.input.aimed_nuke_tile = aim.as_ref().map(|a| a.target_tile());
                         let indicators = aim.is_some()
                             || self
                                 .sim
@@ -1469,11 +1470,9 @@ impl SowApp {
             let ui_render_started_at = crate::diag::startup_perf_timer();
             let post_active = post_enabled && map_drawn;
             self.render_frame_ui_and_present(sf, frame, dt, post_active);
-            // Give the baked map and its overview a playable frame before fetching detail.
-            if map_drawn
-                && self.ui.app.phase == crate::ClientPhase::Playing
+            // Start campaign terrain tile detail download immediately on entry without waiting for overview art.
+            if self.ui.app.phase == crate::ClientPhase::Playing
                 && self.ui.tutorial_active
-                && !self.ui.app.asset_loader.terrain_art_in_flight
                 && let Some(map) = self.ui.app.asset_loader.terrain_tiles_pending.take()
             {
                 self.start_campaign_terrain_tiles_download(map);

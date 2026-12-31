@@ -1741,14 +1741,16 @@ export function createTutorialGuides(dependencies: TutorialGuideDependencies) {
                         anchor.x = stacked ? artRect.left + 6 : artRect.left + artRect.width / 2 - 20;
                         anchor.y = artRect.top + 6;
                     }
+                    // Suppress the floating gesture pill here: the card header already carries
+                    // the default badge, and a pill beneath the hand overlaps the next policy card.
+                    void recommend;
+                    void coarse;
                     return {
                         // The spotlight frames the whole offer, so the background darkens and the
                         // cards stay bright; the hand still points at the card.
                         ...anchor,
                         control: picked,
-                        instruction: recommend
-                            ? tr("tutorial.campaign_deploy_ffa_era_offer_recommended")
-                            : tr(coarse ? "tutorial.hand_tap_select" : "tutorial.hand_click_select"),
+                        instruction: "",
                     };
                 }
                 return null;

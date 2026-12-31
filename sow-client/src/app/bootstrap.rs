@@ -252,6 +252,7 @@ impl SowApp {
                 last_selected_city_id: None,
                 last_right_press,
                 building_drag: None,
+                aimed_nuke_tile: None,
                 shift_pressed: false,
                 has_snapped_camera_to_spawn,
                 spawn_intent_rate: sow_core::spawn_rate_limit::SpawnIntentRateLimit::default(),

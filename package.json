@@ -4,9 +4,11 @@
   "type": "module",
   "scripts": {
     "typecheck": "bunx tsc -p sow-web/tsconfig.json --noEmit && bunx tsc -p sow-web/tsconfig.sw.json --noEmit && bunx tsc -p sow-tools/editors/campaign-editor/tsconfig.json --noEmit",
-    "verify": "bun run typecheck && cargo test -p sow-data --features server --test db_compat && cargo check"
+    "verify": "bun run typecheck && cargo test -p sow-data --features server --test db_compat && cargo check",
+    "test:e2e": "bunx playwright test -c sow-tools/e2e/playwright.config.ts"
   },
   "devDependencies": {
-    "typescript": "^6.0.0"
+    "typescript": "^6.0.0",
+    "@playwright/test": "^1.66.1"
   }
 }

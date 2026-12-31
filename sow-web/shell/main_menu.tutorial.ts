@@ -544,8 +544,36 @@ interface TutorialRuntime {
         return Boolean(campaign?.tutorial_completed || campaign?.tutorial_skipped);
     }
 
+    const prefetchedCampaignMaps = new Set<string>();
+    const TILED_CAMPAIGN_MAPS = new Set(["peten_clearing", "bital_pass"]);
+    const CAMPAIGN_TERRAIN_TILES = ["01_nw", "02_ne", "03_sw", "04_se"];
+
+    function prefetchCampaignMapAssets(episodeId: string) {
+        const win = window as unknown as Record<string, unknown>;
+        const rawBase = String(win.SOW_MAPS_BASE || "./maps"); const mapsBase = rawBase.endsWith("/") ? rawBase.slice(0, -1) : rawBase;
+        const bust = String(win.SOW_MAPS_CACHE_BUST || "");
+        const suffix = bust ? "?v=" + encodeURIComponent(bust) : "";
+        const mapName = episodeId === "deploy_ffa" ? "world" : episodeId;
+        if (!mapName || prefetchedCampaignMaps.has(mapName)) return;
+        prefetchedCampaignMaps.add(mapName);
+
+        const urls: string[] = [mapsBase + "/" + mapName + "/map.bin.br" + suffix];
+        if (TILED_CAMPAIGN_MAPS.has(mapName)) {
+            urls.push(mapsBase + "/" + mapName + "/terrain.webp" + suffix);
+            for (const tile of CAMPAIGN_TERRAIN_TILES) {
+                urls.push(mapsBase + "/" + mapName + "/terrain_tiles/" + tile + ".webp" + suffix);
+            }
+        }
+        for (const url of urls) {
+            try {
+                void fetch(url, { credentials: "same-origin" }).catch(() => {});
+            } catch {}
+        }
+    }
+
     function openIntroHeroDraft(episodeId: string, fromBoot: boolean) {
         if (heroDraftModal) return;
+        prefetchCampaignMapAssets(episodeId);
         window.SOW_TUTORIAL_FAST_BOOT = false;
         window.SOW_TUTORIAL_INTRO_CONTINUED = true;
         window.SOW_TUTORIAL_RENDERER_UPGRADE_READY = true;

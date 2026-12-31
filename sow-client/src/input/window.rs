@@ -441,6 +441,16 @@ impl SowApp {
                     self.input.tutorial_camera_drag_recorded = false;
                 }
                 let locked = self.camera_input_locked();
+                if self.ui.app.hud_state.selected_nuke_kind.is_some() {
+                    // Freeze any in-flight camera motion so the target tile stays under the reticle.
+                    self.input.camera_shot = None;
+                    self.input.camera_focus_target = None;
+                    self.input.last_mouse_x = x;
+                    self.input.last_mouse_y = y;
+                    self.input.aimed_nuke_tile = self
+                        .mouse_to_tile(x, y)
+                        .map(|(col, row)| (row * self.sim.map_w as i32 + col) as u32);
+                }
                 self.input.dragging = !locked
                     && (self.ui.tutorial_camera_only
                         || self.ui.app.hud_state.selected_nuke_kind.is_none());
@@ -495,7 +505,10 @@ impl SowApp {
                     self.input.dragging = false;
                 }
                 let distance_sq = (x - start.x).powi(2) + (y - start.y).powi(2);
-                if distance_sq > 400.0 || self.ui.app.phase != ClientPhase::Playing {
+                if self.ui.app.phase != ClientPhase::Playing {
+                    return;
+                }
+                if distance_sq > 400.0 && !aiming {
                     return;
                 }
                 self.close_map_context_menu();
@@ -507,24 +520,27 @@ impl SowApp {
                     return;
                 }
                 if start.is_touch {
-                    let elapsed_ms = start.started_at.elapsed().as_millis();
-                    let quick = is_quick_tap(elapsed_ms, distance_sq);
-                    let observation = &self.sim.tutorial_observation;
-                    if quick
-                        && aiming
-                        && self.ui.tutorial_active
-                        && observation.guide_focus == "strike_neighbor"
-                        && !observation.nuke_aimed
-                        && crate::web_canvas::has_mobile_pointer()
-                    {
-                        // The bomb lesson: first aim with the finger, then this tap launches.
-                    } else if quick {
-                        self.handle_map_click(start.x, start.y);
-                    } else if aiming {
-                        // Holding with a bomb in hand aims it; the map menu stays closed.
+                    if aiming {
+                        // Always launch at the final reticle / release tile (never touch-down start.x/start.y)
+                        // and never silently swallow the first tap.
                         self.sim.tutorial_observation.nuke_aimed = true;
-                    } else if self.input.active_touches.is_empty() {
-                        self.open_map_context_menu(start.x, start.y);
+                        let release_tile = self
+                            .mouse_to_tile(x, y)
+                            .map(|(col, row)| (row * self.sim.map_w as i32 + col) as u32)
+                            .or(self.input.aimed_nuke_tile);
+                        if let (Some(kind), Some(tile_idx)) =
+                            (self.ui.app.hud_state.selected_nuke_kind, release_tile)
+                        {
+                            self.launch_nuke_at(kind, tile_idx);
+                        }
+                    } else {
+                        let elapsed_ms = start.started_at.elapsed().as_millis();
+                        let quick = is_quick_tap(elapsed_ms, distance_sq);
+                        if quick {
+                            self.handle_map_click(x, y);
+                        } else if self.input.active_touches.is_empty() {
+                            self.open_map_context_menu(start.x, start.y);
+                        }
                     }
                 } else {
                     self.handle_map_click(x, y);
@@ -651,14 +667,19 @@ impl SowApp {
             self.move_building_preview(col, row);
         } else if is_touch {
             let mut crossed_drag_threshold = false;
-            if let Some(start) = self.input.map_pointer_start.as_ref() {
+            if self.ui.app.hud_state.selected_nuke_kind.is_some() {
+                self.input.camera_shot = None;
+                self.input.camera_focus_target = None;
+                self.input.aimed_nuke_tile = self
+                    .mouse_to_tile(x, y)
+                    .map(|(col, row)| (row * self.sim.map_w as i32 + col) as u32);
+                self.sim.tutorial_observation.nuke_aimed = true;
+            } else if let Some(start) = self.input.map_pointer_start.as_ref() {
                 let distance_sq = (x - start.x).powi(2) + (y - start.y).powi(2);
                 if distance_sq > 400.0 {
                     self.record_tutorial_camera_drag_if_moved(x, y);
                     self.input.map_pointer_start = None;
                     crossed_drag_threshold = true;
-                    self.sim.tutorial_observation.nuke_aimed |=
-                        self.ui.app.hud_state.selected_nuke_kind.is_some();
                 }
             }
             if (crossed_drag_threshold || self.input.map_pointer_start.is_none())
