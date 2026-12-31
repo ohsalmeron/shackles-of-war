@@ -725,15 +725,185 @@
         return null;
     }
 
+    function isSameOriginImage(img) {
+        if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return false;
+        const src = img.currentSrc || img.src || "";
+        if (!src || src.startsWith("data:")) return !!src;
+        try {
+            const parsed = new URL(src, window.location.href);
+            return parsed.origin === window.location.origin;
+        } catch {
+            return false;
+        }
+    }
+
+    function visibleMenuRoot() {
+        const menu = document.getElementById("sow-menu");
+        if (menu && !menu.hidden && menu.getAttribute("aria-hidden") !== "true") {
+            const style = window.getComputedStyle ? window.getComputedStyle(menu) : null;
+            if (!style || (style.display !== "none" && style.visibility !== "hidden")) return menu;
+        }
+        const panel = document.querySelector("[data-screen-panel]");
+        return panel instanceof HTMLElement ? panel : null;
+    }
+
+    function drawRoundedRect(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+    }
+
+    async function composeHomeScreenshot(menuRoot) {
+        const vw = Math.max(320, Math.round(window.innerWidth || 540));
+        const vh = Math.max(320, Math.round(window.innerHeight || 960));
+        const out = scaledCanvas(vw, vh, SHARE_MAX_EDGE);
+        const ctx = out.getContext("2d");
+        if (!ctx) return null;
+
+        const w = out.width;
+        const h = out.height;
+        const unit = Math.min(w, h);
+
+        // Background: strategy tabletop gradient matching the home menu shell (never splash art).
+        const bg = ctx.createRadialGradient(w * 0.5, h * 0.35, unit * 0.08, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+        bg.addColorStop(0, "#1d2b3a");
+        bg.addColorStop(0.55, "#111923");
+        bg.addColorStop(1, "#090d13");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle tactical grid lines.
+        ctx.strokeStyle = "rgba(243, 210, 122, 0.06)";
+        ctx.lineWidth = 1;
+        const grid = Math.max(24, Math.round(unit * 0.08));
+        for (let x = grid; x < w; x += grid) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, h);
+            ctx.stroke();
+        }
+        for (let y = grid; y < h; y += grid) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+        }
+
+        // Optional same-origin map preview from the home lobby card.
+        const mapImg = menuRoot.querySelector(
+            "[data-lobby-list='home'] img, .sow-menu__lobby-map img, .sow-home img[src*='map']",
+        );
+        if (isSameOriginImage(mapImg)) {
+            const cardW = Math.round(w * 0.84);
+            const cardH = Math.round(h * 0.38);
+            const cardX = Math.round((w - cardW) / 2);
+            const cardY = Math.round(h * 0.34);
+            ctx.save();
+            drawRoundedRect(ctx, cardX, cardY, cardW, cardH, Math.round(unit * 0.03));
+            ctx.clip();
+            try {
+                ctx.globalAlpha = 0.85;
+                ctx.drawImage(mapImg, cardX, cardY, cardW, cardH);
+            } catch {}
+            ctx.restore();
+            ctx.strokeStyle = "rgba(243, 210, 122, 0.45)";
+            ctx.lineWidth = Math.max(2, Math.round(unit * 0.005));
+            drawRoundedRect(ctx, cardX, cardY, cardW, cardH, Math.round(unit * 0.03));
+            ctx.stroke();
+        }
+
+        // Optional same-origin leader portrait from the home screen.
+        const portraitImg = menuRoot.querySelector(
+            ".sow-menu__topbar img, .sow-hero-portrait img, img[src*='leader'], img[src*='portrait']",
+        );
+        const emblemR = Math.round(unit * 0.13);
+        const emblemCx = Math.round(w * 0.5);
+        const emblemCy = Math.round(h * 0.23);
+        if (isSameOriginImage(portraitImg)) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(emblemCx, emblemCy, emblemR, 0, Math.PI * 2);
+            ctx.closePath();
+            ctx.clip();
+            try {
+                ctx.drawImage(portraitImg, emblemCx - emblemR, emblemCy - emblemR, emblemR * 2, emblemR * 2);
+            } catch {}
+            ctx.restore();
+            ctx.strokeStyle = "#f3d27a";
+            ctx.lineWidth = Math.max(3, Math.round(unit * 0.008));
+            ctx.beginPath();
+            ctx.arc(emblemCx, emblemCy, emblemR, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        // Brand header.
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#f3d27a";
+        ctx.font = "700 " + Math.round(unit * 0.075) + "px Georgia, serif";
+        ctx.fillText("SHACKLES OF WAR", w * 0.5, h * 0.09, w * 0.88);
+
+        // Player display name if present in the home topbar.
+        const nameEl = menuRoot.querySelector("[data-role='display-name']");
+        const playerName = nameEl && nameEl.textContent ? nameEl.textContent.trim() : "";
+        if (playerName) {
+            ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+            ctx.font = "600 " + Math.round(unit * 0.042) + "px system-ui, sans-serif";
+            ctx.fillText(playerName, w * 0.5, emblemCy + emblemR + Math.round(unit * 0.065), w * 0.84);
+        }
+
+        // Primary Home CTA pill.
+        const ctaEl =
+            menuRoot.querySelector("[data-command='join_matchmaking']") ||
+            menuRoot.querySelector("[data-command='join_lobby']") ||
+            menuRoot.querySelector("[data-command='open_campaign']");
+        const ctaLabel =
+            (ctaEl && ctaEl.textContent ? ctaEl.textContent.replace(/s+/g, " ").trim() : "") || "PLAY BATTLE";
+        const btnW = Math.round(w * 0.72);
+        const btnH = Math.round(Math.max(44, unit * 0.12));
+        const btnX = Math.round((w - btnW) / 2);
+        const btnY = Math.round(h * 0.81);
+        const btnGrad = ctx.createLinearGradient(btnX, btnY, btnX, btnY + btnH);
+        btnGrad.addColorStop(0, "#f5cf6b");
+        btnGrad.addColorStop(1, "#c88a24");
+        ctx.fillStyle = btnGrad;
+        drawRoundedRect(ctx, btnX, btnY, btnW, btnH, Math.round(btnH * 0.28));
+        ctx.fill();
+        ctx.fillStyle = "#161108";
+        ctx.font = "700 " + Math.round(unit * 0.046) + "px system-ui, sans-serif";
+        ctx.fillText(ctaLabel.slice(0, 28), w * 0.5, btnY + btnH * 0.52, btnW * 0.88);
+
+        // Outer frame border.
+        ctx.strokeStyle = "rgba(243, 210, 122, 0.28)";
+        ctx.lineWidth = Math.max(2, Math.round(unit * 0.005));
+        ctx.strokeRect(Math.round(unit * 0.025), Math.round(unit * 0.025), w - Math.round(unit * 0.05), h - Math.round(unit * 0.05));
+
+        return out;
+    }
+
     async function captureScreenshot() {
         try {
-            const canvas = (await captureGameFrame()) || (await splashArt());
-            return canvas ? toPng(canvas) : null;
+            const frame = await captureGameFrame();
+            if (frame) return toPng(frame);
+            const menuRoot = visibleMenuRoot();
+            if (menuRoot) {
+                const homeCanvas = await composeHomeScreenshot(menuRoot);
+                if (homeCanvas) return toPng(homeCanvas);
+            }
+            const splash = await splashArt();
+            return splash ? toPng(splash) : null;
         } catch (error) {
             console.warn("Jest screenshot failed:", error);
             return null;
         }
     }
+
+    window.SOW_portalCaptureScreenshot = captureScreenshot;
 
     // Endgame card image: the map behind the result, with the banner on top.
     async function resultImage() {
