@@ -29,7 +29,6 @@ import {
 export {
     abandonExternalPurchaseAttempt,
     beginStorePurchase,
-    beginStoreRestore,
     canDismissPurchaseModal,
     completeExternalPurchase,
     currentExternalPurchaseAttempt,
@@ -129,6 +128,21 @@ export function renderSettings() {
         "<svg class='sow-menu__settings-sec-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'/><path d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'/></svg>";
     const musicSvg =
         "<svg class='sow-menu__settings-row-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><polygon points='11 5 6 9 2 9 2 15 6 15 11 19 11 5'/><path d='M15.54 8.46a5 5 0 0 1 0 7.07'/><path d='M19.07 4.93a10 10 0 0 1 0 14.14'/></svg>";
+    const links = window.SOW_PORTAL_LINKS;
+    const sourceLinks = links
+        ? ""
+        : "<button class='sow-menu__settings-link sow-menu__source-link' type='button' data-command='poki_source'>" +
+          esc(SOW_t("menu.source_code")) +
+          "</button>" +
+          "<button class='sow-menu__settings-link sow-menu__license-link' type='button' data-command='poki_license'>" +
+          esc(SOW_t("menu.license")) +
+          "</button>";
+    const privacyLink =
+        links === "none"
+            ? ""
+            : "<button class='sow-menu__settings-link' type='button' data-command='poki_privacy'>" +
+              esc(SOW_t("menu.privacy")) +
+              "</button>";
     const accountControl =
         "<div class='sow-menu__settings-account is-guest'><span class='sow-menu__account-dot' aria-hidden='true'></span><strong class='sow-menu__account-value'>" +
         esc(SOW_t("menu.anonymous")) +
@@ -190,17 +204,8 @@ export function renderSettings() {
         "</span></h3><nav class='sow-menu__settings-links' aria-label='" +
         esc(SOW_t("menu.game_links")) +
         "'>" +
-        "<button class='sow-menu__settings-link sow-menu__source-link' type='button' data-command='poki_source'>" +
-        esc(SOW_t("menu.source_code")) +
-        "</button>" +
-        "<button class='sow-menu__settings-link sow-menu__license-link' type='button' data-command='poki_license'>" +
-        esc(SOW_t("menu.license")) +
-        "</button>" +
-        renderSettingsPrivacySection(
-            "<button class='sow-menu__settings-link' type='button' data-command='poki_privacy'>" +
-                esc(SOW_t("menu.privacy")) +
-                "</button>",
-        ) +
+        sourceLinks +
+        renderSettingsPrivacySection(privacyLink) +
         "</nav></section>" +
         "</div>" +
         "</div>" +

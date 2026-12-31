@@ -1943,7 +1943,7 @@
   }
   #sow-menu .sow-menu__topbar {
     --sow-topbar-avatar: 38px;
-    --sow-topbar-name-size: 15px;
+    --sow-topbar-name-size: 17.5px;
     --sow-topbar-meter-height: 6px;
     --sow-topbar-meter-max-width: 158px;
     --sow-topbar-meter-radius: 999px;
@@ -1988,7 +1988,7 @@
 @media (max-width: 399px) {
   #sow-menu .sow-menu__topbar {
     --sow-topbar-avatar: 34px;
-    --sow-topbar-name-size: 14px;
+    --sow-topbar-name-size: 16px;
     --sow-topbar-pill-height: 32px;
     --sow-topbar-pill-icon: 17px;
     --sow-topbar-pill-text: 12.5px;
@@ -2005,7 +2005,7 @@
 @media (max-width: 359px) {
   #sow-menu .sow-menu__topbar {
     --sow-topbar-avatar: 32px;
-    --sow-topbar-name-size: 13.5px;
+    --sow-topbar-name-size: 15px;
     --sow-topbar-meter-height: 5px;
     --sow-topbar-meter-text: 9.5px;
     --sow-topbar-pill-height: 30px;
@@ -2033,7 +2033,7 @@
   }
   #sow-menu .sow-menu__topbar {
     --sow-topbar-avatar: 36px;
-    --sow-topbar-name-size: 14.5px;
+    --sow-topbar-name-size: 16.5px;
     --sow-topbar-meter-height: 6px;
     --sow-topbar-meter-max-width: 176px;
     --sow-topbar-meter-radius: 999px;

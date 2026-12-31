@@ -141,7 +141,7 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
         hostNudgeFired = false,
         lastHostStepId: string | null = null,
         // The pose last shown, kept across story gaps and dialogs, and the line it was picked for.
-        shownPose = { cue: "", line: "", sprite: "" },
+        shownPose = { cue: "", line: "", sprite: "", modal: false, changedAt: 0 },
         poseTurn = 0,
         lastCalloutText = "",
         lastHostSprite: string | null = null,
@@ -575,20 +575,37 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
     // Plain talking poses for a line that names none. The strong ones (shocked, oops, shrug,
     // celebrate) appear only when a step or a line asks for them.
     const LINE_POSES = ["scheming", "presenting", "pose", "pointing", "thinking"].map((pose) => "six_sky_" + pose);
+    const EXPRESSIVE_POSES = new Set(["six_sky_celebrate", "six_sky_shocked", "six_sky_oops"]);
     const POSE_IDLE: Record<string, string> = { six_sky_pointing: "point_bob", six_sky_celebrate: "cheer" };
+    const MIN_POSE_HOLD_MS = 1100;
     // Every new line gets a pose different from the one on screen: the pose asked for on a new cue,
     // then the talking poses in turn. A line that only changes its numbers is still the same line.
-    function poseForLine(cue: string, asked: string, text: string): string {
+    function poseForLine(cue: string, asked: string, text: string, modal: boolean, now: number): string {
         const line = text.replace(/\p{N}[\p{N}.,\s]*[kmb]?/giu, "");
         const newCue = shownPose.cue !== cue;
-        if (!newCue && (!line || shownPose.line === line)) return shownPose.sprite;
+        const modalChanged = shownPose.modal !== modal;
+        const expressiveAsk = EXPRESSIVE_POSES.has(asked) && asked !== shownPose.sprite;
+        if (!newCue && !modalChanged && !expressiveAsk && (!line || shownPose.line === line)) return shownPose.sprite;
+        // Keep routine talking poses steady for a minimum dwell window so rapid updates
+        // never cause Six Sky to double-swap sprites in under a second.
+        if (shownPose.sprite && !modalChanged && !expressiveAsk && now - shownPose.changedAt < MIN_POSE_HOLD_MS) {
+            shownPose = { ...shownPose, cue, line: line || shownPose.line };
+            return shownPose.sprite;
+        }
         let sprite = asked;
         // The first words of a cue belong to the pose it already has.
-        if (!newCue && !shownPose.line) sprite = shownPose.sprite;
+        if (!newCue && !shownPose.line && !modalChanged && !expressiveAsk) sprite = shownPose.sprite;
+        else if (expressiveAsk) sprite = asked;
         else if (!newCue || asked === shownPose.sprite)
             do sprite = LINE_POSES[poseTurn++ % LINE_POSES.length];
             while (sprite === shownPose.sprite);
-        shownPose = { cue, line, sprite };
+        shownPose = {
+            cue,
+            line,
+            sprite,
+            modal,
+            changedAt: sprite === shownPose.sprite ? shownPose.changedAt : now,
+        };
         return sprite;
     }
     // She leaves before a new pose or before the story hides, the same way her bubble does.
@@ -663,6 +680,7 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
         hostNudgeFired = false;
         lastHostStepId = null;
         lastHostSprite = null;
+        shownPose = { cue: "", line: "", sprite: "", modal: false, changedAt: 0 };
         hostPosePendingName = "";
         hostPoseRequestId++;
         hostPoke.hidden = true;
@@ -1314,8 +1332,19 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
             : loanActive
               ? goldLoanText
               : context.hostCalloutOverride || context.hintOverride || t(calloutKey, context.hintValues);
+        const firstAppearance = lastHostStepId === null;
+        const onScreen = hostBubbleState.visible && (!stepChanged || hostBubbleState.text === calloutText);
+        const bubbleWouldShow =
+            Boolean(calloutText) &&
+            (onScreen || loanActive || (!context.deferAction && !context.recovering));
         const asked = String(context.hostSpriteOverride || hostConfig.sprite);
-        const hostSpriteName = poseForLine(step.id + "|" + asked, asked, calloutText);
+        const now = Date.now();
+        const celebratingHere = hostCelebrateActive && !stepChanged && !modal;
+        const hostSpriteName = celebratingHere
+            ? "six_sky_celebrate"
+            : !modal && !bubbleWouldShow && !firstAppearance && shownPose.sprite
+              ? shownPose.sprite
+              : poseForLine(step.id, asked, calloutText, modal, now);
         // The idle follows the art actually shown.
         const hostIdleName =
             hostSpriteName === asked && (context.hostIdleOverride || asked === hostConfig.sprite)
@@ -1323,7 +1352,6 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
                 : POSE_IDLE[hostSpriteName] || "breathe";
         const spriteSrc = options.asset("campaign/sprites/" + hostSpriteName + ".webp");
         const spriteChanged = lastHostSprite !== hostSpriteName;
-        const firstAppearance = lastHostStepId === null;
         root.classList.add("has-host");
         stage.hidden = false;
 
@@ -1398,15 +1426,12 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
                     : 0;
             // The hand and camera may delay a line's entrance, never take down one already on screen:
             // hiding it there replays her pop on every camera correction.
-            const onScreen = hostBubbleState.visible && (!stepChanged || hostBubbleState.text === calloutText);
             updateBubble({
                 bubble: hostCallout,
                 textEl: hostCalloutText,
                 state: hostBubbleState,
                 text: calloutText,
-                visible:
-                    Boolean(calloutText) &&
-                    (onScreen || loanActive || (!context.deferAction && !context.recovering)),
+                visible: bubbleWouldShow,
                 mode: "words",
                 reducedMotion,
                 delay: bubbleDelay,
@@ -1487,6 +1512,7 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
         }
 
         if (!stepChanged && !spriteChanged) return true;
+        if (celebratingHere) return true;
         lastHostSprite = hostSpriteName;
         if (hostSwapAnimation) {
             hostSwapAnimation.cancel();

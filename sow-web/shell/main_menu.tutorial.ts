@@ -1,5 +1,9 @@
 import { noteGuidedScroll } from "./campaign/guide-scroll.ts";
-import { fillAvatarMarkup, setAvatarImage } from "./avatar-presentation.ts";
+import {
+    fillAvatarMarkup,
+    setAvatarBackgroundPlaceholder,
+    setAvatarImage,
+} from "./avatar-presentation.ts";
 import { closeLayer, openLayer } from "./layer-motion.ts";
 import { advanceFrame, guideSubject, newFrame, type GuideFrame } from "./campaign/guide-camera.ts";
 import { BUILDING_PICK_TARGETS, campaignBaseExpressions, guidePolicy } from "./campaign/rules.ts";
@@ -632,8 +636,7 @@ interface TutorialRuntime {
         backdrop.appendChild(panel);
 
         let draftClosed = false;
-        let prewarmSent = false;
-        let prewarmData: LoadedTutorialEpisode | null = null;
+        let offerSeq = 0;
         let selectedSlug: string | null = null;
         const prefersReducedMotion = () =>
             Boolean(
@@ -728,8 +731,6 @@ interface TutorialRuntime {
             if (draftClosed) return;
             if (fromBoot) {
                 if (!send("cancel_intro_draft")) return;
-            } else if (prewarmSent) {
-                send("cancel_intro_draft");
             }
             playUiCue(AudioCue.UiModalClose, 0, 0.35);
             closeDraft();
@@ -746,57 +747,6 @@ interface TutorialRuntime {
             });
         };
         const startWithHero = (hero: MenuLeader) => {
-            if (prewarmSent && prewarmData) {
-                const chosenDefinition: CampaignDefinition = {
-                    ...prewarmData.definition,
-                    settings: {
-                        ...(prewarmData.definition.settings || {}),
-                        player_leader: hero.slug,
-                    },
-                };
-                clearTutorialCameraMove();
-                menuGuide.pause();
-                runtime.priorChoices = Object.create(null);
-                runtime.lastUnlockCommand = null;
-                runtime.dialogueResourceKey = null;
-                runtime.dialogueGoldSnapshot = null;
-                runtime.generation++;
-                runtime.starting = null;
-                runtime.failedEpisode = null;
-                runtime.episodeId = episodeId;
-                runtime.roster = prewarmData.roster;
-                runtime.definition = chosenDefinition;
-                runtime.machine = null;
-                runtime.active = false;
-                runtime.uiCounts = Object.create(null);
-                runtime.councilConfigured = false;
-                runtime.uiPaused = null;
-                runtime.cameraOnly = null;
-                runtime.pausedAction = null;
-                runtime.observingAfterDefeat = false;
-                runtime.hoverEvents = 0;
-                runtime.cameraStepId = null;
-                clearCameraFocusRetry();
-                runtime.cameraCues = [];
-                runtime.hoveredEntityId = null;
-                runtime.hoverStepId = null;
-                runtime.hoverStepRecorded = false;
-                runtime.markerId = undefined;
-                runtime.markerAction = undefined;
-                runtime.glowBuildingId = undefined;
-                runtime.completionSent = false;
-                runtime.analyticsStepId = null;
-                runtime.analyticsStartedStepIds = new Set();
-                runtime.analyticsCompletedStepIds = new Set();
-                runtime.rewardedCues.clear();
-                runtime.lastActionStepId = null;
-                runtime.lastNukeGoldTopUpAt = 0;
-                runtime.resolvedReactions = new Set();
-                if (fromBoot) runtime.bootEpisode = episodeId;
-                if (!send("commit_intro_draft_hero", { episode_id: episodeId, player_leader: hero.slug }))
-                    showError("Campaign could not reach the game.", episodeId);
-                return;
-            }
             startEpisode(episodeId, fromBoot, hero.slug, preparedEpisode);
         };
         const syncSelectionUi = () => {
@@ -889,7 +839,9 @@ interface TutorialRuntime {
                 }
             }
         };
-        const renderOffer = () => {
+        const renderOffer = (): Promise<void> => {
+            const seq = ++offerSeq;
+            const imageReadyPromises: Promise<void>[] = [];
             selectedSlug = null;
             cards.classList.remove("has-selection");
             cards.replaceChildren();
@@ -901,9 +853,9 @@ interface TutorialRuntime {
                 card.dataset.rarity = hero.rarity || "common";
                 card.dataset.heroSlug = hero.slug;
                 card.style.setProperty("--draft-card-index", String(index));
-                card.style.setProperty(
-                    "--sow-hero-featured-placeholder",
-                    "url(" + JSON.stringify(asset("gameplay/avatars/" + artSlug + ".webp")) + ")",
+                setAvatarBackgroundPlaceholder(
+                    card,
+                    asset("gameplay/avatars/" + artSlug + ".webp"),
                 );
                 card.setAttribute("role", "option");
                 card.tabIndex = 0;
@@ -937,21 +889,34 @@ interface TutorialRuntime {
                 card.innerHTML = badgeMarkup + artMarkup + copyMarkup;
                 const img = card.querySelector<HTMLImageElement>("picture img");
                 if (img) {
-                    if (img.complete && img.naturalWidth > 0) {
-                        card.classList.remove("is-loading", "is-unavailable");
+                    if (img.complete) {
+                        if (img.naturalWidth > 0) {
+                            card.classList.remove("is-loading", "is-unavailable");
+                        } else {
+                            card.classList.remove("is-loading");
+                            card.classList.add("is-unavailable");
+                        }
                     } else {
-                        img.addEventListener(
-                            "load",
-                            () => card.classList.remove("is-loading", "is-unavailable"),
-                            { once: true },
-                        );
-                        img.addEventListener(
-                            "error",
-                            () => {
-                                card.classList.remove("is-loading");
-                                card.classList.add("is-unavailable");
-                            },
-                            { once: true },
+                        imageReadyPromises.push(
+                            new Promise<void>((resolve) => {
+                                img.addEventListener(
+                                    "load",
+                                    () => {
+                                        card.classList.remove("is-loading", "is-unavailable");
+                                        resolve();
+                                    },
+                                    { once: true },
+                                );
+                                img.addEventListener(
+                                    "error",
+                                    () => {
+                                        card.classList.remove("is-loading");
+                                        card.classList.add("is-unavailable");
+                                        resolve();
+                                    },
+                                    { once: true },
+                                );
+                            }),
                         );
                     }
                 }
@@ -970,8 +935,28 @@ interface TutorialRuntime {
             });
             fillAvatarMarkup(cards);
             updateReroll();
-            // The cards show the opposite orientation, so the loader art is a separate download.
-            window.SOW_warmLeaderArt(currentOffer.map(leaderArtSlug));
+            const imagesReady = imageReadyPromises.length
+                ? Promise.race([
+                      Promise.all(imageReadyPromises).then(() => undefined),
+                      new Promise<void>((resolve) => window.setTimeout(resolve, 750)),
+                  ])
+                : Promise.resolve();
+            return imagesReady
+                .then(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            if (typeof window.requestAnimationFrame === "function") {
+                                window.requestAnimationFrame(() => resolve());
+                            } else {
+                                window.setTimeout(resolve, 0);
+                            }
+                        }),
+                )
+                .then(() => {
+                    if (seq !== offerSeq || draftClosed || heroDraftModal !== backdrop) return;
+                    // The cards show the opposite orientation, so warm loader backdrops only after paint.
+                    window.SOW_warmLeaderArt(currentOffer.map(leaderArtSlug));
+                });
         };
         reroll.addEventListener("click", () => {
             if (draftClosed || rerollUsed) return;
@@ -982,7 +967,7 @@ interface TutorialRuntime {
             rerollUsed = true;
             playUiCue(AudioCue.UiCelebrationFly, 0, 0.5);
             cards.classList.add("is-redealt");
-            renderOffer();
+            void renderOffer();
             panel.focus({ preventScroll: true });
         });
         cancel.addEventListener("click", cancelDraft);
@@ -992,28 +977,14 @@ interface TutorialRuntime {
         document.addEventListener("keydown", onDraftKeyDown);
         heroDraftModal = backdrop;
         document.body.appendChild(draft);
-        renderOffer();
-        // Prewarm the intro episode (map, engine, GPU pipelines) immediately while
-        // the player reads cards; committing their choice swaps player_leader in <1ms.
-        const preparedEpisode = loadEpisode(episodeId)
-            .then((data) => {
-                if (!draftClosed && heroDraftModal === backdrop && data) {
-                    prewarmData = data;
-                    if (
-                        send("prewarm_intro_episode", {
-                            episode_id: episodeId,
-                            roster: data.roster,
-                            match: data.definition.settings,
-                        })
-                    ) {
-                        prewarmSent = true;
-                    }
-                }
-                return data;
-            })
-            .catch(() => null);
-        if (!fromBoot) send("prefetch_world_map");
-        void window.SOW_loadTextAtlases?.();
+        const offerPainted = renderOffer();
+        // Prefetch episode JSON immediately without invoking heavy WASM/GPU init while cards load.
+        const preparedEpisode = loadEpisode(episodeId).catch(() => null);
+        void offerPainted.then(() => {
+            if (draftClosed || heroDraftModal !== backdrop) return;
+            if (!fromBoot) send("prefetch_world_map");
+            void window.SOW_loadTextAtlases?.();
+        });
         playUiCue(AudioCue.UiModalOpen, 0, 0.35);
         panel.focus({ preventScroll: true });
     }

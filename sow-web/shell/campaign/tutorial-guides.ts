@@ -531,7 +531,7 @@ export function createTutorialGuides(dependencies: TutorialGuideDependencies) {
                                 width: 84,
                                 height: 84,
                                 cameraTracked: true,
-                                dimOutside: false,
+                                dimOutside: true,
                                 gesture: "drag",
                                 cityStage: "drag",
                                 instruction: hasText("tutorial.campaign_deploy_ffa_city_drag_label")

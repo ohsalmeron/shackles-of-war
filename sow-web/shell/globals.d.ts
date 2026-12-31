@@ -187,6 +187,8 @@ declare global {
         };
         SOW_BOOT_UI_BASE: string;
         SOW_PORTAL: string;
+        /** External links the portal allows; unset means all. */
+        SOW_PORTAL_LINKS?: "privacy" | "none";
         SOW_portalForgetProgress?: () => Promise<void>;
         SOW_SOURCE_URL: string;
         SOW_MENU_STATE: unknown;

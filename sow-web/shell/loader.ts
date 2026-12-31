@@ -17,6 +17,7 @@
         loader_leader?: unknown;
         loader_cycle_id?: unknown;
         loader_done?: boolean;
+        boot_campaign?: string | null;
         intro_draft_prewarm?: boolean;
         loader_progress?: unknown;
         map_download_error?: boolean;
@@ -745,7 +746,8 @@
             if (state.intro_draft_prewarm === true) reportProgress(state);
             return;
         }
-        if (state.intro_draft_prewarm === true) {
+        const draftHoldingBoot = Boolean(state.boot_campaign) && state.loader_job === "Boot";
+        if (state.intro_draft_prewarm === true || draftHoldingBoot) {
             latestLoaderState = state;
             // A new cycle can interrupt the previous fade after loaderVisible
             // was cleared but before the element was actually hidden.
@@ -845,7 +847,7 @@
             return await createImageBitmap(src, {
                 resizeWidth: width,
                 resizeHeight: height,
-                resizeQuality: "high",
+                resizeQuality: "medium",
                 premultiplyAlpha: "none",
                 colorSpaceConversion: "none",
             });

@@ -2190,7 +2190,7 @@
         "target": "target_action",
         "gesture": "tap"
       },
-      "hold_after_complete_ms": 1500,
+      "hold_after_complete_ms": 900,
       "next": "br_city_lv3",
       "objective": "diplomacy",
       "focus": "diplomacy"
@@ -4848,6 +4848,11 @@
       "pause_game": true,
       "title_key": "tutorial.campaign_deploy_ffa_era3_intro_title",
       "body_key": "tutorial.campaign_deploy_ffa_era3_intro_body",
+      "camera": {
+        "shot": "link",
+        "to": "player",
+        "seconds": 1.2
+      },
       "host": {
         "sprite": "six_sky_presenting",
         "enter": "slide_left",
@@ -5966,7 +5971,7 @@
         "target": "target_action",
         "gesture": "tap"
       },
-      "hold_after_complete_ms": 1500,
+      "hold_after_complete_ms": 900,
       "next": "br_city_lv3",
       "objective": "diplomacy",
       "focus": "diplomacy"

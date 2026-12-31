@@ -384,6 +384,24 @@ export function avatarBackgroundCss(source: string): string {
     );
 }
 
+/** Keeps a blurred hero placeholder on a packed atlas cell instead of requesting its loose portrait. */
+export function setAvatarBackgroundPlaceholder(element: HTMLElement, source: string): void {
+    element.dataset.avatarBackgroundPlaceholder = source;
+    if (!avatarAtlasCell(source)) {
+        element.style.setProperty("--sow-hero-featured-placeholder", "url(" + JSON.stringify(source) + ")");
+        return;
+    }
+    void loadAvatarImage(source)
+        .then((portrait) => {
+            if (element.dataset.avatarBackgroundPlaceholder !== source) return;
+            element.style.setProperty(
+                "--sow-hero-featured-placeholder",
+                "url(" + JSON.stringify(portrait.src) + ")",
+            );
+        })
+        .catch(() => undefined);
+}
+
 /** Paints the portrait at `source` as the background of `element`. */
 export function setAvatarBackground(element: HTMLElement, source: string): void {
     const cell = avatarAtlasCell(source);

@@ -143,6 +143,7 @@ export function create(
     let currentTimeMs = readClock(),
         waitUntilMs: number | null = null,
         waitKind: "before" | "hold" | null = null,
+        satisfiedOnEnter = false,
         reactionTimerStartedAtMs: number | null = null,
         exchange: Exchange | null = null,
         backgroundEmotes = new Map<string, BackgroundEmoteSequence>(),
@@ -165,6 +166,7 @@ export function create(
     function enter(key: string, resuming = false) {
         if (!byId.has(key)) throw new Error("Unknown campaign destination: " + key);
         resumedStepId = resuming ? key : null;
+        satisfiedOnEnter = false;
         if (exchange) clearExchange();
         state.id = key;
         state.line = 0;
@@ -177,6 +179,11 @@ export function create(
         waitKind = waitUntilMs !== null ? "before" : null;
         reactionTimerStartedAtMs = currentTimeMs;
         const step = byId.get(key)!;
+        if (["objective", "guide"].includes(step.type)) {
+            const initialProgress = progress();
+            if (initialProgress.target > 0 && initialProgress.current >= initialProgress.target)
+                satisfiedOnEnter = true;
+        }
         if (boatTargetStepIds.has(key)) bindBoatTarget(step);
         if (step.camera && !resuming)
             emitCameraCue({
@@ -318,6 +325,7 @@ export function create(
     function resumeInterrupted(key: string) {
         const saved = interruptResume.get(key);
         interruptResume.delete(key);
+        satisfiedOnEnter = false;
         enter(key, true);
         if (saved) {
             state.line = saved.line;
@@ -1648,7 +1656,7 @@ export function create(
             if (unavailable && step.trigger?.required) break;
             if (result!.current < result!.target && !unavailable) break;
             const holdMs = step.hold_after_complete_ms;
-            if (!unavailable && typeof holdMs === "number" && Number.isSafeInteger(holdMs) && holdMs > 0) {
+            if (!unavailable && !satisfiedOnEnter && typeof holdMs === "number" && Number.isSafeInteger(holdMs) && holdMs > 0) {
                 if (waitUntilMs === null) {
                     waitUntilMs = currentTimeMs + holdMs;
                     waitKind = "hold";
@@ -1676,6 +1684,7 @@ export function create(
     }
     function jump(key: string, nextFacts?: CampaignRecord, priorChoices?: CampaignRecord) {
         activeReaction = null;
+        satisfiedOnEnter = false;
         if (nextFacts) facts = copy(nextFacts);
         Object.entries(object(priorChoices) ? priorChoices : {}).forEach(([decisionId, answerId]) => {
             const decision = byId.get(decisionId);

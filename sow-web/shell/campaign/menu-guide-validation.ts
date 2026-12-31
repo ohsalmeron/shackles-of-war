@@ -19,6 +19,8 @@ export function validateMenuGuides(definition: CampaignDefinition): CampaignVali
         "custom_entry",
         "store_entry",
         "skins_entry",
+        "color_first",
+        "color_second",
     ];
     if (!object(definition) || definition.version !== 1 || definition.episode_id !== "menu") {
         issue(null, "version", "Menu guides must use version 1 and episode_id menu.");

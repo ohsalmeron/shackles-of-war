@@ -71,7 +71,7 @@
     if (typeof window.SOW_isAndroidTwa === "function" && window.SOW_isAndroidTwa()) return true;
     const query = new URLSearchParams(window.location.search);
     return (
-      document.referrer.startsWith("android-app://com.shacklesofwar") ||
+      document.referrer.startsWith("android-app://com.shadowsofwar") ||
       (query.get("sow_platform") === "android" && /Android/i.test(navigator.userAgent))
     );
   };

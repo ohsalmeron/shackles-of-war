@@ -162,7 +162,7 @@ html[dir="rtl"] #sow-menu :where(input, button, [role="button"], [role="option"]
 /* One header surface contains the HUD-style identity plate, balances and settings. */
 .sow-menu__topbar {
   --sow-topbar-avatar: 42px;
-  --sow-topbar-name-size: 16px;
+  --sow-topbar-name-size: 19px;
   --sow-topbar-meter-height: 8px;
   --sow-topbar-meter-max-width: 204px;
   --sow-topbar-meter-radius: 999px;
@@ -238,7 +238,7 @@ html[data-sow-skin][dir="rtl"] :where(.sow-heroes__featured-copy, .sow-campaign_
   grid-template-rows: auto auto;
   align-content: center;
   align-items: center;
-  gap: 4px 10px;
+  gap: 3px 10px;
   flex: 1 1 0;
   min-width: 0;
   padding: 0;
@@ -4823,7 +4823,7 @@ html[dir="rtl"] .sow-match-goals-toast__timer i {
 }
 #sow-menu .sow-guide-name-done {
   position: fixed;
-  z-index: 5;
+  z-index: 20;
   width: max-content;
   min-width: 108px;
   min-height: 44px;

@@ -422,6 +422,10 @@ export const UI_TARGETS: Record<string, string> = {
     menu_lobby: '#sow-menu [data-lobby-list="home"] [data-lobby-kind="Matchmaking"][data-command="join_lobby"]:not(.is-leaving):not([data-lobby-vacancy]):not([aria-disabled="true"])',
     menu_available_hero: '#sow-menu [data-screen-panel="heroes"] [data-command="preview_leader"]:not(.is-selected):not(.is-locked)',
     menu_equip_rabbit: '#sow-menu [data-menu-overlay="skin-picker"] [data-command="equip_skin"][data-skin-id="moon_rabbit"]',
+    menu_color_hero: '#sow-menu [data-screen-panel="heroes"] [data-command="preview_leader"]',
+    menu_hero_color: '#sow-menu [data-hero-colors] [data-command="open_hero_look"]',
+    menu_look_color: '#sow-menu [data-menu-overlay="skin-preview"] [data-command="view_hero_color"]',
+    menu_equip_color: '#sow-menu [data-menu-overlay="skin-preview"] [data-command="equip_hero_look"]',
     menu_claim_intro: '#sow-menu [data-command="claim_mission"][data-mission-id="onboarding_1_tutorial"]',
     menu_claim_rabbit: '#sow-menu [data-command="claim_mission"][data-mission-id="onboarding_0_moon_rabbit"]',
     menu_onboarding_tab: '#sow-menu [data-missions-tab="onboarding"]',
@@ -557,6 +561,7 @@ export const MENU_GUIDE_OUTCOMES: Record<string, CampaignRecord> = Object.freeze
     create_ready: Object.freeze({ control: "menu_create", kind: "screen", screen: "create" }),
     store_ready: Object.freeze({ control: "menu_store", kind: "screen", screen: "store" }),
     skins_ready: Object.freeze({ control: "menu_skins", kind: "counter" }),
+    color_ready: Object.freeze({ control: "menu_hero_color", kind: "counter" }),
 });
 
 export function zoomInputMode(info: CampaignRecord = {}): "pinch" | "trackpad" | "wheel" {

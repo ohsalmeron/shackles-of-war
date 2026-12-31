@@ -703,7 +703,6 @@ export function renderAuthModal() {
 export {
     abandonExternalPurchaseAttempt,
     beginStorePurchase,
-    beginStoreRestore,
     canDismissPurchaseModal,
     completeExternalPurchase,
     currentExternalPurchaseAttempt,

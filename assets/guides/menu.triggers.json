@@ -51,6 +51,20 @@
         "skins_picker",
         "skins_picker_complete"
       ]
+    },
+    "color_first": {
+      "entry": "color_first",
+      "step_ids": [
+        "color_first",
+        "color_first_complete"
+      ]
+    },
+    "color_second": {
+      "entry": "color_second",
+      "step_ids": [
+        "color_second",
+        "color_second_complete"
+      ]
     }
   },
   "strings": {
@@ -80,7 +94,11 @@
       "menu.guide.name_save.hint": "Save it and move on.",
       "menu.guide.hero_pick.hint": "Pick who leads your empire.",
       "menu.guide.battle_back.hint": "Back to battle.",
-      "menu.guide.skin_equip.hint": "Wear it. Let them stare."
+      "menu.guide.skin_equip.hint": "Wear it. Let them stare.",
+      "menu.guide.color_first.hint": "Three matches, one new color.",
+      "menu.guide.color_second.hint": "Ten matches, another color.",
+      "menu.guide.color_hero.hint": "This hero earned it.",
+      "menu.guide.color_open.hint": "All your colors live here."
     },
     "es": {
       "menu.guide.welcome_name.hint": "Que sepan quién les ganó.",
@@ -108,7 +126,11 @@
       "menu.guide.name_save.hint": "Guárdalo y seguimos.",
       "menu.guide.hero_pick.hint": "Elige quién guía tu imperio.",
       "menu.guide.battle_back.hint": "De vuelta a la batalla.",
-      "menu.guide.skin_equip.hint": "Póntela. Que te vean."
+      "menu.guide.skin_equip.hint": "Póntela. Que te vean.",
+      "menu.guide.color_first.hint": "Tres partidas, color nuevo.",
+      "menu.guide.color_second.hint": "Diez partidas, otro color.",
+      "menu.guide.color_hero.hint": "Este héroe se lo ganó.",
+      "menu.guide.color_open.hint": "Aquí están todos sus colores."
     },
     "fr": {
       "menu.guide.welcome_heroes.title": "Changez de héros",
@@ -136,7 +158,11 @@
       "menu.guide.name_save.hint": "On valide et on enchaîne.",
       "menu.guide.hero_pick.hint": "À qui tu confies ton empire ?",
       "menu.guide.battle_back.hint": "Allez, on y retourne.",
-      "menu.guide.skin_equip.hint": "Enfile ça. Fais des jaloux."
+      "menu.guide.skin_equip.hint": "Enfile ça. Fais des jaloux.",
+      "menu.guide.color_first.hint": "Trois parties, une nouvelle couleur.",
+      "menu.guide.color_second.hint": "Dix parties, encore une couleur.",
+      "menu.guide.color_hero.hint": "Ce héros l'a bien méritée.",
+      "menu.guide.color_open.hint": "Toutes ses couleurs sont ici."
     },
     "de": {
       "menu.guide.welcome_heroes.title": "Wechsle deinen Helden",
@@ -164,7 +190,11 @@
       "menu.guide.name_save.hint": "Passt? Speichern und weiter.",
       "menu.guide.hero_pick.hint": "Wer soll dein Reich anführen?",
       "menu.guide.battle_back.hint": "Ab zurück ins Getümmel.",
-      "menu.guide.skin_equip.hint": "Anziehen. Die werden Augen machen."
+      "menu.guide.skin_equip.hint": "Anziehen. Die werden Augen machen.",
+      "menu.guide.color_first.hint": "Drei Partien, neue Farbe.",
+      "menu.guide.color_second.hint": "Zehn Partien, noch eine Farbe.",
+      "menu.guide.color_hero.hint": "Dieser Held hat sie verdient.",
+      "menu.guide.color_open.hint": "Hier sind alle Farben."
     },
     "it": {
       "menu.guide.welcome_heroes.title": "Cambia eroe",
@@ -192,7 +222,11 @@
       "menu.guide.name_save.hint": "Salva e si riparte.",
       "menu.guide.hero_pick.hint": "A chi affidi l'impero?",
       "menu.guide.battle_back.hint": "Forza, si torna a combattere.",
-      "menu.guide.skin_equip.hint": "Mettila. Falli morire d'invidia."
+      "menu.guide.skin_equip.hint": "Mettila. Falli morire d'invidia.",
+      "menu.guide.color_first.hint": "Tre partite, un colore nuovo.",
+      "menu.guide.color_second.hint": "Dieci partite, un altro colore.",
+      "menu.guide.color_hero.hint": "Questo eroe se l'è guadagnato.",
+      "menu.guide.color_open.hint": "Qui trovi tutti i suoi colori."
     },
     "tr": {
       "menu.guide.welcome_heroes.title": "Kahramanını değiştir",
@@ -220,7 +254,11 @@
       "menu.guide.name_save.hint": "Kaydet, yola devam.",
       "menu.guide.hero_pick.hint": "İmparatorluğun kime emanet?",
       "menu.guide.battle_back.hint": "Haydi, savaş meydanına.",
-      "menu.guide.skin_equip.hint": "Giy de havanı at."
+      "menu.guide.skin_equip.hint": "Giy de havanı at.",
+      "menu.guide.color_first.hint": "Üç maç, yepyeni bir renk.",
+      "menu.guide.color_second.hint": "On maç, bir renk daha.",
+      "menu.guide.color_hero.hint": "Bu kahraman onu hak etti.",
+      "menu.guide.color_open.hint": "Bütün renkleri burada."
     },
     "zh-cn": {
       "menu.guide.welcome_heroes.title": "切换你的英雄",
@@ -248,7 +286,11 @@
       "menu.guide.name_save.hint": "保存好，咱们继续。",
       "menu.guide.hero_pick.hint": "江山交给谁来打？",
       "menu.guide.battle_back.hint": "走，回去接着打。",
-      "menu.guide.skin_equip.hint": "穿上，亮瞎他们。"
+      "menu.guide.skin_equip.hint": "穿上，亮瞎他们。",
+      "menu.guide.color_first.hint": "打满三局，新颜色到手。",
+      "menu.guide.color_second.hint": "打满十局，又一个颜色。",
+      "menu.guide.color_hero.hint": "这是这位英雄赢来的。",
+      "menu.guide.color_open.hint": "他的颜色都在这里。"
     },
     "ja": {
       "menu.guide.welcome_heroes.title": "英雄を変更",
@@ -276,7 +318,11 @@
       "menu.guide.name_save.hint": "保存したら、次いくわよ。",
       "menu.guide.hero_pick.hint": "帝国を誰に託す？",
       "menu.guide.battle_back.hint": "さあ、もうひと暴れ。",
-      "menu.guide.skin_equip.hint": "着てみて。視線を独り占めよ。"
+      "menu.guide.skin_equip.hint": "着てみて。視線を独り占めよ。",
+      "menu.guide.color_first.hint": "3戦で新しい色をゲット。",
+      "menu.guide.color_second.hint": "10戦でもう1色ゲット。",
+      "menu.guide.color_hero.hint": "この英雄が勝ち取った色よ。",
+      "menu.guide.color_open.hint": "色は全部ここにあるわ。"
     },
     "ko": {
       "menu.guide.welcome_heroes.title": "영웅 변경",
@@ -304,7 +350,11 @@
       "menu.guide.name_save.hint": "저장하고, 가자.",
       "menu.guide.hero_pick.hint": "제국을 누구한테 맡길래?",
       "menu.guide.battle_back.hint": "자, 다시 한판 붙자.",
-      "menu.guide.skin_equip.hint": "입어 봐. 다들 부러워할걸."
+      "menu.guide.skin_equip.hint": "입어 봐. 다들 부러워할걸.",
+      "menu.guide.color_first.hint": "세 판 만에 새 색상 획득.",
+      "menu.guide.color_second.hint": "열 판 채우고 색상 하나 더.",
+      "menu.guide.color_hero.hint": "이 영웅이 따낸 거야.",
+      "menu.guide.color_open.hint": "색상은 전부 여기 있어."
     },
     "ar": {
       "menu.guide.welcome_heroes.title": "غيّر بطلك",
@@ -332,7 +382,11 @@
       "menu.guide.name_save.hint": "احفظه ويلا نكمل.",
       "menu.guide.hero_pick.hint": "لمن تسلّم إمبراطوريتك؟",
       "menu.guide.battle_back.hint": "يلا، نرجع للمعركة.",
-      "menu.guide.skin_equip.hint": "البسه واخطف الأنظار."
+      "menu.guide.skin_equip.hint": "البسه واخطف الأنظار.",
+      "menu.guide.color_first.hint": "ثلاث مباريات ولون جديد.",
+      "menu.guide.color_second.hint": "عشر مباريات ولون آخر.",
+      "menu.guide.color_hero.hint": "هذا البطل استحقه.",
+      "menu.guide.color_open.hint": "كل ألوانه هنا."
     },
     "ru": {
       "menu.guide.welcome_heroes.title": "Смени героя",
@@ -360,7 +414,11 @@
       "menu.guide.name_save.hint": "Сохраняй, и погнали.",
       "menu.guide.hero_pick.hint": "Кому доверишь империю?",
       "menu.guide.battle_back.hint": "Всё, снова в бой.",
-      "menu.guide.skin_equip.hint": "Надевай. Пусть завидуют."
+      "menu.guide.skin_equip.hint": "Надевай. Пусть завидуют.",
+      "menu.guide.color_first.hint": "Три боя — новый цвет.",
+      "menu.guide.color_second.hint": "Десять боёв — ещё один цвет.",
+      "menu.guide.color_hero.hint": "Этот герой его заслужил.",
+      "menu.guide.color_open.hint": "Все его цвета здесь."
     },
     "vi": {
       "menu.guide.welcome_heroes.title": "Đổi Tướng của bạn",
@@ -388,7 +446,11 @@
       "menu.guide.name_save.hint": "Lưu lại rồi đi tiếp nào.",
       "menu.guide.hero_pick.hint": "Giao đế chế cho ai đây?",
       "menu.guide.battle_back.hint": "Ra trận tiếp thôi!",
-      "menu.guide.skin_equip.hint": "Mặc vào cho họ lác mắt."
+      "menu.guide.skin_equip.hint": "Mặc vào cho họ lác mắt.",
+      "menu.guide.color_first.hint": "Ba trận, có màu mới.",
+      "menu.guide.color_second.hint": "Mười trận, thêm màu nữa.",
+      "menu.guide.color_hero.hint": "Tướng này xứng đáng có nó.",
+      "menu.guide.color_open.hint": "Mọi màu đều ở đây."
     },
     "id": {
       "menu.guide.welcome_heroes.title": "Ganti Pahlawanmu",
@@ -416,7 +478,11 @@
       "menu.guide.name_save.hint": "Simpan, terus lanjut.",
       "menu.guide.hero_pick.hint": "Kekaisaranmu dipimpin siapa?",
       "menu.guide.battle_back.hint": "Yuk, perang lagi.",
-      "menu.guide.skin_equip.hint": "Pakai. Biar pada melongo."
+      "menu.guide.skin_equip.hint": "Pakai. Biar pada melongo.",
+      "menu.guide.color_first.hint": "Tiga laga, dapat warna baru.",
+      "menu.guide.color_second.hint": "Sepuluh laga, warna baru lagi.",
+      "menu.guide.color_hero.hint": "Pahlawan ini yang dapat.",
+      "menu.guide.color_open.hint": "Semua warnanya ada di sini."
     },
     "fil": {
       "menu.guide.welcome_heroes.title": "Palitan ang iyong Bayani",
@@ -444,7 +510,11 @@
       "menu.guide.name_save.hint": "I-save na, tuloy ang laban.",
       "menu.guide.hero_pick.hint": "Sino'ng bida sa imperyo mo?",
       "menu.guide.battle_back.hint": "Tara, balik sa laban.",
-      "menu.guide.skin_equip.hint": "Isuot mo na. Maiinggit sila."
+      "menu.guide.skin_equip.hint": "Isuot mo na. Maiinggit sila.",
+      "menu.guide.color_first.hint": "Tatlong laban, bagong kulay.",
+      "menu.guide.color_second.hint": "Sampung laban, isa pang kulay.",
+      "menu.guide.color_hero.hint": "Ang bayaning ito ang nakakuha.",
+      "menu.guide.color_open.hint": "Nandito lahat ng kulay niya."
     },
     "pt-br": {
       "menu.guide.welcome_heroes.title": "Troque de Herói",
@@ -472,7 +542,11 @@
       "menu.guide.name_save.hint": "Salva aí e bora.",
       "menu.guide.hero_pick.hint": "Quem vai mandar no seu império?",
       "menu.guide.battle_back.hint": "Bora voltar pra briga.",
-      "menu.guide.skin_equip.hint": "Veste aí e arrasa."
+      "menu.guide.skin_equip.hint": "Veste aí e arrasa.",
+      "menu.guide.color_first.hint": "Três partidas, cor nova.",
+      "menu.guide.color_second.hint": "Dez partidas, mais uma cor.",
+      "menu.guide.color_hero.hint": "Este herói fez por merecer.",
+      "menu.guide.color_open.hint": "Todas as cores dele ficam aqui."
     }
   },
   "steps": [
@@ -628,6 +702,48 @@
     },
     {
       "id": "skins_picker_complete",
+      "type": "end"
+    },
+    {
+      "id": "color_first",
+      "type": "guide",
+      "hint_key": "menu.guide.color_first.hint",
+      "trigger": {
+        "type": "ui",
+        "action": "menu_hero_color",
+        "outcome": "color_ready",
+        "scope": "step"
+      },
+      "guide": {
+        "kind": "ui",
+        "target": "menu_hero_color",
+        "gesture": "tap"
+      },
+      "next": "color_first_complete"
+    },
+    {
+      "id": "color_first_complete",
+      "type": "end"
+    },
+    {
+      "id": "color_second",
+      "type": "guide",
+      "hint_key": "menu.guide.color_second.hint",
+      "trigger": {
+        "type": "ui",
+        "action": "menu_hero_color",
+        "outcome": "color_ready",
+        "scope": "step"
+      },
+      "guide": {
+        "kind": "ui",
+        "target": "menu_hero_color",
+        "gesture": "tap"
+      },
+      "next": "color_second_complete"
+    },
+    {
+      "id": "color_second_complete",
       "type": "end"
     }
   ],

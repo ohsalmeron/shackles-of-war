@@ -1,6 +1,7 @@
 // Minimal Poki runtime bridge. This file is copied to the Poki artifact as
 // sdk/store_portals.js; it intentionally contains no account, store, or
-// CrazyGames integration.
+// CrazyGames integration. The Facebook, GameDistribution, Y8 and Discord packages
+// use it too: their sdk/portal_host.js provides the same `PokiSDK` methods.
 (function () {
     "use strict";
 
@@ -97,8 +98,10 @@
     }
 
     function startGameplay() {
-        if (!gameplayReady || gameplayActive || !sdk || typeof sdk.gameplayStart !== "function") return;
+        if (!gameplayReady || gameplayActive || !sdk) return;
+        // The break before the next match depends on this, also on portals without gameplay events.
         gameplayActive = true;
+        if (typeof sdk.gameplayStart !== "function") return;
         try {
             sdk.gameplayStart();
         } catch {}
@@ -275,6 +278,7 @@
         if (sdkInitPromise) return sdkInitPromise;
         refreshPortalFlags();
         sdk = pokiSdk();
+        breakPending = !!(sdk && sdk.preroll);
         installFirstInputListener();
         if (!sdk || typeof sdk.init !== "function") {
             console.warn("Poki SDK unavailable; continuing anonymously");

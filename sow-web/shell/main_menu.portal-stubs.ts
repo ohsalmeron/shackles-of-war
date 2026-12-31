@@ -6,7 +6,6 @@ import type { MenuLeader } from "./main_menu.state.ts";
 
 export function abandonExternalPurchaseAttempt() {}
 export function beginStorePurchase() {}
-export function beginStoreRestore() {}
 export function canDismissPurchaseModal() {
     return true;
 }

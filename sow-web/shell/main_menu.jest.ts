@@ -7,7 +7,7 @@
 
 import { renderHudIcon } from "./sow-icons.ts";
 import { MenuSfx } from "./audio/index.ts";
-import { renderStorePage, type StoreTab } from "./main_menu.shop.ts";
+import { renderGemPacks, renderShopIcon, renderStorePage, type GemPack } from "./main_menu.shop.ts";
 import {
     MAIN_NAV_ITEMS,
     asset,
@@ -38,7 +38,6 @@ import {
 export {
     abandonExternalPurchaseAttempt,
     beginStorePurchase,
-    beginStoreRestore,
     completeExternalPurchase,
     currentExternalPurchaseAttempt,
     isAndroidTwa,
@@ -121,16 +120,8 @@ export function renderMainNav(active: string | null | undefined) {
     return renderMainNavMarkup(active, MAIN_NAV_ITEMS);
 }
 
-type JestGemPack = {
-    product_id: string;
-    gems: number;
-    bonus_percent: number;
-    asset_path: string;
-    price_label: string;
-};
-
 const jestShop: {
-    packs: JestGemPack[];
+    packs: GemPack[];
     loading: boolean;
     loaded: boolean;
     retryAt: number;
@@ -214,39 +205,6 @@ export function loadStoreCatalog() {
         });
 }
 
-function renderGemPacks(packs: JestGemPack[]) {
-    const numbers = new Intl.NumberFormat(window.SOW_LOCALE);
-    const cards = packs.map((pack, index) => {
-        const amount = numbers.format(pack.gems);
-        const price = pack.price_label || SOW_t("store.buy");
-        const bonus = pack.bonus_percent > 0 ? SOW_t("store.bonus_percent", { amount: pack.bonus_percent }) : "";
-        const pending = jestShop.buying === pack.product_id;
-        const label = [
-            pending ? SOW_t("store.loading_checkout") : SOW_t("store.buy"),
-            SOW_t("store.gems_count", { amount }),
-            bonus,
-            pack.price_label,
-        ].filter(Boolean).join(", ");
-        return `<article class="sow-vault__pack" style="--tier:${index}">
-            <div class="sow-vault__display" aria-hidden="true">
-                <span class="sow-vault__halo"></span>
-                <img src="${esc(asset(pack.asset_path))}" width="128" height="128" alt="">
-                <span class="sow-vault__spark"></span>
-            </div>
-            <div class="sow-vault__details">
-                <strong><img src="${esc(currencyAsset("gem"))}" alt="" width="28" height="28"><bdi>${esc(amount)}</bdi></strong>
-                ${bonus ? `<span class="sow-vault__bonus" title="${esc(bonus)}"><bdi dir="ltr">+${esc(pack.bonus_percent)}%</bdi></span>` : ""}
-            </div>
-            <button class="sow-store__buy sow-store__buy--primary" type="button"
-                data-jest-command="jest_buy_gems" data-product-id="${esc(pack.product_id)}"
-                aria-label="${esc(label)}" aria-busy="${pending}"${jestShop.buying ? " disabled" : ""}>
-                <bdi>${esc(price)}</bdi>
-            </button>
-        </article>`;
-    });
-    return `<div class="sow-vault__packs" style="--packs:${cards.length}">${cards.join("")}</div>`;
-}
-
 function renderCatalogStatus() {
     const waiting = jestShop.loading || (!jestShop.loaded && !jestShop.retryAt && window.SOW_jestStore?.available());
     if (waiting) return `<div class="sow-vault__message" role="status" aria-busy="true">${esc(SOW_t("menu.loading"))}</div>`;
@@ -256,29 +214,18 @@ function renderCatalogStatus() {
     </div>`;
 }
 
-// Small silhouettes stay distinct when the side dock leaves room only for the active label.
-const tabIcons: Record<StoreTab, string> = {
-    gems: "M3 9 7 4h10l4 5-9 11z M3 9h18 M12 20 8 9l4-5 4 5z",
-    leaders: "M4 13V9a8 8 0 0 1 16 0v4l-2 8-4-3v-5l4-2 M6 11l4 2v5l-4 3z M12 2v6",
-    skins: "M12 2 21 6v6q-1 6-9 10-8-4-9-10V6z M12 2v20 M3 6l9 7 9-7",
-};
-
-function renderShopIcon(tab: StoreTab) {
-    return `<svg class="sow-vault__icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${tabIcons[tab]}"/></svg>`;
-}
-
 function renderGems() {
     const { packs, outcome } = jestShop;
     const receipt = outcome === "granted" ? SOW_t("menu.purchase_received")
         : outcome === "error" ? SOW_t("menu.purchase_failed") : "";
     return `<div class="sow-vault">
         <div role="status" class="sow-vault__receipt${outcome === "error" ? " is-error" : ""}">${esc(receipt)}</div>
-        ${packs.length ? renderGemPacks(packs) : renderCatalogStatus()}
+        ${packs.length ? renderGemPacks(packs, "data-jest-command=\"jest_buy_gems\"", jestShop.buying) : renderCatalogStatus()}
     </div>`;
 }
 
 export function renderStore() {
-    return `<main class="sow-menu__main sow-menu__main--store sow-jest-shop" data-screen-panel="store">
+    return `<main class="sow-menu__main sow-menu__main--store sow-gem-shop" data-screen-panel="store">
         <section class="sow-menu__store-slot" data-store-slot aria-label="${esc(SOW_t("store.shop"))}">
             ${renderFeedback()}
             ${renderStorePage({ body: renderGems, icon: renderShopIcon })}
