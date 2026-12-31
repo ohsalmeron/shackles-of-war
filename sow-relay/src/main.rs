@@ -701,6 +701,8 @@ impl MatchTracker {
 /// that this worker must bind before Start is broadcast.
 #[derive(serde::Deserialize, serde::Serialize)]
 struct RegisterBody {
+    #[serde(default)]
+    release_id: Option<String>,
     lobby_id: u64,
     relay_port: u16,
     #[serde(default)]

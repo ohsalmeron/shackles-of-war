@@ -7326,6 +7326,63 @@ fn main() -> Result<()> {
         load_dotenv(&root.join(site.env_file()));
         return prod::cmd_generations();
     }
+    if args.first().is_some_and(|arg| arg == "channel") {
+        let sub = args.get(1).map(String::as_str);
+        match sub {
+            Some("list") => {
+                let site = match args.get(2).map(String::as_str) {
+                    Some("ptr") => site::Site::Ptr,
+                    Some("p" | "prod") | None => site::Site::Production,
+                    Some(other) => bail!("usage: ./sow channel list [p|ptr] (got {other})"),
+                };
+                site::select(site)?;
+                load_dotenv(&root.join(site.env_file()));
+                return prod::cmd_channel_list();
+            }
+            Some("set") => {
+                let Some(platform) = args.get(2) else {
+                    bail!("usage: ./sow channel set <platform> <package_version> [--proto-key <key>] [p|ptr]");
+                };
+                let Some(pkg_ver) = args.get(3) else {
+                    bail!("usage: ./sow channel set <platform> <package_version> [--proto-key <key>] [p|ptr]");
+                };
+                let mut proto_override: Option<String> = None;
+                let mut site = site::Site::Production;
+                let mut idx = 4;
+                while idx < args.len() {
+                    match args[idx].as_str() {
+                        "--proto-key" => {
+                            let Some(k) = args.get(idx + 1) else {
+                                bail!("--proto-key requires a value");
+                            };
+                            proto_override = Some(k.clone());
+                            idx += 2;
+                        }
+                        "ptr" => { site = site::Site::Ptr; idx += 1; }
+                        "p" | "prod" => { site = site::Site::Production; idx += 1; }
+                        other => bail!("unexpected argument to channel set: {other}"),
+                    }
+                }
+                site::select(site)?;
+                load_dotenv(&root.join(site.env_file()));
+                return prod::cmd_channel_set(&root, platform, pkg_ver, proto_override.as_deref());
+            }
+            Some("unpin") => {
+                let Some(platform) = args.get(2) else {
+                    bail!("usage: ./sow channel unpin <platform> [p|ptr]");
+                };
+                let site = match args.get(3).map(String::as_str) {
+                    Some("ptr") => site::Site::Ptr,
+                    Some("p" | "prod") | None => site::Site::Production,
+                    Some(other) => bail!("usage: ./sow channel unpin <platform> [p|ptr] (got {other})"),
+                };
+                site::select(site)?;
+                load_dotenv(&root.join(site.env_file()));
+                return prod::cmd_channel_unpin(platform);
+            }
+            _ => bail!("usage: ./sow channel <list|set|unpin> ..."),
+        }
+    }
     if args.first().is_some_and(|arg| arg == "retire") {
         let Some(id) = args.get(1) else {
             bail!("usage: ./sow retire <generation-id> [p|ptr]");
@@ -7342,6 +7399,8 @@ fn main() -> Result<()> {
     let mut cmd = String::new();
     let mut bump = false;
     let mut client_update = false;
+    let mut maintenance_drain = false;
+    let mut force_smoke_fail = false;
     let mut backend_only = None;
     let mut portals = Vec::new();
 
@@ -7350,6 +7409,8 @@ fn main() -> Result<()> {
         match args[i].as_str() {
             "-v" | "--version" => bump = true,
             "--client-update" => client_update = true,
+            "--maintenance-drain" => maintenance_drain = true,
+            "--force-smoke-fail" => force_smoke_fail = true,
             flag @ ("--server-only" | "--relay-only") => {
                 let selected = if flag == "--server-only" {
                     prod::BackendOnly::Server
@@ -7420,7 +7481,7 @@ fn main() -> Result<()> {
             // Full production deploys advance the public patch version automatically;
             // PTR is for testing and keeps .version unchanged unless -v is passed.
             let bump = bump || (site == site::Site::Production && backend_only.is_none());
-            prod::execute(&paths, bump, backend_only, client_update)
+            prod::execute(&paths, bump, backend_only, client_update, maintenance_drain, force_smoke_fail)
         }
         "a" | "android" => prod::execute_android(&paths),
         "jest" => cmd_jest(&paths),

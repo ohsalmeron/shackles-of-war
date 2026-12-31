@@ -21,6 +21,7 @@ COMMANDS:
    ptr                  Same deploy as p, for ptr.shacklesofwar.com (PTR, same IONOS host)
    upload [platform...] Upload packaged portal builds from dist/release-packages.json (no rebuild)
    generations [p|ptr]  Inspect live server generations and compatibility routing
+   channel <list|set|unpin> ... Manage /srv/sow/channels.json platform pins
    retire <id> [p|ptr]  Drain a non-active generation and run cleanup
    config p|ptr         Edit sow-dist/config/<site>.json (speed, economy, bots) and install it; new matches use it
    a, android           Build the Android AAB and publish it to Google Play alpha
@@ -443,7 +444,7 @@ case "${CMD}" in
     load_dist_env
     cmd_upload "$@"
     ;;
-  generations|retire)
+  generations|retire|channel)
     load_dist_env
     BIN="${CARGO_TARGET_DIR}/debug/sow"
     cargo build -p sow-dist

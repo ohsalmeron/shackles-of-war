@@ -15,6 +15,8 @@ const RETIRED_STORE_ENV_KEYS: &str =
 const ANDROID_PROJECT: &str = "sow-dist/deploy/android";
 const ANDROID_BUNDLE: &str = "dist/android/com.shadowsofwar.aab";
 const ANDROID_VERSION_CODE: &str = ".android-version-code";
+const MAX_LIVE_GENERATIONS: usize = 4;
+const MIN_AVAILABLE_RAM_MB: u64 = 1536;
 
 #[derive(Clone)]
 struct Config {
@@ -652,12 +654,21 @@ pub(super) fn execute(
     bump: bool,
     only: Option<BackendOnly>,
     client_update: bool,
+    maintenance_drain: bool,
+    force_smoke_fail: bool,
 ) -> Result<()> {
     // A version bump must not stick when the pipeline fails: restore the
     // pre-deploy .version so a retry starts from the version that is
     // actually deployed and published.
     let original = version(paths, false).ok();
-    let result = execute_inner(paths, bump, only, client_update);
+    let result = execute_inner(
+        paths,
+        bump,
+        only,
+        client_update,
+        maintenance_drain,
+        force_smoke_fail,
+    );
     if result.is_err()
         && let Some(original) = original
         && let Ok(current) = fs::read_to_string(paths.root.join(".version"))
@@ -673,6 +684,8 @@ fn execute_inner(
     bump: bool,
     only: Option<BackendOnly>,
     client_update: bool,
+    maintenance_drain: bool,
+    force_smoke_fail: bool,
 ) -> Result<()> {
     if let Some(only) = only
         && bump
@@ -701,7 +714,7 @@ fn execute_inner(
     println!("==> 1/8 Preflight");
     let local = relay::Control::local();
     let fresh_site = !has_active_release(&config)?;
-    preflight(paths, &config, only.is_some())?;
+    preflight(paths, &config, only.is_some(), maintenance_drain)?;
     let version = version(paths, bump)?;
     println!("==> {} {version}", site::current().label());
     // Android is deliberately NOT part of this pipeline: every Play upload
@@ -810,13 +823,38 @@ fn execute_inner(
     // installed client/server cannot route a reconnect back to an owner.
     let generation_routing_ready =
         !(plan.server || plan.maps || plan.ops) || has_active_server_generation(&config)?;
-    let require_empty =
-        plan.database || plan.ops || ((plan.server || plan.maps) && !generation_routing_ready);
+    let use_drain = maintenance_drain && !fresh_site;
+    let force_smoke = force_smoke_fail || env::var("SOW_FORCE_SMOKE_FAIL").is_ok_and(|v| v == "1");
+    if use_drain {
+        println!("  [deploy] --maintenance-drain enabled: pausing relay admission for incompatible migration");
+    } else {
+        println!("  [deploy] parallel-start mode: no relay admission pause, live matches stay untouched");
+    }
+    if plan.server && !fresh_site && generation_routing_ready && !use_drain {
+        println!("  [deploy] checking live generation capacity (cap={MAX_LIVE_GENERATIONS}) and RAM floor (>={MIN_AVAILABLE_RAM_MB} MB)");
+        verify_generation_capacity_and_ram(&config, &release.id)?;
+        println!("  [deploy] starting candidate generation {} on free ports (pre-switch)", release.id);
+        let candidate_ws_port = match start_candidate_generation(paths, &config, &release) {
+            Ok(port) => port,
+            Err(error) => {
+                println!("  [deploy] candidate startup failed; cleaning up only {} (running generations untouched)", release.id);
+                let _ = cleanup_candidate_generation(&config, &release.id);
+                return Err(error);
+            }
+        };
+        println!("  [deploy] running direct relay+turn smoke test against candidate {} (port {candidate_ws_port})", release.id);
+        if let Err(error) = direct_candidate_smoke(paths, &config, &release, candidate_ws_port, force_smoke) {
+            println!("  [deploy] direct candidate smoke FAILED; killing only candidate {} (active generation & nginx maps untouched)", release.id);
+            let _ = cleanup_candidate_generation(&config, &release.id);
+            return Err(error.context("candidate smoke failed before traffic switch; previous generation untouched"));
+        }
+        println!("  [deploy] direct candidate smoke PASSED; proceeding to atomic nginx map switch");
+    }
     let activate = || {
         println!("==> 6/8 Activate changed components only");
         let backup = relay::Backup::capture(&config)?;
-        let admission = (!fresh_site && (require_empty || plan.relay))
-            .then(|| RelayAdmissionPause::acquire(&config, &local, require_empty))
+        let admission = use_drain
+            .then(|| RelayAdmissionPause::acquire(&config, &local, true))
             .transpose();
         let mut admission = match admission {
             Ok(admission) => admission,
@@ -828,17 +866,20 @@ fn execute_inner(
         let mut opened_local = false;
         let result = (|| -> Result<()> {
             if plan.relay {
+                println!("  [deploy] preparing relay host & TLS certificate");
                 relay::prepare_host(&config)?;
                 relay::certificate(&config)?;
             }
             if let Some(pause) = admission.as_ref() {
                 pause.ensure_lease_healthy()?;
             }
+            println!("  [deploy] atomically switching control host, nginx maps, active-generation and channels.web");
             activate_control_host(paths, &config, &release, &plan)?;
             if plan.relay {
                 if let Some(pause) = admission.as_ref() {
                     pause.ensure_lease_healthy()?;
                 }
+                println!("  [deploy] upgrading sow-relay supervisor without pausing admission (live --match processes decoupled)");
                 relay::activate(&config)?;
             }
             println!("==> 7/8 Verify IONOS runtime");
@@ -849,8 +890,6 @@ fn execute_inner(
             }
             Ok(())
         })();
-        // The guard travels back to the caller so its renewing lease stays alive through the
-        // rollback that follows a failed activation.
         Ok::<_, anyhow::Error>((backup, opened_local, result, admission))
     };
 
@@ -1431,8 +1470,19 @@ fn ensure_no_pacman_running() -> Result<()> {
     ensure_no_pacman_lock(Path::new("/var/lib/pacman/db.lck"), running)
 }
 
-fn preflight(paths: &Paths, config: &Config, reuse_web: bool) -> Result<()> {
+fn preflight(paths: &Paths, config: &Config, reuse_web: bool, maintenance_drain: bool) -> Result<()> {
     ensure_no_pacman_running()?;
+    println!("  [preflight] running sow-data expand/contract DB compatibility test");
+    run(
+        "cargo",
+        &["test", "-p", "sow-data", "--features", "server", "--test", "db_compat"],
+        Some(&paths.root),
+    )
+    .context("sow-data DB compatibility test failed in preflight")?;
+    if has_active_release(config).unwrap_or(false) {
+        println!("  [preflight] checking db_schema_version across live generations");
+        verify_db_schema_compatibility(config, maintenance_drain)?;
+    }
     let commands: &[&str] = if reuse_web {
         &[
             "bun", "cargo", "curl", "node", "rsync", "rustc", "scp", "ssh",
@@ -3160,19 +3210,54 @@ fn server_generation_activation(release: &Release) -> String {
             curl -fsS --max-time 5 -X POST "http://$loopback:$old_http_port/internal/generation-drain" >/dev/null || rollback
         fi
     fi
-    sudo sed -i '' "/\"$id\"/d" "$ws_map" "$http_map"
-    sudo sh -c 'printf "\"%s\" %s;\n" "$1" "$2" >> "$3"; printf "\"%s\" %s;\n" "$1" "$4" >> "$5"' sh "$id" "$ws_port" "$ws_map" "$http_port" "$http_map"
-    sudo sed -i '' "/\"$proto_key\"/d" "$proto_ws_map" "$proto_http_map"
-    sudo sh -c 'printf "\"%s\" %s;\n" "$1" "$2" >> "$3"; printf "\"%s\" %s;\n" "$1" "$4" >> "$5"' sh "$proto_key" "$ws_port" "$proto_ws_map" "$http_port" "$proto_http_map"
-    sudo sed -i '' "/\"$site_name\"/d" "$active_ws" "$active_http"
-    sudo sh -c 'printf "\"%s\" %s;\n" "$1" "$2" >> "$3"; printf "\"%s\" %s;\n" "$1" "$4" >> "$5"' sh "$site_name" "$ws_port" "$active_ws" "$http_port" "$active_http"
+    atomic_map_upsert() {
+        f="$1"; key="$2"; val="$3"
+        tmp="$f.tmp.$$"
+        sudo sh -c 'if [ -f "$1" ]; then grep -Fv "\"$2\"" "$1" > "$3" || true; else : > "$3"; fi; printf "\"%s\" %s;\n" "$2" "$4" >> "$3"; chmod 0644 "$3"; mv -f "$3" "$1"' sh "$f" "$key" "$tmp" "$val"
+    }
+    atomic_map_upsert "$ws_map" "$id" "$ws_port"
+    atomic_map_upsert "$http_map" "$id" "$http_port"
+    atomic_map_upsert "$proto_ws_map" "$proto_key" "$ws_port"
+    atomic_map_upsert "$proto_http_map" "$proto_key" "$http_port"
+    atomic_map_upsert "$active_ws" "$site_name" "$ws_port"
+    atomic_map_upsert "$active_http" "$site_name" "$http_port"
+    sudo nginx -t || rollback
     marker_tmp="$marker.$$"
     printf '%s\n' "$id" | sudo tee "$marker_tmp" >/dev/null
     sudo mv -f "$marker_tmp" "$marker"
+    channels_file=__SITE_RELEASE_ROOT__/channels.json
+    pkg_ver=__PKG_VERSION__
+    sudo /usr/local/bin/python3 - "$channels_file" "$pkg_ver" "$proto_key" "$id" <<'PYCH'
+import json, os, sys
+path, pkg_ver, proto_key, rel_id = sys.argv[1:5]
+data = {}
+if os.path.exists(path):
+    try:
+        loaded = json.load(open(path))
+        if isinstance(loaded, dict):
+            data = loaded
+    except Exception:
+        pass
+data["web"] = {
+    "package_version": pkg_ver,
+    "proto_key": proto_key,
+    "release_id": rel_id,
+}
+for ch, val in list(data.items()):
+    if ch != "web" and isinstance(val, dict) and val.get("proto_key") == proto_key:
+        val["release_id"] = rel_id
+tmp = path + ".tmp." + str(os.getpid())
+with open(tmp, "w") as f:
+    json.dump(data, f, indent=2, sort_keys=True)
+    f.write("\n")
+os.chmod(tmp, 0o644)
+os.replace(tmp, path)
+PYCH
     sudo jexec __SITE_SERVER_JAIL__ install -o root -g wheel -m 0600 "$env_file" /usr/local/etc/sow/sow.env
 fi"#;
     script
         .replace("__ID__", &shell_quote(&release.id))
+        .replace("__PKG_VERSION__", &shell_quote(&release.version))
         .replace("__HOST__", &shell_quote(site::current().host()))
         .replace("__LOOPBACK__", &shell_quote(site::current().loopback()))
         .replace("__PROTO_KEY__", &shell_quote(&super::protocol_route_key()))
@@ -3666,6 +3751,395 @@ mod generation_activation_tests {
     }
 }
 
+fn check_generation_capacity_and_ram_values(
+    live_ids: &[String],
+    candidate_id: &str,
+    channels_json: &str,
+    avail_ram_mb: u64,
+) -> Result<()> {
+    let already_live = live_ids.iter().any(|id| id == candidate_id);
+    if !already_live && live_ids.len() >= MAX_LIVE_GENERATIONS {
+        bail!(
+            "refusing deploy: {} live generations reached MAX_LIVE_GENERATIONS={} (never killing matches).\nLive generations: {:?}\nchannels.json:\n{}",
+            live_ids.len(),
+            MAX_LIVE_GENERATIONS,
+            live_ids,
+            channels_json.trim()
+        );
+    }
+    if avail_ram_mb < MIN_AVAILABLE_RAM_MB {
+        bail!(
+            "refusing deploy: available RAM (free+inactive) is {avail_ram_mb} MB, below required floor {MIN_AVAILABLE_RAM_MB} MB"
+        );
+    }
+    Ok(())
+}
+
+fn check_db_schema_versions(
+    local_version: u32,
+    remote_db_version: Option<u32>,
+    live_gen_versions: &[(String, Option<u32>)],
+    maintenance_drain: bool,
+) -> Result<()> {
+    if let Some(rv) = remote_db_version && rv != local_version && !maintenance_drain {
+        bail!(
+            "db_schema_version mismatch: local={local_version} vs remote sow-data={rv}; re-run with --maintenance-drain for incompatible migrations"
+        );
+    }
+    for (gid, gv) in live_gen_versions {
+        if let Some(v) = gv && *v != local_version && !maintenance_drain {
+            bail!(
+                "db_schema_version mismatch: local={local_version} vs live generation {gid}={v}; re-run with --maintenance-drain"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn verify_generation_capacity_and_ram(config: &Config, candidate_id: &str) -> Result<()> {
+    let script = format!(
+        r#"set -eu
+ws_map=/usr/local/etc/nginx/{prefix}sow-server-ws.map
+channels={release_root}/channels.json
+pagesize=$(sysctl -n vm.stats.vm.v_page_size)
+free_pages=$(sysctl -n vm.stats.vm.v_free_count)
+inact_pages=$(sysctl -n vm.stats.vm.v_inactive_count)
+avail_mb=$(( (free_pages + inact_pages) * pagesize / 1024 / 1024 ))
+echo "AVAIL_MB=$avail_mb"
+echo "LIVE_BEGIN"
+if [ -f "$ws_map" ]; then sudo awk -F '"' '{{ if ($2 != "") print $2 }}' "$ws_map"; fi
+echo "LIVE_END"
+echo "CHANNELS_BEGIN"
+if [ -r "$channels" ]; then cat "$channels"; else echo "{{}}"; fi
+echo "CHANNELS_END""#,
+        prefix = site::current().map_prefix(),
+        release_root = shell_quote(site::current().release_root()),
+    );
+    let out = output("ssh", &[&config.control_host, &script])?;
+    let mut avail_mb = 0u64;
+    let mut live_ids = Vec::new();
+    let mut channels = String::new();
+    let mut mode = 0u8;
+    for line in out.lines() {
+        if let Some(rest) = line.strip_prefix("AVAIL_MB=") {
+            avail_mb = rest.trim().parse().unwrap_or(0);
+        } else if line == "LIVE_BEGIN" { mode = 1; }
+        else if line == "LIVE_END" { mode = 0; }
+        else if line == "CHANNELS_BEGIN" { mode = 2; }
+        else if line == "CHANNELS_END" { mode = 0; }
+        else if mode == 1 && !line.trim().is_empty() { live_ids.push(line.trim().to_string()); }
+        else if mode == 2 { channels.push_str(line); channels.push('\n'); }
+    }
+    println!("  [preflight] live generations: {}/{} | available RAM (free+inactive): {} MB (floor {} MB)", live_ids.len(), MAX_LIVE_GENERATIONS, avail_mb, MIN_AVAILABLE_RAM_MB);
+    check_generation_capacity_and_ram_values(&live_ids, candidate_id, &channels, avail_mb)
+}
+
+fn verify_db_schema_compatibility(config: &Config, maintenance_drain: bool) -> Result<()> {
+    let script = format!(
+        r#"set -eu
+secret=$(sudo awk -F= '$1 == "SOW_DB_SECRET" {{ sub(/^[^=]*=/, ""); print; exit }}' {db_root}/usr/local/etc/sow/sow.env 2>/dev/null || true)
+if [ -n "$secret" ]; then
+    db_stats=$(printf 'header = "Authorization: Bearer %s"\n' "$secret" | curl --noproxy '*' -fsS --max-time 5 --config - http://{loopback}:25585/internal/stats 2>/dev/null || echo '{{}}')
+else
+    db_stats='{{}}'
+fi
+db_ver=$(printf '%s' "$db_stats" | sed -n 's/.*"db_schema_version"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+echo "DB_VER=${{db_ver:-none}}"
+http_map=/usr/local/etc/nginx/{prefix}sow-server-http.map
+if [ -f "$http_map" ]; then
+    sudo awk -F '"' '{{ if ($2 != "") {{ p=$3; gsub(/[^0-9]/, "", p); print $2, p }} }}' "$http_map" | while read -r gid port; do
+        st=$(curl -fsS --max-time 3 "http://{loopback}:$port/internal/generation-status" 2>/dev/null || echo "{{}}")
+        gv=$(printf '%s' "$st" | sed -n 's/.*"db_schema_version"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+        echo "GEN_VER=$gid:${{gv:-none}}"
+    done
+fi"#,
+        db_root = site::current().database_root(),
+        loopback = site::current().loopback(),
+        prefix = site::current().map_prefix(),
+    );
+    let out = output("ssh", &[&config.control_host, &script])?;
+    let mut remote_db = None;
+    let mut gen_vers = Vec::new();
+    for line in out.lines() {
+        if let Some(rest) = line.strip_prefix("DB_VER=") {
+            remote_db = rest.trim().parse::<u32>().ok();
+        } else if let Some(rest) = line.strip_prefix("GEN_VER=") && let Some((gid, v)) = rest.split_once(':') {
+            gen_vers.push((gid.to_string(), v.trim().parse::<u32>().ok()));
+        }
+    }
+    check_db_schema_versions(sow_data::DB_SCHEMA_VERSION, remote_db, &gen_vers, maintenance_drain)
+}
+
+fn start_candidate_generation(_paths: &Paths, config: &Config, release: &Release) -> Result<u16> {
+    let target = format!("{}/{}", remote_releases(), release.id);
+    let stage = format!("{}/release", config.remote_stage.trim_end_matches('/'));
+    let script = format!(
+        r#"set -eu
+target={target}
+stage={stage}
+id={id}
+host={host}
+loopback={loopback}
+proto_key={proto_key}
+ws_map=/usr/local/etc/nginx/{prefix}sow-server-ws.map
+http_map=/usr/local/etc/nginx/{prefix}sow-server-http.map
+sudo install -d -m 0755 {releases_dir}
+if [ ! -d "$target" ]; then
+    tmp=$(sudo mktemp -d "{releases_dir}/.stage.XXXXXX")
+    sudo cp -a "$stage/." "$tmp/"
+    sudo chown -R root:wheel "$tmp"
+    sudo chmod -R a+rX "$tmp"
+    sudo mv "$tmp" "$target"
+fi
+ws_port=26600
+while sudo grep -Eq "\"[^\"]+\"[[:space:]]+$ws_port;" "$ws_map" 2>/dev/null \
+    || sudo grep -Eq "\"[^\"]+\"[[:space:]]+$((ws_port + 1));" "$http_map" 2>/dev/null \
+    || sudo sockstat -4l | grep -Eq "[:.]$ws_port([[:space:]]|$)" \
+    || sudo sockstat -4l | grep -Eq "[:.]$((ws_port + 1))([[:space:]]|$)"; do
+    ws_port=$((ws_port + 2))
+    [ "$ws_port" -lt 65000 ] || exit 1
+done
+http_port=$((ws_port + 1))
+generation_dir=/var/db/sow/server/generations/$id
+env_file=/usr/local/etc/sow/generations/$id.env
+sudo jexec {jail} install -d -o sowserver -g sow -m 0750 "$generation_dir"
+sudo jexec {jail} install -d -o sowserver -g sow -m 0750 "$generation_dir/verified"
+sudo jexec {jail} install -d -o root -g wheel -m 0750 /usr/local/etc/sow/generations
+sudo jexec {jail} cp /usr/local/etc/sow/sow.env "$env_file"
+sudo jexec {jail} sh -c 'umask 077; grep -v -E "^(SOW_SERVER_RELEASE_ID|SOW_SERVER_PROTO_KEY|SOW_WS_LISTEN|SOW_MAPS_HTTP_LISTEN|SOW_SERVER_HTTP_URL|SOW_MAPS_ROOT|SOW_MAPS_CATALOG_PATH|SOW_VERIFIER_DIR|SOW_SERVER_OWNER_WS_URL|SOW_SERVER_MAPS_URL)=" "$1" > "$2" && mv "$2" "$1"' sh "$env_file" "$env_file.tmp"
+sudo jexec {jail} sh -c 'printf "%s\n" "SOW_SERVER_RELEASE_ID=$1" "SOW_SERVER_PROTO_KEY=$7" "SOW_WS_LISTEN=$2:$3" "SOW_MAPS_HTTP_LISTEN=$2:$4" "SOW_SERVER_HTTP_URL=http://$2:$4" "SOW_MAPS_ROOT=/srv/sow/releases/$1/maps" "SOW_MAPS_CATALOG_PATH=/var/db/sow/server/generations/$1/catalog.bin" "SOW_VERIFIER_DIR=/var/db/sow/server/generations/$1/verified" "SOW_SERVER_OWNER_WS_URL=wss://$5/ws/release/$1/" "SOW_SERVER_MAPS_URL=https://$5/maps/release/$1/" >> "$6"' sh "$id" "$loopback" "$ws_port" "$http_port" "$host" "$env_file" "$proto_key"
+sudo jexec {jail} chmod 0600 "$env_file"
+if ! sudo jexec {jail} /usr/local/etc/rc.d/sow_server status_generation "$id" >/dev/null 2>&1; then
+    sudo jexec {jail} service sow_server start_generation "$id" "$env_file" "/srv/sow/releases/$id/bin/sow-server" >&2
+fi
+i=0
+until curl -fsS --max-time 5 "http://$loopback:$http_port/maps/catalog.bin" -o /tmp/sow-cand-cat-"$id" \
+    && [ -s /tmp/sow-cand-cat-"$id" ] \
+    && curl -fsS --max-time 5 "http://$loopback:$http_port/internal/generation-status" >/dev/null; do
+    i=$((i + 1))
+    if [ "$i" -ge 120 ]; then rm -f /tmp/sow-cand-cat-"$id"; echo "candidate generation $id failed to become ready" >&2; exit 1; fi
+    sleep 1
+done
+rm -f /tmp/sow-cand-cat-"$id"
+echo "CANDIDATE_WS_PORT=$ws_port""#,
+        target = shell_quote(&target),
+        stage = shell_quote(&stage),
+        id = shell_quote(&release.id),
+        host = shell_quote(site::current().host()),
+        loopback = shell_quote(site::current().loopback()),
+        proto_key = shell_quote(&super::protocol_route_key()),
+        prefix = site::current().map_prefix(),
+        releases_dir = remote_releases(),
+        jail = site::current().server_jail(),
+    );
+    let out = output("ssh", &[&config.control_host, &script])?;
+    out.lines()
+        .find_map(|l| l.strip_prefix("CANDIDATE_WS_PORT="))
+        .and_then(|v| v.trim().parse::<u16>().ok())
+        .context("candidate startup did not report CANDIDATE_WS_PORT")
+}
+
+fn cleanup_candidate_generation(config: &Config, id: &str) -> Result<()> {
+    let script = format!(
+        r#"set +e
+sudo jexec {jail} /usr/local/etc/rc.d/sow_server stop_generation {id} >/dev/null 2>&1 || true
+sudo jexec {jail} rm -f "/usr/local/etc/sow/generations/{raw_id}.env" 2>/dev/null || true
+sudo jexec {jail} rm -rf "/var/db/sow/server/generations/{raw_id}" 2>/dev/null || true"#,
+        jail = site::current().server_jail(),
+        id = shell_quote(id),
+        raw_id = id,
+    );
+    let _ = output("ssh", &[&config.control_host, &script]);
+    Ok(())
+}
+
+fn direct_candidate_smoke(
+    paths: &Paths,
+    config: &Config,
+    release: &Release,
+    remote_ws_port: u16,
+    force_fail: bool,
+) -> Result<()> {
+    if force_fail {
+        bail!("forced candidate smoke failure (--force-smoke-fail / SOW_FORCE_SMOKE_FAIL=1) for {}", release.id);
+    }
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let local_port = listener.local_addr()?.port();
+    drop(listener);
+    let forward = format!("127.0.0.1:{local_port}:{}:{remote_ws_port}", site::current().loopback());
+    let mut tunnel = Command::new("ssh")
+        .args(["-o", "ExitOnForwardFailure=yes", "-o", "BatchMode=yes", "-N", "-L", &forward, &config.control_host])
+        .spawn()
+        .context("open SSH tunnel to candidate generation")?;
+    let mut ready = false;
+    for _ in 0..40 {
+        if std::net::TcpStream::connect(("127.0.0.1", local_port)).is_ok() { ready = true; break; }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    if !ready {
+        let _ = tunnel.kill();
+        let _ = tunnel.wait();
+        bail!("SSH tunnel to candidate port {remote_ws_port} did not become ready");
+    }
+    let ws_url = format!("ws://127.0.0.1:{local_port}/");
+    let api_url = format!("{}/api", config.public_origin);
+    let accounts = paths.root.join(format!("dist/.sow-state/{}", site::current().reward_audit_accounts_file()));
+    let res = run(
+        "cargo",
+        &[
+            "run", "--locked", "-p", "sow-tools", "--bin", "test-relay", "--",
+            "--smoke", "--url", &ws_url, "--database-url", &api_url,
+            "--audit-accounts-file", accounts.to_str().context("accounts path UTF-8")?,
+        ],
+        Some(&paths.root),
+    );
+    let _ = tunnel.kill();
+    let _ = tunnel.wait();
+    res
+}
+
+pub(crate) fn cmd_channel_list() -> Result<()> {
+    let config = Config::load();
+    let script = format!(
+        r#"set -eu
+channels={release_root}/channels.json
+active=$(sudo cat {release_root}/active-generation 2>/dev/null || true)
+http_map=/usr/local/etc/nginx/{prefix}sow-server-http.map
+echo "SITE: {label}  ACTIVE: ${{active:-<none>}}  FILE: $channels"
+echo "---"
+if [ ! -r "$channels" ]; then echo "(no channels.json)"; exit 0; fi
+/usr/local/bin/python3 - "$channels" "$http_map" "{loopback}" <<'PY'
+import json, re, sys, urllib.request
+ch_path, map_path, loopback = sys.argv[1:4]
+data = json.load(open(ch_path))
+ports = {{}}
+try:
+    for line in open(map_path):
+        m = re.match(r'^\s*"([^"]+)"\s+(\d+)\s*;', line)
+        if m: ports[m.group(1)] = int(m.group(2))
+except OSError: pass
+for name, val in sorted(data.items()):
+    if isinstance(val, dict):
+        ver = val.get("package_version", "-")
+        pk = val.get("proto_key", "-")
+        rid = val.get("release_id", "-")
+    else:
+        ver, pk, rid = "-", "-", str(val)
+    port = ports.get(rid)
+    health = "MISSING_MAP"
+    if port:
+        try:
+            with urllib.request.urlopen(f"http://{{loopback}}:{{port}}/internal/generation-status", timeout=2) as r:
+                health = "OK" if r.status == 200 else f"HTTP {{r.status}}"
+        except Exception:
+            health = "UNREACHABLE"
+    print(f"{{name:12s}}  pkg={{ver:8s}}  proto={{pk:22s}}  release={{rid:22s}}  status={{health}}")
+PY"#,
+        release_root = shell_quote(site::current().release_root()),
+        prefix = site::current().map_prefix(),
+        label = site::current().label(),
+        loopback = site::current().loopback(),
+    );
+    let out = output("ssh", &[&config.control_host, &script])?;
+    println!("{out}");
+    Ok(())
+}
+
+pub(crate) fn cmd_channel_set(
+    root: &Path,
+    platform: &str,
+    package_version: &str,
+    proto_override: Option<&str>,
+) -> Result<()> {
+    if platform.is_empty() || !platform.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')) {
+        bail!("invalid channel name: {platform}");
+    }
+    let derived_proto = if let Some(pk) = proto_override {
+        pk.to_string()
+    } else {
+        let pkg_path = root.join("dist/release-packages.json");
+        let mut found = None;
+        if let Ok(text) = fs::read_to_string(&pkg_path)
+            && let Ok(val) = serde_json::from_str::<serde_json::Value>(&text)
+        {
+            if val.get("version").and_then(|v| v.as_str()) == Some(package_version) {
+                found = val.get("proto_key").and_then(|v| v.as_str()).map(str::to_owned);
+            }
+        }
+        found.unwrap_or_else(super::protocol_route_key)
+    };
+    let config = Config::load();
+    let script = format!(
+        r#"set -eu
+channels={release_root}/channels.json
+ws_map=/usr/local/etc/nginx/{prefix}sow-server-ws.map
+proto_ws_map=/usr/local/etc/nginx/{prefix}sow-server-proto-ws.map
+active=$(sudo cat {release_root}/active-generation 2>/dev/null || true)
+proto={proto}
+port=$(sudo awk -F '"' -v pk="$proto" '$2 == pk {{ gsub(/[^0-9]/, "", $3); print $3; exit }}' "$proto_ws_map" 2>/dev/null || true)
+rel=""
+if [ -n "$port" ]; then
+    rel=$(sudo awk -F '"' -v p="$port" '$3 ~ p ";" {{ print $2; exit }}' "$ws_map" 2>/dev/null || true)
+fi
+[ -n "$rel" ] || rel="$active"
+[ -n "$rel" ] || {{ echo "no live generation found serving proto_key $proto" >&2; exit 1; }}
+sudo /usr/local/bin/python3 - "$channels" {platform} {pkg_ver} "$proto" "$rel" <<'PY'
+import json, os, sys
+path, ch, ver, pk, rel = sys.argv[1:6]
+data = {{}}
+if os.path.exists(path):
+    try: data = json.load(open(path))
+    except Exception: data = {{}}
+data[ch] = {{"package_version": ver, "proto_key": pk, "release_id": rel}}
+tmp = path + ".tmp." + str(os.getpid())
+with open(tmp, "w") as f:
+    json.dump(data, f, indent=2, sort_keys=True)
+    f.write("\n")
+os.chmod(tmp, 0o644)
+os.replace(tmp, path)
+print(f"pinned {{ch}} -> pkg={{ver}} proto={{pk}} release={{rel}}")
+PY"#,
+        release_root = shell_quote(site::current().release_root()),
+        prefix = site::current().map_prefix(),
+        proto = shell_quote(&derived_proto),
+        platform = shell_quote(platform),
+        pkg_ver = shell_quote(package_version),
+    );
+    let out = output("ssh", &[&config.control_host, &script])?;
+    println!("{out}");
+    Ok(())
+}
+
+pub(crate) fn cmd_channel_unpin(platform: &str) -> Result<()> {
+    if platform.is_empty() || !platform.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-')) {
+        bail!("invalid channel name: {platform}");
+    }
+    let config = Config::load();
+    let script = format!(
+        r#"set -eu
+channels={release_root}/channels.json
+sudo /usr/local/bin/python3 - "$channels" {platform} <<'PY'
+import json, os, sys
+path, ch = sys.argv[1:3]
+if not os.path.exists(path): sys.exit(0)
+data = json.load(open(path))
+removed = data.pop(ch, None)
+tmp = path + ".tmp." + str(os.getpid())
+with open(tmp, "w") as f:
+    json.dump(data, f, indent=2, sort_keys=True)
+    f.write("\n")
+os.chmod(tmp, 0o644)
+os.replace(tmp, path)
+print(f"unpinned {{ch}} (was {{removed}})")
+PY"#,
+        release_root = shell_quote(site::current().release_root()),
+        platform = shell_quote(platform),
+    );
+    let out = output("ssh", &[&config.control_host, &script])?;
+    println!("{out}");
+    Ok(())
+}
+
 #[cfg(test)]
 mod build_fingerprint_tests {
     use super::freebsd_build_fingerprint;
@@ -3753,5 +4227,29 @@ mod build_fingerprint_tests {
         assert!(super::ensure_no_pacman_lock(&lock, true).is_err());
         fs::write(&lock, "").unwrap();
         assert!(super::ensure_no_pacman_lock(&lock, false).is_err());
+    }
+
+    #[test]
+    fn capacity_check_rejects_at_max_live_generations_with_pins() {
+        let live: Vec<String> = (1..=4).map(|i| format!("1.6.{i}-abc")).collect();
+        let err = super::check_generation_capacity_and_ram_values(&live, "1.6.5-def", r#"{"jest":{"proto_key":"k1"}}"#, 4096).unwrap_err();
+        let msg = format!("{err:#}");
+        assert!(msg.contains("MAX_LIVE_GENERATIONS=4"));
+        assert!(msg.contains("jest"));
+        super::check_generation_capacity_and_ram_values(&live, "1.6.4-abc", "{}", 4096).unwrap();
+    }
+
+    #[test]
+    fn ram_floor_rejects_below_1536_mb() {
+        let err = super::check_generation_capacity_and_ram_values(&["1.6.9-a".into()], "1.6.10-b", "{}", 1024).unwrap_err();
+        assert!(format!("{err:#}").contains("1536 MB"));
+        super::check_generation_capacity_and_ram_values(&["1.6.9-a".into()], "1.6.10-b", "{}", 2048).unwrap();
+    }
+
+    #[test]
+    fn db_schema_version_check_blocks_mismatch_without_maintenance_drain() {
+        assert!(super::check_db_schema_versions(2, Some(1), &[], false).is_err());
+        assert!(super::check_db_schema_versions(2, Some(1), &[], true).is_ok());
+        assert!(super::check_db_schema_versions(1, Some(1), &[("1.6.9-a".into(), Some(1))], false).is_ok());
     }
 }

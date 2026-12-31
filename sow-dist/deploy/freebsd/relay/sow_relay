@@ -24,6 +24,7 @@ executable=$(realpath "$SOW_RELAY_BIN" 2>/dev/null || true)
 command_args="-f -P ${pidfile} -p ${child_pidfile} -r -R 2 -H -o ${SOW_RELAY_LOG_DIR}/control.log -T ${name} -u sowrelay ${executable}"
 required_files="${SOW_RELAY_BIN} ${relay_env}"
 start_precmd=sow_relay_prestart
+stop_cmd=sow_relay_stop
 
 sow_relay_prestart()
 {
@@ -34,6 +35,39 @@ sow_relay_prestart()
     export SOW_RELAY_TLS_CERT SOW_RELAY_TLS_KEY SOW_DB_URL SOW_RELAY_LISTEN_HOST
     export SOW_RELAY_MAX_CONNECTIONS SOW_RELAY_MAX_CONNECTIONS_PER_IP SOW_RELAY_HANDSHAKES_PER_IP
     export SOW_WS_WRITE_TIMEOUT_MS
+}
+
+
+sow_relay_stop()
+{
+    # Stop ONLY the daemon(8) supervisor and sow-relay control process so
+    # independent --match processes in their own sessions keep running uninterrupted.
+    for pf in "$pidfile" "$child_pidfile"; do
+        if [ -r "$pf" ]; then
+            pid=$(cat "$pf" 2>/dev/null || true)
+            case "$pid" in
+                ''|*[!0-9]*) ;;
+                *) kill -TERM "$pid" 2>/dev/null || true ;;
+            esac
+        fi
+    done
+    i=0
+    while [ "$i" -lt 20 ]; do
+        alive=false
+        for pf in "$pidfile" "$child_pidfile"; do
+            if [ -r "$pf" ]; then
+                pid=$(cat "$pf" 2>/dev/null || true)
+                case "$pid" in
+                    ''|*[!0-9]*) ;;
+                    *) kill -0 "$pid" 2>/dev/null && alive=true ;;
+                esac
+            fi
+        done
+        [ "$alive" = false ] && break
+        i=$((i + 1))
+        sleep 0.25
+    done
+    rm -f "$pidfile" "$child_pidfile"
 }
 
 run_rc_command "$1"

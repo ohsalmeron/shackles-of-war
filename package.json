@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "bunx tsc -p sow-web/tsconfig.json --noEmit && bunx tsc -p sow-web/tsconfig.sw.json --noEmit && bunx tsc -p sow-tools/editors/campaign-editor/tsconfig.json --noEmit",
-    "verify": "bun run typecheck && cargo check"
+    "verify": "bun run typecheck && cargo test -p sow-data --features server --test db_compat && cargo check"
   },
   "devDependencies": {
     "typescript": "^6.0.0"

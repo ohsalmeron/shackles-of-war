@@ -135,6 +135,10 @@ struct Args {
     /// Deploy smoke: the saved audit account opens a private lobby and must get JoinAck.
     #[arg(long, requires_all = ["database_url", "audit_accounts_file"])]
     smoke: bool,
+
+    /// Optional seconds to keep receiving turns in --smoke mode before leaving.
+    #[arg(long, default_value_t = 0)]
+    hold_secs: u64,
     #[arg(long)]
     database_url: Option<Url>,
     #[arg(long)]
@@ -146,7 +150,7 @@ async fn main() {
     let args = Args::parse();
     let url = args.url;
     if args.smoke {
-        smoke(&url, args.database_url.as_ref().unwrap(), args.audit_accounts_file.as_deref().unwrap()).await;
+        smoke(&url, args.database_url.as_ref().unwrap(), args.audit_accounts_file.as_deref().unwrap(), args.hold_secs).await;
         return;
     }
     let auth = AuthProof {
@@ -412,7 +416,7 @@ async fn main() {
 }
 
 /// Reuses one saved anonymous account per site; creates and saves it on the first run.
-async fn smoke(url: &Url, base: &Url, accounts_file: &std::path::Path) {
+async fn smoke(url: &Url, base: &Url, accounts_file: &std::path::Path, hold_secs: u64) {
     use std::os::unix::fs::OpenOptionsExt;
     let saved = std::fs::read(accounts_file)
         .ok()
@@ -453,7 +457,7 @@ async fn smoke(url: &Url, base: &Url, accounts_file: &std::path::Path) {
     .unwrap_or_else(|_| fail(&format!("connect {url} timed out after 20s")));
     let (socket, _) = connection.unwrap_or_else(|error| fail(&format!("connect {url}: {error}")));
     let (mut write, mut read) = socket.split();
-    let config = sow_core::game_config::GameConfig { map_name: "world".into(), bot_count: 0, ..Default::default() };
+    let config = sow_core::game_config::GameConfig { map_name: "world".into(), bot_count: 1, ..Default::default() };
     ws_send(&mut write, &ClientMessage::JoinWithAuth {
         join: Box::new(sow_core::protocol::JoinPayload {
             name: account["display_name"].as_str().unwrap_or("Deploy Smoke").into(),
@@ -485,8 +489,92 @@ async fn smoke(url: &Url, base: &Url, accounts_file: &std::path::Path) {
         match tokio::time::timeout(remaining, read.next()).await {
             Ok(Some(Ok(Message::Binary(data)))) => match bincode::deserialize::<ServerMessage>(&data) {
                 Ok(ServerMessage::JoinAck(ack)) => {
+                    let lobby_id = ack.lobby_id;
+                    let player_id = ack.player_id;
+                    pass(&format!("joined private lobby {lobby_id} (player {player_id}) in {:?}", started.elapsed()));
+                    ws_send(&mut write, &ClientMessage::MapDownloadProgress { lobby_id, player_id, progress: 100 }).await;
+                    ws_send(&mut write, &ClientMessage::LobbyReady { lobby_id, player_id }).await;
+                    ws_send(&mut write, &ClientMessage::ForceStart { lobby_id, player_id }).await;
+
+                    let start_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+                    let mut relay_ticket: Option<String> = None;
+                    let (relay_host, relay_port) = loop {
+                        let rem = start_deadline.saturating_duration_since(tokio::time::Instant::now());
+                        if rem.is_zero() {
+                            fail("smoke timed out waiting for ServerMessage::Start");
+                        }
+                        match tokio::time::timeout(rem, read.next()).await {
+                            Ok(Some(Ok(Message::Binary(raw)))) => match bincode::deserialize::<ServerMessage>(&raw) {
+                                Ok(ServerMessage::RelayTicket { lobby_id: tid, player_id: pid, ticket })
+                                    if tid == lobby_id && pid == player_id =>
+                                {
+                                    relay_ticket = Some(ticket);
+                                }
+                                Ok(ServerMessage::Start(start)) => {
+                                    let port = start.relay_port.unwrap_or(0);
+                                    if port == 0 {
+                                        fail("smoke Start message had no relay_port");
+                                    }
+                                    break (start.relay_host, port);
+                                }
+                                Ok(_) | Err(_) => {}
+                            },
+                            Ok(Some(Ok(_))) => {}
+                            Ok(Some(Err(e))) => fail(&format!("smoke WS error waiting for Start: {e}")),
+                            Ok(None) => fail("smoke WS closed before Start"),
+                            Err(_) => fail("smoke timed out waiting for Start"),
+                        }
+                    };
+
+                    let ticket = relay_ticket.unwrap_or_else(|| fail("smoke did not receive RelayTicket"));
+                    let r_url = relay_url(url, relay_host.as_deref(), relay_port).unwrap_or_else(|| fail("smoke could not build relay_url"));
+                    let mut relay_ws = None;
+                    for attempt in 1..=10 {
+                        match tokio::time::timeout(
+                            std::time::Duration::from_secs(10),
+                            tokio_tungstenite::connect_async(r_url.as_str()),
+                        ).await {
+                            Ok(Ok((ws, _))) => { relay_ws = Some(ws); break; }
+                            _ if attempt < 10 => tokio::time::sleep(std::time::Duration::from_millis(300)).await,
+                            Ok(Err(e)) => fail(&format!("smoke relay connect failed ({r_url}): {e}")),
+                            Err(_) => fail(&format!("smoke relay connect timed out ({r_url})")),
+                        }
+                    }
+                    let (mut r_write, mut r_read) = relay_ws.unwrap().split();
+                    ws_send(&mut r_write, &ClientMessage::ReadyWithTicket { lobby_id, player_id, ticket }).await;
+
+                    let turn_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(15 + hold_secs);
+                    let hold_until = tokio::time::Instant::now() + std::time::Duration::from_secs(hold_secs);
+                    let mut turns = 0u64;
+                    loop {
+                        let rem = turn_deadline.saturating_duration_since(tokio::time::Instant::now());
+                        if rem.is_zero() {
+                            break;
+                        }
+                        match tokio::time::timeout(rem, r_read.next()).await {
+                            Ok(Some(Ok(Message::Binary(raw)))) => {
+                                if let Ok(ServerMessage::Turn(_)) = bincode::deserialize::<ServerMessage>(&raw) {
+                                    turns += 1;
+                                    if turns == 1 {
+                                        pass(&format!("smoke received first relay Turn on lobby {lobby_id} (port {relay_port}) in {:?}", started.elapsed()));
+                                    }
+                                    if turns >= 1 && tokio::time::Instant::now() >= hold_until {
+                                        break;
+                                    }
+                                }
+                            }
+                            Ok(Some(Ok(_))) => {}
+                            Ok(Some(Err(e))) => fail(&format!("smoke relay WS error after {turns} turns: {e}")),
+                            Ok(None) => fail(&format!("smoke relay WS closed after {turns} turns")),
+                            Err(_) => break,
+                        }
+                    }
+                    if turns == 0 {
+                        fail("smoke connected to relay but received 0 Turn messages");
+                    }
+                    let _ = r_write.send(Message::Binary(bincode::serialize(&ClientMessage::Leave {}).unwrap())).await;
                     let _ = write.send(Message::Binary(bincode::serialize(&ClientMessage::Leave {}).unwrap())).await;
-                    pass(&format!("joined private lobby {} in {:?}", ack.lobby_id, started.elapsed()));
+                    pass(&format!("smoke verified private match {lobby_id} through relay ({turns} turns) in {:?}", started.elapsed()));
                     return;
                 }
                 Ok(ServerMessage::JoinFailed(failure)) => fail(&format!("join rejected: {}", failure.reason)),

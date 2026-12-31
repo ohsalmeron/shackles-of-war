@@ -309,11 +309,8 @@ impl Supervisor {
         Ok(lobbies)
     }
 
-    async fn launch(&self, id: u64, port: u16, body: &[u8]) -> io::Result<()> {
-        let binary = std::env::var_os("SOW_RELAY_BIN")
-            .map(PathBuf::from)
-            .map_or_else(std::env::current_exe, Ok)?
-            .canonicalize()?;
+    async fn launch(&self, id: u64, port: u16, release_id: Option<&str>, body: &[u8]) -> io::Result<()> {
+        let binary = resolve_match_binary(release_id, Path::new("/srv/sow/releases"))?;
         let log_dir = std::env::var_os("SOW_RELAY_LOG_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| self.root.clone());
@@ -331,6 +328,14 @@ impl Supervisor {
             .env_remove("SOW_DB_SECRET")
             .env_remove("SOW_RELAY_CONTROL_SECRET");
         command.as_std_mut().process_group(0);
+        // Decouple each --match process into its own session so FreeBSD daemon(8)
+        // supervisor restarts never signal or reap live match processes.
+        unsafe {
+            command.as_std_mut().pre_exec(|| {
+                let _ = libc::setsid();
+                Ok(())
+            });
+        }
         let mut child = command.spawn()?;
         let ready = timeout(Duration::from_secs(10), async {
             let mut stdin = child
@@ -452,7 +457,7 @@ impl Supervisor {
                         ));
                     }
                 } else {
-                    self.launch(id, port, body).await?;
+                    self.launch(id, port, request.release_id.as_deref(), body).await?;
                 }
                 (
                     "200 OK",
@@ -529,6 +534,31 @@ pub async fn serve_match(listener: UnixListener, registry: Registry, registratio
     }
 }
 
+
+fn is_safe_release_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && !id.contains("..")
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+fn resolve_match_binary(release_id: Option<&str>, releases_root: &Path) -> io::Result<PathBuf> {
+    if let Some(id) = release_id
+        && is_safe_release_id(id)
+    {
+        let candidate = releases_root.join(id).join("bin").join("sow-relay");
+        if candidate.is_file() {
+            return candidate.canonicalize();
+        }
+    }
+    std::env::var_os("SOW_RELAY_BIN")
+        .map(PathBuf::from)
+        .map_or_else(std::env::current_exe, Ok)?
+        .canonicalize()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{MAX_ADMISSION_LEASE_SECS, admission_paused_at, set_admission_at};
@@ -567,5 +597,17 @@ mod tests {
         std::fs::write(dir.path().join("paused"), format!("{}\n", t0 + 50_000)).unwrap();
         assert!(admission_paused_at(dir.path(), t0).unwrap());
         assert!(!admission_paused_at(dir.path(), t0 + MAX_ADMISSION_LEASE_SECS).unwrap());
+    }
+
+    #[test]
+    fn resolve_match_binary_prefers_release_id_when_present() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("1.6.9-abc/bin/sow-relay");
+        std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+        std::fs::write(&bin, b"#!/bin/sh\n").unwrap();
+        let resolved = super::resolve_match_binary(Some("1.6.9-abc"), dir.path()).unwrap();
+        assert_eq!(resolved, bin.canonicalize().unwrap());
+        let fallback = super::resolve_match_binary(Some("../etc/passwd"), dir.path()).unwrap();
+        assert_ne!(fallback, std::path::PathBuf::from("/etc/passwd"));
     }
 }

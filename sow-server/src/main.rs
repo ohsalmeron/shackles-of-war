@@ -405,6 +405,7 @@ async fn register_relay(
         "tick_rate_ms": rc.tick_rate_ms,
         "config": rc.config,
         "kind": rc.kind,
+        "release_id": std::env::var("SOW_SERVER_RELEASE_ID").ok(),
     });
 
     let secret = std::env::var("SOW_RELAY_CONTROL_SECRET").map_err(|_| {
@@ -3208,6 +3209,7 @@ async fn generation_status_handler(
         "last_client_seen_secs_ago": last_client_seen_secs_ago,
         "uptime_secs": uptime_secs,
         "proto_key": state.proto_key,
+        "db_schema_version": sow_data::DB_SCHEMA_VERSION,
     }))
 }
 

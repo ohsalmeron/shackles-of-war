@@ -5421,6 +5421,7 @@ async fn handle_internal_stats(
     });
 
     Json(serde_json::json!({
+        "db_schema_version": sow_data::DB_SCHEMA_VERSION,
         "checkpoint":checkpoint,
         "redb": {
             "path": state.redb_path,
