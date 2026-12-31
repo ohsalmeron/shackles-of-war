@@ -16,6 +16,7 @@ const ANDROID_PROJECT: &str = "sow-dist/deploy/android";
 const ANDROID_BUNDLE: &str = "dist/android/com.shadowsofwar.aab";
 const ANDROID_VERSION_CODE: &str = ".android-version-code";
 
+#[derive(Clone)]
 struct Config {
     build_host: String,
     build_root: String,
@@ -213,19 +214,22 @@ struct RelayAdmissionPause<'a> {
     route: &'a relay::Control,
     paused: bool,
     legacy_ws_port: Option<u16>,
+    /// Renews the relay's admission lease while this deployment holds the pause.
+    lease: Option<relay::PauseLease>,
 }
 
 impl<'a> RelayAdmissionPause<'a> {
     fn acquire(config: &'a Config, route: &'a relay::Control, require_empty: bool) -> Result<Self> {
         route.metrics(config)?;
         let legacy_server = require_empty && !has_active_server_generation(config)?;
+        route.drain(config, true)?;
         let mut pause = Self {
             config,
             route,
             paused: true,
             legacy_ws_port: None,
+            lease: Some(relay::PauseLease::start(route, config)),
         };
-        route.drain(config, true)?;
         if require_empty {
             if legacy_server {
                 pause.legacy_ws_port = Some(pause_legacy_websockets(config)?);
@@ -274,9 +278,35 @@ impl<'a> RelayAdmissionPause<'a> {
         Ok(pause)
     }
 
+    fn ensure_lease_healthy(&self) -> Result<()> {
+        if let Some(lease) = self.lease.as_ref() {
+            lease.check_healthy()?;
+        }
+        Ok(())
+    }
+
+    /// Holds the pause with a renewing lease, acquiring it again when activation released it.
+    fn pause(&mut self) -> Result<()> {
+        if !self.paused {
+            self.route.drain(self.config, true)?;
+            self.paused = true;
+        }
+        if self.lease.is_none() {
+            self.lease = Some(relay::PauseLease::start(self.route, self.config));
+        }
+        Ok(())
+    }
+
     fn resume(&mut self) -> Result<()> {
         if self.paused {
-            self.route.drain(self.config, false)?;
+            if let Some(mut lease) = self.lease.take() {
+                lease.stop();
+            }
+            if let Err(error) = self.route.drain(self.config, false) {
+                // The pause is still held: keep renewing its lease for the retry that follows.
+                self.lease = Some(relay::PauseLease::start(self.route, self.config));
+                return Err(error);
+            }
             self.paused = false;
         }
         // Activation now owns the public WS route.
@@ -801,8 +831,14 @@ fn execute_inner(
                 relay::prepare_host(&config)?;
                 relay::certificate(&config)?;
             }
+            if let Some(pause) = admission.as_ref() {
+                pause.ensure_lease_healthy()?;
+            }
             activate_control_host(paths, &config, &release, &plan)?;
             if plan.relay {
+                if let Some(pause) = admission.as_ref() {
+                    pause.ensure_lease_healthy()?;
+                }
                 relay::activate(&config)?;
             }
             println!("==> 7/8 Verify IONOS runtime");
@@ -813,15 +849,12 @@ fn execute_inner(
             }
             Ok(())
         })();
-        if result.is_err()
-            && let Some(pause) = admission.as_mut()
-        {
-            pause.paused = false;
-        }
-        Ok::<_, anyhow::Error>((backup, opened_local, result))
+        // The guard travels back to the caller so its renewing lease stays alive through the
+        // rollback that follows a failed activation.
+        Ok::<_, anyhow::Error>((backup, opened_local, result, admission))
     };
 
-    let (backup, opened_local, activation_result) = activate()?;
+    let (backup, opened_local, activation_result, mut admission) = activate()?;
     let result = activation_result.and_then(|()| {
         println!("==> 8/8 Public verification");
         verify_public(paths, &config, &release)?;
@@ -829,9 +862,12 @@ fn execute_inner(
     });
     if let Err(error) = result {
         // A live match keeps its own process; a backend restore waits for an empty relay.
-        let rollback = (|| -> Result<()> {
+        let restored = (|| -> Result<()> {
             if opened_local && (plan.database || plan.ops) {
-                local.drain(&config, true)?;
+                match admission.as_mut() {
+                    Some(pause) => pause.pause()?,
+                    None => local.drain(&config, true)?,
+                }
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(240);
                 loop {
                     let active_lobbies = local.lobbies(&config)?;
@@ -852,9 +888,15 @@ fn execute_inner(
             }
             backup.restore(&config, &plan)?;
             local.metrics(&config)?;
-            local.drain(&config, false)?;
             Ok(())
         })();
+        let rollback = run_rollback_and_resume(
+            || restored,
+            || match admission.as_mut() {
+                Some(pause) => pause.resume(),
+                None => local.drain(&config, false),
+            },
+        );
         return match rollback {
             Ok(()) => Err(error.context("previous production release restored")),
             Err(rollback) => {
@@ -1347,7 +1389,50 @@ fn publish_android(paths: &Paths, version_code: u32) -> Result<()> {
     Ok(())
 }
 
+fn run_rollback_and_resume<R, U>(restore: R, resume: U) -> Result<()>
+where
+    R: FnOnce() -> Result<()>,
+    U: FnOnce() -> Result<()>,
+{
+    let restored = restore();
+    // Always try to resume admission even if restore failed: an error during restore must
+    // never leave matchmaking paused.
+    let resumed = resume();
+    match (restored, resumed) {
+        (Ok(()), Ok(())) => Ok(()),
+        (Err(restored), Ok(())) => Err(restored),
+        (Ok(()), Err(resumed)) => Err(resumed.context("relay admission could not be resumed")),
+        (Err(restored), Err(resumed)) => Err(restored.context(format!(
+            "relay admission could not be resumed either: {resumed:#}"
+        ))),
+    }
+}
+
+fn ensure_no_pacman_lock(lock_path: &Path, pacman_running: bool) -> Result<()> {
+    if lock_path.exists() {
+        bail!(
+            "pacman lock {} exists; wait for the system upgrade to finish before deploying",
+            lock_path.display()
+        );
+    }
+    if pacman_running {
+        bail!("pacman is currently running; wait for the system upgrade to finish before deploying");
+    }
+    Ok(())
+}
+
+fn ensure_no_pacman_running() -> Result<()> {
+    let running = Command::new("pgrep")
+        .args(["-x", "pacman"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    ensure_no_pacman_lock(Path::new("/var/lib/pacman/db.lck"), running)
+}
+
 fn preflight(paths: &Paths, config: &Config, reuse_web: bool) -> Result<()> {
+    ensure_no_pacman_running()?;
     let commands: &[&str] = if reuse_web {
         &[
             "bun", "cargo", "curl", "node", "rsync", "rustc", "scp", "ssh",
@@ -3643,5 +3728,30 @@ mod build_fingerprint_tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn rollback_resumes_relay_even_when_restore_fails() {
+        let mut resumed = false;
+        let err = super::run_rollback_and_resume(
+            || anyhow::bail!("ssh ENOENT during restore"),
+            || {
+                resumed = true;
+                Ok(())
+            },
+        )
+        .unwrap_err();
+        assert!(resumed, "resume must still run when restore fails");
+        assert!(err.to_string().contains("ssh ENOENT during restore"));
+    }
+
+    #[test]
+    fn pacman_lock_blocks_preflight() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = dir.path().join("db.lck");
+        super::ensure_no_pacman_lock(&lock, false).unwrap();
+        assert!(super::ensure_no_pacman_lock(&lock, true).is_err());
+        fs::write(&lock, "").unwrap();
+        assert!(super::ensure_no_pacman_lock(&lock, false).is_err());
     }
 }

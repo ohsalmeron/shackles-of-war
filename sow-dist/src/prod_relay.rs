@@ -23,9 +23,87 @@ fn tls_lineage() -> String {
     format!("/usr/local/etc/letsencrypt/live/{}", site::current().name())
 }
 
+#[derive(Clone)]
 pub(super) struct Control {
     ip: Ipv4Addr,
     workers: Vec<(String, u16)>,
+}
+
+/// Lease attached to an admission pause. A deployment renews it while it works, so a
+/// deployment that disappears mid-flight resumes matchmaking on its own instead of leaving
+/// the relay paused for good.
+const ADMISSION_LEASE_SECS: u64 = 90;
+const ADMISSION_RENEW_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+/// A pause or resume is retried: the workstation can drop a child process for a moment
+/// (package upgrades replacing the C library, for example) and must not abandon the relay.
+const ADMISSION_ATTEMPTS: u32 = 5;
+const ADMISSION_RETRY_DELAY: std::time::Duration = std::time::Duration::from_secs(2);
+const MAX_LEASE_RENEW_FAILURES: u32 = 2;
+
+/// Renews the admission pause in the background for as long as a deployment holds it.
+pub(super) struct PauseLease {
+    stop: Option<std::sync::mpsc::Sender<()>>,
+    worker: Option<std::thread::JoinHandle<()>>,
+    consecutive_failures: std::sync::Arc<std::sync::atomic::AtomicU32>,
+}
+
+impl PauseLease {
+    pub fn start(route: &Control, config: &Config) -> Self {
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
+        let route = route.clone();
+        let config = config.clone();
+        let consecutive_failures = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let failures = std::sync::Arc::clone(&consecutive_failures);
+        let worker = std::thread::spawn(move || {
+            loop {
+                match stopped.recv_timeout(ADMISSION_RENEW_INTERVAL) {
+                    Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        match route.set_drain(&config, true) {
+                            Ok(()) => {
+                                failures.store(0, std::sync::atomic::Ordering::Relaxed);
+                            }
+                            Err(error) => {
+                                let count = failures.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                                eprintln!(
+                                    "failed to renew the relay admission lease ({count}/{MAX_LEASE_RENEW_FAILURES}): {error:#}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        Self {
+            stop: Some(stop),
+            worker: Some(worker),
+            consecutive_failures,
+        }
+    }
+
+    pub fn check_healthy(&self) -> Result<()> {
+        let failures = self
+            .consecutive_failures
+            .load(std::sync::atomic::Ordering::Relaxed);
+        ensure!(
+            failures < MAX_LEASE_RENEW_FAILURES,
+            "relay admission lease renewal failed {failures} consecutive times; aborting before mutating production"
+        );
+        Ok(())
+    }
+
+    pub fn stop(&mut self) {
+        drop(self.stop.take());
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+impl Drop for PauseLease {
+    fn drop(&mut self) {
+        self.stop();
+    }
 }
 
 impl Control {
@@ -81,12 +159,32 @@ impl Control {
     }
 
     pub fn drain(&self, config: &Config, paused: bool) -> Result<()> {
-        let responses = self.request(
-            config,
-            "POST",
-            "/internal/drain",
-            &json!({"draining": paused}).to_string(),
-        )?;
+        let mut last = None;
+        for attempt in 1..=ADMISSION_ATTEMPTS {
+            if attempt > 1 {
+                std::thread::sleep(ADMISSION_RETRY_DELAY);
+            }
+            match self.set_drain(config, paused) {
+                Ok(()) => return Ok(()),
+                Err(error) => {
+                    eprintln!(
+                        "  relay admission {} attempt {attempt}/{ADMISSION_ATTEMPTS} failed: {error:#}",
+                        if paused { "pause" } else { "resume" }
+                    );
+                    last = Some(error);
+                }
+            }
+        }
+        Err(last.expect("a failed attempt was recorded"))
+    }
+
+    fn set_drain(&self, config: &Config, paused: bool) -> Result<()> {
+        let body = if paused {
+            json!({"draining": true, "lease_secs": ADMISSION_LEASE_SECS})
+        } else {
+            json!({"draining": false})
+        };
+        let responses = self.request(config, "POST", "/internal/drain", &body.to_string())?;
         ensure!(
             responses.iter().all(|reply| reply["draining"] == paused),
             "relay did not confirm admission state"

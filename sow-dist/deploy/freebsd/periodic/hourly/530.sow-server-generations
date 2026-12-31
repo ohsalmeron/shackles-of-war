@@ -30,7 +30,29 @@ active_http_map="/usr/local/etc/nginx/${prefix}sow-server-active-http.map"
 compat_idle_ttl="${SOW_COMPAT_IDLE_TTL_SECS:-86400}"
 compat_max_ttl="${SOW_COMPAT_MAX_TTL_SECS:-1209600}"
 env_file="${site_server_root}/usr/local/etc/sow/sow.env"
+channels_file="${site_release_root}/channels.json"
 active=$(cat "${site_release_root}/active-generation" 2>/dev/null || true)
+
+is_pinned() {
+	target=$1
+	[ -r "$channels_file" ] || return 1
+	awk -v target="$target" '
+		{
+			line = $0
+			while (match(line, /"[A-Za-z0-9._-]+"[[:space:]]*:[[:space:]]*"[A-Za-z0-9._-]+"/)) {
+				pair = substr(line, RSTART, RLENGTH)
+				sub(/^"[^"]+"[[:space:]]*:[[:space:]]*"/, "", pair)
+				sub(/"$/, "", pair)
+				if (pair == target) {
+					found = 1
+					exit 0
+				}
+				line = substr(line, RSTART + RLENGTH)
+			}
+		}
+		END { exit(found ? 0 : 1) }
+	' "$channels_file"
+}
 active_ws_port=$(awk -F '"' -v id="$active" '$2 == id { gsub(/[^0-9]/, "", $3); print $3; exit }' "$ws_map" 2>/dev/null || true)
 active_http_port=$(awk -F '"' -v id="$active" '$2 == id { gsub(/[^0-9]/, "", $3); print $3; exit }' "$http_map" 2>/dev/null || true)
 changed=0
@@ -52,6 +74,10 @@ fi
 while read -r id ws_port; do
 	case "$id" in ''|*[!A-Za-z0-9._-]*) continue ;; esac
 	[ "$id" = "$active" ] && continue
+	if is_pinned "$id"; then
+		echo "generation cleanup: keeping pinned generation $id ($channels_file)"
+		continue
+	fi
 	http_port=$(awk -F '"' -v id="$id" '$2 == id { gsub(/[^0-9]/, "", $3); print $3; exit }' "$http_map")
 	if [ -z "$ws_port" ] || [ -z "$http_port" ]; then
 		echo "generation cleanup error: missing ws/http map port for $id" >&2
@@ -60,7 +86,7 @@ while read -r id ws_port; do
 	fi
 	if jexec "$site_server_jail" /usr/local/etc/rc.d/sow_server status_generation "$id" >/dev/null 2>&1; then
 		if ! lobby_status=$(curl -fsS --max-time 5 "http://${site_loopback}:${http_port}/internal/generation-status"); then
-			echo "generation cleanup error: generation-status failed for $id on ${site_loopback}:${http_port}" >&2
+			echo "generation alert: unreachable generation-status for $id on ${site_loopback}:${http_port}" >&2
 			failed=1
 			continue
 		fi
@@ -76,6 +102,10 @@ while read -r id ws_port; do
 		uptime_secs=$(printf '%s' "$lobby_status" | sed -n 's/.*"uptime_secs"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
 		if [ "$compat" = "true" ]; then
 			if [ -n "$uptime_secs" ] && [ "$uptime_secs" -ge "$compat_max_ttl" ]; then
+				if [ "$occupied" != 0 ] || { [ -n "$active_ws" ] && [ "$active_ws" != 0 ]; }; then
+					echo "generation alert: unpinned generation $id exceeded 14d TTL with active players (occupied=$occupied active_ws=${active_ws:-0}); never killing players" >&2
+					continue
+				fi
 				curl -fsS --max-time 5 -X POST "http://${site_loopback}:${http_port}/internal/generation-drain" >/dev/null || true
 			else
 				if [ "$occupied" != 0 ] || { [ -n "$active_ws" ] && [ "$active_ws" != 0 ]; } || { [ -n "$idle_secs" ] && [ "$idle_secs" -lt "$compat_idle_ttl" ]; }; then

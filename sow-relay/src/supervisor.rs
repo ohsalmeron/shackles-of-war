@@ -21,9 +21,12 @@ use tokio::time::{Duration, sleep, timeout};
 type Response = (&'static str, Value);
 const IPC_LIMIT: usize = MAX_MGMT_BODY_BYTES * 4 + 4096;
 
+pub(crate) const MAX_ADMISSION_LEASE_SECS: u64 = 180;
+
 pub struct Supervisor {
     root: PathBuf,
     registration: Mutex<()>,
+    lease_deadline: std::sync::Mutex<Option<std::time::Instant>>,
 }
 
 pub struct MatchClaim {
@@ -50,6 +53,75 @@ fn remove_if_exists(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         result => result,
+    }
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0)
+}
+
+/// Admission pause marker. A deployment pauses matchmaking by writing this marker and may give
+/// it a lease deadline (unix seconds): once the deadline passes the relay resumes by itself, so
+/// a deployment that disappears mid-flight (killed, dropped session, sleeping workstation) can
+/// never leave the relay paused for good. An empty marker, written by older deployments, stays
+/// paused until an explicit resume.
+fn admission_paused(root: &Path) -> io::Result<bool> {
+    admission_paused_at(root, unix_now())
+}
+
+fn admission_paused_at(root: &Path, now: u64) -> io::Result<bool> {
+    let marker = root.join("paused");
+    let text = match fs::read_to_string(&marker) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    let Ok(deadline) = text.trim().parse::<u64>() else {
+        return Ok(true);
+    };
+    let max_deadline = now.saturating_add(MAX_ADMISSION_LEASE_SECS);
+    let effective_deadline = if deadline > max_deadline {
+        let _ = fs::write(&marker, format!("{max_deadline}\n"));
+        max_deadline
+    } else {
+        deadline
+    };
+    if now < effective_deadline {
+        return Ok(true);
+    }
+    remove_if_exists(&marker)?;
+    log::warn!("relay admission lease expired; matchmaking resumed");
+    Ok(false)
+}
+
+fn set_admission(root: &Path, draining: bool, lease_secs: Option<u64>) -> io::Result<Option<u64>> {
+    set_admission_at(root, draining, lease_secs, unix_now())
+}
+
+fn set_admission_at(
+    root: &Path,
+    draining: bool,
+    lease_secs: Option<u64>,
+    now: u64,
+) -> io::Result<Option<u64>> {
+    let marker = root.join("paused");
+    if !draining {
+        remove_if_exists(&marker)?;
+        return Ok(None);
+    }
+    match lease_secs {
+        Some(secs) => {
+            let capped = secs.min(MAX_ADMISSION_LEASE_SECS);
+            fs::write(&marker, format!("{}\n", now.saturating_add(capped)))?;
+            Ok(Some(capped))
+        }
+        None => {
+            File::create(&marker)?;
+            Ok(None)
+        }
     }
 }
 
@@ -95,6 +167,7 @@ impl Supervisor {
         Ok(Self {
             root,
             registration: Mutex::new(()),
+            lease_deadline: std::sync::Mutex::new(None),
         })
     }
 
@@ -136,7 +209,22 @@ impl Supervisor {
     }
 
     fn paused(&self) -> io::Result<bool> {
-        self.root.join("paused").try_exists()
+        let mono_expired = self
+            .lease_deadline
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some_and(|deadline| std::time::Instant::now() >= deadline);
+        if mono_expired {
+            remove_if_exists(&self.root.join("paused"))?;
+            *self.lease_deadline.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            log::warn!("relay monotonic admission lease expired; matchmaking resumed");
+            return Ok(false);
+        }
+        let paused = admission_paused(&self.root)?;
+        if !paused {
+            *self.lease_deadline.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
+        Ok(paused)
     }
 
     async fn forward(
@@ -310,20 +398,34 @@ impl Supervisor {
                 }),
             ),
             ("POST", "/internal/drain") => {
-                let Some(draining) = serde_json::from_slice::<Value>(body)
-                    .ok()
-                    .and_then(|value| value["draining"].as_bool())
-                else {
+                let request = serde_json::from_slice::<Value>(body).unwrap_or_default();
+                let Some(draining) = request["draining"].as_bool() else {
                     return Ok(error("400 Bad Request", "draining must be boolean"));
                 };
+                let lease_secs = match request.get("lease_secs") {
+                    None | Some(Value::Null) => None,
+                    Some(value) => match value.as_u64() {
+                        Some(secs) if secs > 0 => Some(secs),
+                        _ => {
+                            return Ok(error(
+                                "400 Bad Request",
+                                "lease_secs must be a positive integer",
+                            ));
+                        }
+                    },
+                };
                 let _registration = self.registration.lock().await;
-                let marker = self.root.join("paused");
-                if draining {
-                    File::create(marker)?;
+                let effective_lease = set_admission(&self.root, draining, lease_secs)?;
+                *self.lease_deadline.lock().unwrap_or_else(|e| e.into_inner()) = if draining {
+                    effective_lease
+                        .map(|secs| std::time::Instant::now() + std::time::Duration::from_secs(secs))
                 } else {
-                    remove_if_exists(&marker)?;
-                }
-                ("200 OK", json!({"draining":draining}))
+                    None
+                };
+                (
+                    "200 OK",
+                    json!({"draining":draining,"lease_secs":effective_lease}),
+                )
             }
             ("POST", "/internal/lobby/register") => {
                 let request = match register_body(body) {
@@ -424,5 +526,46 @@ pub async fn serve_match(listener: UnixListener, registry: Registry, registratio
             })
             .await;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_ADMISSION_LEASE_SECS, admission_paused_at, set_admission_at};
+
+    #[test]
+    fn admission_lease_active_and_expired() {
+        let dir = tempfile::tempdir().unwrap();
+        let t0 = 1_700_000_000;
+        assert!(!admission_paused_at(dir.path(), t0).unwrap());
+        let effective = set_admission_at(dir.path(), true, Some(90), t0).unwrap();
+        assert_eq!(effective, Some(90));
+        assert!(admission_paused_at(dir.path(), t0 + 89).unwrap());
+        assert!(!admission_paused_at(dir.path(), t0 + 90).unwrap());
+        assert!(!dir.path().join("paused").exists());
+    }
+
+    #[test]
+    fn admission_legacy_empty_marker_stays_paused_until_resume() {
+        let dir = tempfile::tempdir().unwrap();
+        let t0 = 1_700_000_000;
+        assert_eq!(set_admission_at(dir.path(), true, None, t0).unwrap(), None);
+        assert!(admission_paused_at(dir.path(), t0).unwrap());
+        assert!(admission_paused_at(dir.path(), t0 + 86_400).unwrap());
+        set_admission_at(dir.path(), false, None, t0 + 86_400).unwrap();
+        assert!(!admission_paused_at(dir.path(), t0 + 86_400).unwrap());
+    }
+
+    #[test]
+    fn admission_lease_is_capped_and_resists_backward_clock_jump() {
+        let dir = tempfile::tempdir().unwrap();
+        let t0 = 1_700_000_000;
+        let effective = set_admission_at(dir.path(), true, Some(9_999), t0).unwrap();
+        assert_eq!(effective, Some(MAX_ADMISSION_LEASE_SECS));
+        assert!(admission_paused_at(dir.path(), t0 + MAX_ADMISSION_LEASE_SECS - 1).unwrap());
+        assert!(!admission_paused_at(dir.path(), t0 + MAX_ADMISSION_LEASE_SECS).unwrap());
+        std::fs::write(dir.path().join("paused"), format!("{}\n", t0 + 50_000)).unwrap();
+        assert!(admission_paused_at(dir.path(), t0).unwrap());
+        assert!(!admission_paused_at(dir.path(), t0 + MAX_ADMISSION_LEASE_SECS).unwrap());
     }
 }
