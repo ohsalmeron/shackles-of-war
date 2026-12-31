@@ -1,25 +1,12 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const SCRIPT_PATH = join(import.meta.dir, "jest_portals.ts");
 
 describe("Jest portal screenshot provider (implements_screenshot)", () => {
-    const savedGlobals: Record<string, unknown> = {};
-    const keys = ["window", "document", "Image", "location", "navigator", "localStorage"];
-
-    afterEach(() => {
-        for (const k of keys) {
-            if (savedGlobals[k] === undefined) {
-                delete (globalThis as Record<string, unknown>)[k];
-            } else {
-                (globalThis as Record<string, unknown>)[k] = savedGlobals[k];
-            }
-        }
-    });
 
     test("composes a Home screenshot instead of loading splash when canvas is blank and #sow-menu is visible", async () => {
-        for (const k of keys) savedGlobals[k] = (globalThis as Record<string, unknown>)[k];
 
         const imageSources: string[] = [];
         const drawnTexts: string[] = [];
