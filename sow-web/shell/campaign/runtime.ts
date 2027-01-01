@@ -158,6 +158,11 @@ export function create(
     function toastScene(step: CampaignStep) {
         return step.type === "scene" && step.presentation === "toast";
     }
+    // 1.6.14: a toast no longer holds the flow. It is shown for one update (so its on-enter
+    // effects, e.g. the aid_rival assault, still run), then the next step starts at once and the
+    // toast text rides along as `toastCarry` for its reading time.
+    let toastShownId: string | null = null,
+        toastCarry: { step: CampaignStep; untilMs: number; shownAtMs: number } | null = null;
     // Reading time follows the text the player actually sees, in the active language
     // (hooks.translate), clamped to 5-10 s. Without a translator the English length is unknown,
     // so the toast gets the full 10 s.
@@ -1185,6 +1190,16 @@ export function create(
             resumed: resumedStepId === state.id,
             waiting: waitRemainingMs > 0,
             holding: waitKind === "hold" && waitRemainingMs > 0,
+            toastCarry:
+                toastCarry && currentTimeMs < toastCarry.untilMs && !toastScene(step!)
+                    ? {
+                          id: toastCarry.step.id,
+                          title_key: toastCarry.step.title_key,
+                          body_key: toastCarry.step.body_key || toastCarry.step.hint_key,
+                          show_title: toastCarry.step.show_title !== false,
+                          remaining_ms: toastCarry.untilMs - currentTimeMs,
+                      }
+                    : null,
             wait_remaining_ms: waitRemainingMs,
             timer_remaining_ms: nextTimerDelayMs(),
             pre_defeat_targets: activePreDefeatTargets(),
@@ -1674,15 +1689,18 @@ export function create(
                 continue;
             }
             if (toastScene(step!) && !exchange) {
-                if (waitUntilMs === null) {
-                    waitUntilMs = currentTimeMs + toastDurationMs(step!);
-                    waitKind = "hold";
+                if (toastShownId !== step!.id) {
+                    toastShownId = step!.id;
                     break;
                 }
-                if (currentTimeMs < waitUntilMs) break;
-                waitUntilMs = null;
-                waitKind = null;
-                if (!advance(null, step!.id)) break;
+                const toast = step!;
+                toastShownId = null;
+                if (!advance(null, toast.id)) break;
+                toastCarry = {
+                    step: toast,
+                    shownAtMs: currentTimeMs,
+                    untilMs: currentTimeMs + toastDurationMs(toast),
+                };
                 continue;
             }
             if (planner || !objectiveStep) break;
@@ -1717,6 +1735,8 @@ export function create(
     }
     function jump(key: string, nextFacts?: CampaignRecord, priorChoices?: CampaignRecord) {
         activeReaction = null;
+        toastShownId = null;
+        toastCarry = null;
         satisfiedOnEnter = false;
         if (nextFacts) facts = copy(nextFacts);
         Object.entries(object(priorChoices) ? priorChoices : {}).forEach(([decisionId, answerId]) => {

@@ -58,9 +58,13 @@
   background: linear-gradient(0deg, rgb(4 9 12 / 88%), rgb(5 10 13 / 32%) 45%, rgb(5 10 13 / 8%) 72%);
   /* Enters and leaves as a .sow-layer (layer-motion.ts). */
 }
-.sow-story__dialog.is-top-anchored {
+.sow-story__dialog.is-top-anchored,
+.sow-story.has-host.is-modal .sow-story__dialog.is-top-anchored {
+  /* 1.6.14: the host modal rules set `bottom` with higher specificity, which pinned the
+     top-anchored ratio dialog to both edges and stretched it vertically. */
   top: max(16px, var(--story-safe-top));
   bottom: auto;
+  height: auto;
 }
 .sow-story__dialog {
   position: absolute;

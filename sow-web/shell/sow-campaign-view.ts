@@ -1362,6 +1362,7 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
         }
         return null;
     }
+    let toastCarryShown = false;
     function renderHost(
         step: CampaignStep,
         modal: boolean,
@@ -1397,10 +1398,23 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
               : offscreenAnchor
                 ? t("tutorial.campaign_deploy_ffa_recover_hint")
                 : context.hostCalloutOverride || context.hintOverride || t(calloutKey, context.hintValues);
-        const calloutText =
-            toastTitle && rawCalloutText && !loanActive && !offscreenAnchor
-                ? toastTitle + (/[.!?:…]$/.test(toastTitle.trim()) ? " " : ". ") + rawCalloutText
-                : rawCalloutText;
+        // 1.6.14: a toast that already handed off to the next step keeps its text in her bubble for
+        // its reading time, unless the current step has its own line (that line wins) or a modal is up.
+        const carry = !modal && model && model.toastCarry && typeof model.toastCarry === "object" ? model.toastCarry : null;
+        const carryBody = carry ? t(carry.body_key || carry.title_key || "", context.hintValues) : "";
+        const carryTitle = carry && carry.show_title !== false && carry.title_key ? t(carry.title_key) : "";
+        const carryText = carry
+            ? carryTitle && carryBody && carryBody !== carryTitle
+                ? carryTitle + (/[.!?:…]$/.test(carryTitle.trim()) ? " " : ". ") + carryBody
+                : carryBody || carryTitle
+            : "";
+        const carryShown = Boolean(carryText && !rawCalloutText && !loanActive && !offscreenAnchor && !eraInterruptBlocking);
+        toastCarryShown = carryShown;
+        const calloutText = carryShown
+            ? carryText
+            : toastTitle && rawCalloutText && !loanActive && !offscreenAnchor
+              ? toastTitle + (/[.!?:…]$/.test(toastTitle.trim()) ? " " : ". ") + rawCalloutText
+              : rawCalloutText;
         const firstAppearance = lastHostStepId === null;
         const onScreen = hostBubbleState.visible && (!stepChanged || hostBubbleState.text === calloutText);
         const bubbleWouldShow =
@@ -3115,6 +3129,17 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
             gesture.classList.remove("is-camera-following", "is-status");
             guideWasVisible = false;
             guidePositionStepId = null;
+        }
+        // 1.6.14: a carried toast never covers the hand, its label or the objective.
+        if (toastCarryShown && !hostCallout.hidden) {
+            const bubble = hostCallout.getBoundingClientRect();
+            const hits = (el: HTMLElement) => {
+                if (!el || el.hidden || bubble.width === 0) return false;
+                const r = el.getBoundingClientRect();
+                if (r.width === 0 || r.height === 0) return false;
+                return bubble.left < r.right && r.left < bubble.right && bubble.top < r.bottom && r.top < bubble.bottom;
+            };
+            if (hits(gesture) || hits(gestureLabel) || hits(objective)) hostCallout.hidden = true;
         }
     }
     function click(event: MouseEvent) {

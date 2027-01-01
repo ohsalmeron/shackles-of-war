@@ -50,7 +50,7 @@ describe("1.6.13 tutorial dialog proposal", () => {
         expect(report.errors).toEqual([]);
     });
 
-    test("a toast does not pause, needs no Continue, and advances on its own after a readable time", () => {
+    test("a toast does not pause, needs no Continue, and stays readable for its reading time", () => {
         let now = 0;
         const en = strings("en");
         const machine = create(definition, undefined, roster, () => now, { translate: (k: string) => en.get(k) || k });
@@ -61,12 +61,17 @@ describe("1.6.13 tutorial dialog proposal", () => {
         const step = byId.get("deploy_ffa_betrayal_intro")!;
         const chars = (en.get(step.title_key!) || "").length + (en.get(step.body_key!) || "").length;
         const expected = Math.max(5000, Math.min(10000, 2000 + chars * 55));
-        now = expected - 200;
-        view = machine.update({}, {});
-        expect(view.step.id).toBe("deploy_ffa_betrayal_intro");
-        now = expected + 50;
+        // 1.6.14: the toast is shown once, then hands off at once; its text stays readable as toastCarry.
+        now = 16;
         view = machine.update({}, {});
         expect(view.step.id).toBe("deploy_ffa_betrayal_attack_offering");
+        expect(view.toastCarry?.id).toBe("deploy_ffa_betrayal_intro");
+        now = expected - 200;
+        view = machine.update({}, {});
+        expect(view.toastCarry?.id).toBe("deploy_ffa_betrayal_intro");
+        now = expected + 50;
+        view = machine.update({}, {});
+        expect(view.toastCarry).toBeNull();
     });
 
     test("toast duration scales with the translated text and stays within 5-10 s", () => {
@@ -76,9 +81,10 @@ describe("1.6.13 tutorial dialog proposal", () => {
             const machine = create(definition, undefined, roster, () => now, { translate: (k: string) => dict.get(k) || k });
             machine.jump(id, {});
             machine.update({}, {});
+            machine.update({}, {});
             for (let t = 0; t <= 12000; t += 50) {
                 now = t;
-                if (machine.update({}, {}).step.id !== id) return t;
+                if (!machine.update({}, {}).toastCarry) return t;
             }
             return Infinity;
         };
