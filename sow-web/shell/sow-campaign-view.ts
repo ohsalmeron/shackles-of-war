@@ -1302,13 +1302,41 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
         "#sow-hud-placement-overlay:not(.hidden) .sow-hud__placement-panel",
         ".sow-hud__map-menu.is-building-card:not(.hidden):not(.is-closing)",
     ].join(", ");
-    function tutorialBlockingPanelOpen(): boolean {
+    function openTutorialBlockingPanels(): HTMLElement[] {
+        const open: HTMLElement[] = [];
         const panels = doc.querySelectorAll<HTMLElement>(TUTORIAL_BLOCKING_PANEL_SELECTOR);
         for (const panel of panels) {
             if (panel.hidden) continue;
             if (panel.closest("[hidden]")) continue;
             const rect = panel.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0) return true;
+            if (rect.width > 0 && rect.height > 0) open.push(panel);
+        }
+        return open;
+    }
+    /**
+     * True when the step's guide control sits inside one of the open panels (the Build button and
+     * nudge arrows of the placement overlay, the Upgrade button of a building card, a council,
+     * inbox or rankings control the step asks for). Such a panel must not hide the hand.
+     */
+    function guideControlInsidePanels(
+        control: Element | null | undefined,
+        panels: HTMLElement[],
+        guideTarget?: string,
+    ): boolean {
+        // City placement lessons aim the hand at the preview or the nudge arrows without a control
+        // element; while such a lesson runs, its placement overlay is the step's own panel.
+        const placementLesson = guideTarget === "build_site" || guideTarget === "upgrade_structure";
+        const upgradeLesson = guideTarget === "upgrade_structure";
+        for (const panel of panels) {
+            if (placementLesson && panel.closest("#sow-hud-placement-overlay")) return true;
+            if (upgradeLesson && panel.matches(".sow-hud__map-menu.is-building-card")) return true;
+        }
+        if (!control || typeof control.closest !== "function") return false;
+        for (const panel of panels) {
+            if (panel === control || panel.contains(control)) return true;
+            // Placement arrows are siblings of the placement panel inside the same overlay.
+            const overlay: Element | null = panel.closest("#sow-hud-placement-overlay");
+            if (overlay && overlay.contains(control)) return true;
         }
         return false;
     }
@@ -2856,7 +2884,11 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
         // Rankings or the building panel is open, the tutorial hand never covers panel content.
         // The Era offer marks its default card with the star DEFAULT badge and a glow border instead.
         const eraOfferStep = step.guide?.target === "era_offer_card";
-        const blockingPanelOpen = !modal && tutorialBlockingPanelOpen();
+        const blockingPanels = modal ? [] : openTutorialBlockingPanels();
+        // A panel only hides the tutorial when the step's own target is not inside it: build and
+        // upgrade lessons point at controls inside the placement panel or building card.
+        const guideInsidePanel = guideControlInsidePanels(anchor?.control, blockingPanels, step.guide?.target);
+        const blockingPanelOpen = blockingPanels.length > 0 && !guideInsidePanel;
         if (eraOfferStep || blockingPanelOpen) {
             gesture.hidden = true;
             gesture.classList.remove("is-exiting");
