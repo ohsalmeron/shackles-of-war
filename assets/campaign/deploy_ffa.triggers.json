@@ -1269,25 +1269,6 @@
       "objective": "development"
     },
     {
-      "id": "deploy_ffa_factory_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "grant_gold_on_enter": 200,
-      "title_key": "tutorial.campaign_deploy_ffa_factory_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_factory_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_factory_place",
-      "objective": "development"
-    },
-    {
       "id": "deploy_ffa_factory_place",
       "type": "objective",
       "speaker": "six_sky",
@@ -1317,7 +1298,8 @@
         "target": "player"
       },
       "next": "deploy_ffa_factory_ready",
-      "objective": "development"
+      "objective": "development",
+      "grant_gold_on_enter": 200
     },
     {
       "id": "deploy_ffa_factory_ready",
@@ -1361,24 +1343,6 @@
       },
       "then": "br_camp_max",
       "else": "br_trading_building",
-      "objective": "development"
-    },
-    {
-      "id": "deploy_ffa_trading_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_trading_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_trading_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_trading_place",
       "objective": "development"
     },
     {
@@ -1455,24 +1419,6 @@
       },
       "then": "br_city_era4_done",
       "else": "br_camp_building",
-      "objective": "development"
-    },
-    {
-      "id": "deploy_ffa_camp_school_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_camp_school_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_camp_school_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_camp_school_place",
       "objective": "development"
     },
     {
@@ -1580,12 +1526,7 @@
       },
       "next": "deploy_ffa_offer_sealed",
       "objective": "diplomacy",
-      "focus": "alliance_offer",
-      "camera": {
-        "shot": "link",
-        "to": "offering_ally",
-        "seconds": 2
-      }
+      "focus": "alliance_offer"
     },
     {
       "id": "deploy_ffa_offer_sealed",
@@ -1789,12 +1730,7 @@
       "pause_game": true,
       "next": "deploy_ffa_resource_decision",
       "objective": "diplomacy",
-      "focus": "diplomacy",
-      "camera": {
-        "shot": "link",
-        "to": "requested_ally",
-        "seconds": 2
-      }
+      "focus": "diplomacy"
     },
     {
       "id": "deploy_ffa_resource_decision",
@@ -3239,11 +3175,6 @@
         "buildings": {
           "MilitaryCamp": 7
         }
-      },
-      "camera": {
-        "shot": "link",
-        "to": "nuke_target",
-        "seconds": 2
       }
     },
     {
@@ -3725,11 +3656,6 @@
         "buildings": {
           "MilitaryCamp": 8
         }
-      },
-      "camera": {
-        "shot": "link",
-        "to": "nuke_target",
-        "seconds": 2
       }
     },
     {
@@ -4720,7 +4646,7 @@
         "truthy": true
       },
       "then": "deploy_ffa_factory_ready",
-      "else": "deploy_ffa_factory_intro",
+      "else": "deploy_ffa_factory_place",
       "objective": "development"
     },
     {
@@ -4731,7 +4657,7 @@
         "truthy": true
       },
       "then": "deploy_ffa_trading_ready",
-      "else": "deploy_ffa_trading_intro",
+      "else": "deploy_ffa_trading_place",
       "objective": "development"
     },
     {
@@ -4742,7 +4668,7 @@
         "truthy": true
       },
       "then": "deploy_ffa_camp_school_ready",
-      "else": "deploy_ffa_camp_school_intro",
+      "else": "deploy_ffa_camp_school_place",
       "objective": "development"
     },
     {
@@ -6360,10 +6286,6 @@
       "x": 3380,
       "y": 2310
     },
-    "deploy_ffa_factory_intro": {
-      "x": 60,
-      "y": 3810
-    },
     "deploy_ffa_factory_place": {
       "x": 370,
       "y": 3810
@@ -6372,20 +6294,12 @@
       "x": 680,
       "y": 3810
     },
-    "deploy_ffa_trading_intro": {
-      "x": 990,
-      "y": 3810
-    },
     "deploy_ffa_trading_place": {
       "x": 1300,
       "y": 3810
     },
     "deploy_ffa_trading_ready": {
       "x": 1610,
-      "y": 3810
-    },
-    "deploy_ffa_camp_school_intro": {
-      "x": 1920,
       "y": 3810
     },
     "deploy_ffa_camp_school_place": {
