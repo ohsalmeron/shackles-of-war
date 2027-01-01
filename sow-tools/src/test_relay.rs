@@ -457,7 +457,7 @@ async fn smoke(url: &Url, base: &Url, accounts_file: &std::path::Path, hold_secs
     .unwrap_or_else(|_| fail(&format!("connect {url} timed out after 20s")));
     let (socket, _) = connection.unwrap_or_else(|error| fail(&format!("connect {url}: {error}")));
     let (mut write, mut read) = socket.split();
-    let config = sow_core::game_config::GameConfig { map_name: "world".into(), bot_count: 1, ..Default::default() };
+    let config = sow_core::game_config::GameConfig { map_name: "world".into(), bot_count: 1, map_control_win_percentage: if hold_secs > 0 { 2.0 } else { 0.50 }, ..Default::default() };
     ws_send(&mut write, &ClientMessage::JoinWithAuth {
         join: Box::new(sow_core::protocol::JoinPayload {
             name: account["display_name"].as_str().unwrap_or("Deploy Smoke").into(),
