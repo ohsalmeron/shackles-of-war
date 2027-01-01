@@ -12857,6 +12857,14 @@ html[dir="rtl"] #sow-hud[data-compact="true"] .sow-hud__request-toasts {
     var(--sow-tactical-surface-subcard-bg);
 }
 
+/* Recommended (default) Era card: glow border replaces the tutorial hand, which is hidden on the offer. */
+.sow-era:not(.hidden) .sow-era__card.is-safe:not(.is-chosen) {
+  border-color: var(--sow-era-accent, #e8b563);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--sow-era-accent, #e8b563) 85%, transparent),
+    0 0 18px 2px color-mix(in srgb, var(--sow-era-accent, #e8b563) 55%, transparent);
+}
+
 .sow-era__card.is-chosen {
   border-color: var(--sow-era-accent);
   box-shadow: 0 0 0 2px var(--sow-era-accent), 0 10px 26px rgb(0 0 0 / 60%);

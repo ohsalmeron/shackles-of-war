@@ -37,6 +37,10 @@
     <link rel="modulepreload" href="./__JS_FILE__">
     <link rel="preload" href="./__WASM_FILE__" as="fetch" type="application/wasm" crossorigin="anonymous" fetchpriority="high">
     <link rel="preload" href="__ASSETS_UI_BASE__loader_empty.webp?v=__BUILD_TS__" as="image" type="image/webp" fetchpriority="high">
+    <!-- The splash <img> sits after ~1.3 MB of inline CSS, so the parser only discovers it once the
+         whole document has arrived. Preload it from the head, per orientation, at high priority. -->
+    <link rel="preload" href="__ASSETS_UI_BASE__sow-splash-mobile.webp?v=__BUILD_TS__" as="image" type="image/webp" media="(max-width: 599px)" fetchpriority="high">
+    <link rel="preload" href="__ASSETS_UI_BASE__sow-splash-desktop.webp?v=__BUILD_TS__" as="image" type="image/webp" media="(min-width: 600px)" fetchpriority="high">
     <style>
         body, html {
             margin: 0;
@@ -127,6 +131,11 @@
             position: absolute;
             inset: 0;
             display: block;
+        }
+
+        /* Boot splash stays visible behind the hero draft; hide only the progress bar. */
+        #web-loader.is-behind-draft .loader-footer {
+            visibility: hidden;
         }
 
         #web-loader .splash-bg {

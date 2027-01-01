@@ -2829,7 +2829,7 @@ html:not([data-sow-skin]) .sow-story__dialog.is-closing::before {
   pointer-events: auto;
 }
 
-/* The world renders underneath. Only the cards animate in, never the opaque cover. */
+/* The boot splash stays painted underneath. Only the cards animate in, over a translucent scrim. */
 .sow-story__hero-draft-backdrop::before {
   content: "";
   position: absolute;
@@ -2839,7 +2839,7 @@ html:not([data-sow-skin]) .sow-story__dialog.is-closing::before {
     radial-gradient(circle at 50% 54%, transparent 43vmin, #e8b56330 calc(43vmin + 1px),
       transparent calc(43vmin + 2px), transparent 46vmin, #e8b5631a calc(46vmin + 1px),
       transparent calc(46vmin + 2px)),
-    radial-gradient(ellipse at 50% 30%, #39281c, #121219 60%, #06070b);
+    radial-gradient(ellipse at 50% 30%, rgb(57 40 28 / 46%), rgb(18 18 25 / 52%) 60%, rgb(6 7 11 / 58%));
   pointer-events: none;
 }
 

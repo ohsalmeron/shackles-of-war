@@ -665,9 +665,12 @@
         if (!root) return;
         cancelFinishTimers();
         root.classList.remove("is-entering", "is-exiting");
+        // Keep the boot splash painted underneath the hero draft (its backdrop is translucent);
+        // only the progress bar is hidden. The draft layer sits above (z-index 10001 > 10000).
+        root.classList.add("is-behind-draft");
         root.style.transition = "none";
-        root.style.opacity = "0";
-        root.style.visibility = "hidden";
+        root.style.opacity = "1";
+        root.style.visibility = "visible";
         root.style.pointerEvents = "none";
         root.setAttribute("aria-hidden", "true");
         root.setAttribute("aria-busy", "false");
@@ -678,7 +681,7 @@
         if (!root) return;
         cancelFinishTimers();
         finishing = false;
-        root.classList.remove("is-exiting", "is-entering");
+        root.classList.remove("is-exiting", "is-entering", "is-behind-draft");
         root.style.transition = "none";
         root.style.transform = "";
         root.style.opacity = "1";
@@ -701,7 +704,9 @@
         heroLoader = { wasVisible: loaderVisible };
         finishingLoaderCycleId = -1;
         activeMatchArt = art;
-        mountLoaderArt(art?.ready ? art : null);
+        // Until the hero art is decoded keep the boot splash that is already painted,
+        // instead of removing it and showing the black loader background.
+        if (art?.ready) mountLoaderArt(art);
         if (!art?.ready)
             void art?.promise.then((ready) => {
                 if (activeMatchArt !== art) return;

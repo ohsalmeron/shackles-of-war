@@ -1293,6 +1293,25 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
         options.onHostCue?.("poke");
     }
     /** Returns `"right"` or `"left"` when an open HUD sheet occupies that edge instead of a full-width bottom sheet. */
+    /** War Council / Era overlay, HUD sheets (Settings, Inbox, Rankings), policies, dialogs and the building panel. */
+    const TUTORIAL_BLOCKING_PANEL_SELECTOR = [
+        ".sow-era:not(.hidden):not(.is-closing)",
+        ".sow-hud__sheet:not(.hidden):not(.is-closing)",
+        ".sow-policies:not(.hidden):not(.is-closing)",
+        ".sow-hud__dialog:not(.hidden):not(.is-closing)",
+        "#sow-hud-placement-overlay:not(.hidden) .sow-hud__placement-panel",
+        ".sow-hud__map-menu.is-building-card:not(.hidden):not(.is-closing)",
+    ].join(", ");
+    function tutorialBlockingPanelOpen(): boolean {
+        const panels = doc.querySelectorAll<HTMLElement>(TUTORIAL_BLOCKING_PANEL_SELECTOR);
+        for (const panel of panels) {
+            if (panel.hidden) continue;
+            if (panel.closest("[hidden]")) continue;
+            const rect = panel.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) return true;
+        }
+        return false;
+    }
     function openSidePanelSide(): "left" | "right" | null {
         const viewW = root.clientWidth || doc.documentElement.clientWidth || 0;
         if (viewW <= 0) return null;
@@ -2833,6 +2852,19 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
         const keepLabelForExit = !showGesture && handBubbleState.closing;
         gesture.classList.toggle("is-exiting", keepLabelForExit);
         gesture.hidden = !showGesture && !keepLabelForExit;
+        // Mutual exclusion with HUD panels: while the War Council, an Era offer, Settings, Inbox,
+        // Rankings or the building panel is open, the tutorial hand never covers panel content.
+        // The Era offer marks its default card with the star DEFAULT badge and a glow border instead.
+        const eraOfferStep = step.guide?.target === "era_offer_card";
+        const blockingPanelOpen = !modal && tutorialBlockingPanelOpen();
+        if (eraOfferStep || blockingPanelOpen) {
+            gesture.hidden = true;
+            gesture.classList.remove("is-exiting");
+        }
+        if (blockingPanelOpen && !eraOfferStep) {
+            objective.hidden = true;
+            hostCallout.hidden = true;
+        }
         gesture.classList.toggle("is-construction-waiting", anchor?.waiting === true);
         gesture.classList.toggle("is-status", statusDrawable);
         gesture.classList.toggle("is-compact", compactViewport);
