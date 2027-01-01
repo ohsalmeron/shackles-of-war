@@ -1383,7 +1383,7 @@
         selectField(
           "Presentation",
           step.presentation || "dialogue",
-          ["dialogue", "chapter", "celebration"],
+          ["dialogue", "chapter", "celebration", "toast"],
           function (value) {
             step.presentation = value;
             markDirty();

@@ -664,7 +664,7 @@ export function validateSteps(context: CampaignValidationContext) {
         if (step.speaker && !own(speakers, step.speaker)) issue(step, "speaker", "Unknown character.");
         if (
             step.presentation &&
-            (!["dialogue", "chapter", "celebration"].includes(step.presentation))
+            (!["dialogue", "chapter", "celebration", "toast"].includes(step.presentation))
         )
             issue(step, "presentation", "Choose a presentation supported by this step.");
         if (

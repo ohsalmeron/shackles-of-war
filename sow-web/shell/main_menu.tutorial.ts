@@ -1512,6 +1512,9 @@ interface TutorialRuntime {
                                 session: runtime.campaignSessionId,
                             });
                         },
+                        translate: function (key: string) {
+                            return tr(key);
+                        },
                         onExchangeLine: playExchangeLine,
                         onExchangeClear: clearExchangeLine,
                         onReactionComplete: completeCampaignReaction,

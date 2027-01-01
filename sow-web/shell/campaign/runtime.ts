@@ -149,6 +149,26 @@ export function create(
         backgroundEmotes = new Map<string, BackgroundEmoteSequence>(),
         backgroundReactions = new Map<string, ActiveReaction>(),
         exchangeSerial = 0;
+    // 1.6.13: a toast scene is the host's speech bubble without the modal, the shade, the pause or
+    // Continue. It stays readable for a few seconds, then hands off to its next step on its own.
+    const TOAST_MIN_MS = 5000;
+    const TOAST_MAX_MS = 10000;
+    const TOAST_BASE_MS = 2000;
+    const TOAST_MS_PER_CHAR = 55;
+    function toastScene(step: CampaignStep) {
+        return step.type === "scene" && step.presentation === "toast";
+    }
+    // Reading time follows the text the player actually sees, in the active language
+    // (hooks.translate), clamped to 5-10 s. Without a translator the English length is unknown,
+    // so the toast gets the full 10 s.
+    function toastDurationMs(step: CampaignStep) {
+        const translate = hooks && typeof hooks.translate === "function" ? hooks.translate : null;
+        if (!translate) return TOAST_MAX_MS;
+        const title = step.show_title !== false && step.title_key ? String(translate(step.title_key) || "") : "";
+        const body = String(translate(step.body_key || step.hint_key || "") || "");
+        const chars = title.length + body.length;
+        return Math.max(TOAST_MIN_MS, Math.min(TOAST_MAX_MS, TOAST_BASE_MS + chars * TOAST_MS_PER_CHAR));
+    }
     function exchangeOnlyScene(step: CampaignStep) {
         return (
             step.type === "scene" &&
@@ -990,6 +1010,7 @@ export function create(
         )
             return true;
         if (step.type !== "scene") return false;
+        if (toastScene(step)) return false;
         if (
             ["dialogue", "chapter", "celebration"].includes(step.presentation || "")
         )
@@ -1649,6 +1670,18 @@ export function create(
             }
             // Emote-only scenes hand off immediately; exchanges stop only at a dialogue line.
             if (exchangeOnlyScene(step!) && !exchange) {
+                if (!advance(null, step!.id)) break;
+                continue;
+            }
+            if (toastScene(step!) && !exchange) {
+                if (waitUntilMs === null) {
+                    waitUntilMs = currentTimeMs + toastDurationMs(step!);
+                    waitKind = "hold";
+                    break;
+                }
+                if (currentTimeMs < waitUntilMs) break;
+                waitUntilMs = null;
+                waitKind = null;
                 if (!advance(null, step!.id)) break;
                 continue;
             }

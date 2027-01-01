@@ -101,7 +101,12 @@ export function compactStatusLabel(
     if (context.statusLabel) return context.statusLabel;
     return translate(step.hint_key || step.body_key || step.title_key);
 }
+function isToastStep(step: CampaignRecord): boolean {
+    return step.type === "scene" && step.presentation === "toast";
+}
 function isModalStep(step: CampaignRecord): boolean {
+    // 1.6.13: toast scenes reuse the host speech bubble of live steps; no modal, no Continue.
+    if (isToastStep(step)) return false;
     return ["scene", "choice", "end"].includes(step.type);
 }
 export function mount(root: HTMLElement, options: CampaignViewOptions): CampaignView {
@@ -1374,6 +1379,8 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
             hostNudgeFired && !stepChanged && hostConfig.nudge_key
                 ? hostConfig.nudge_key
                 : step.hint_key || step.body_key || step.title_key;
+        const toastTitle =
+            isToastStep(step) && step.show_title !== false && step.title_key ? t(step.title_key) : "";
         const eraOverlayOpen = Boolean(
             doc.querySelector(".sow-era:not(.hidden):not(.is-closing)"),
         );
@@ -1390,7 +1397,10 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
               : offscreenAnchor
                 ? t("tutorial.campaign_deploy_ffa_recover_hint")
                 : context.hostCalloutOverride || context.hintOverride || t(calloutKey, context.hintValues);
-        const calloutText = rawCalloutText;
+        const calloutText =
+            toastTitle && rawCalloutText && !loanActive && !offscreenAnchor
+                ? toastTitle + (/[.!?:…]$/.test(toastTitle.trim()) ? " " : ". ") + rawCalloutText
+                : rawCalloutText;
         const firstAppearance = lastHostStepId === null;
         const onScreen = hostBubbleState.visible && (!stepChanged || hostBubbleState.text === calloutText);
         const bubbleWouldShow =
@@ -2325,6 +2335,7 @@ export function mount(root: HTMLElement, options: CampaignViewOptions): Campaign
         focusBefore = null;
     }
     function stepHasContinueAction(step: CampaignRecord, line: CampaignRecord): boolean {
+        if (isToastStep(step)) return false;
         if (step.type === "end") return true;
         if (step.type !== "scene") return false;
         if (["dialogue", "chapter", "celebration"].includes(step.presentation || "")) return true;
