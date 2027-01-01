@@ -3146,6 +3146,11 @@ fn server_generation_activation(release: &Release) -> String {
         ws_port=$(sudo awk -F '"' -v id="$id" '$2 == id { gsub(/[^0-9]/, "", $3); print $3; exit }' "$ws_map")
         http_port=$(sudo awk -F '"' -v id="$id" '$2 == id { gsub(/[^0-9]/, "", $3); print $3; exit }' "$http_map")
         [ -n "$ws_port" ] && [ -n "$http_port" ] || rollback
+    elif sudo jexec __SITE_SERVER_JAIL__ /usr/local/etc/rc.d/sow_server status_generation "$id" >/dev/null 2>&1 \
+        && sudo jexec __SITE_SERVER_JAIL__ test -f "/usr/local/etc/sow/generations/$id.env"; then
+        ws_port=$(sudo jexec __SITE_SERVER_JAIL__ awk -F: '/^SOW_WS_LISTEN=/{print $2; exit}' "/usr/local/etc/sow/generations/$id.env")
+        http_port=$(sudo jexec __SITE_SERVER_JAIL__ awk -F: '/^SOW_MAPS_HTTP_LISTEN=/{print $2; exit}' "/usr/local/etc/sow/generations/$id.env")
+        [ -n "$ws_port" ] && [ -n "$http_port" ] || rollback
     else
         ws_port=26600
         while sudo grep -Eq "\"[^\"]+\"[[:space:]]+$ws_port;" "$ws_map" \
