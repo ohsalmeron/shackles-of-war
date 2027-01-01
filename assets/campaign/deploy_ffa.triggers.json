@@ -374,10 +374,10 @@
     {
       "id": "deploy_ffa_captured_building",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_captured_building_title",
       "body_key": "tutorial.campaign_deploy_ffa_captured_building_body",
       "host": {
@@ -527,10 +527,10 @@
     {
       "id": "deploy_ffa_tribe_reach_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_tribe_reach_intro_title",
       "body_key": "tutorial.campaign_deploy_ffa_tribe_reach_intro_body",
       "host": {
@@ -746,10 +746,10 @@
     {
       "id": "deploy_ffa_tribe_return_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_tribe_return_intro_title",
       "body_key": "tutorial.campaign_deploy_ffa_tribe_return_intro_body",
       "host": {
@@ -1043,10 +1043,10 @@
     {
       "id": "deploy_ffa_city_districts_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_city_districts_intro_title",
       "body_key": "tutorial.campaign_deploy_ffa_city_districts_intro_body",
       "host": {
@@ -1962,10 +1962,10 @@
     {
       "id": "deploy_ffa_resource_request_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_resource_request_intro_title",
       "body_key": "tutorial.campaign_deploy_ffa_resource_request_intro_body",
       "camera": {
@@ -2060,10 +2060,10 @@
     {
       "id": "deploy_ffa_betrayal_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_betrayal_refused_title",
       "body_key": "tutorial.campaign_deploy_ffa_betrayal_refused_body",
       "camera": {
@@ -2955,10 +2955,10 @@
     {
       "id": "deploy_ffa_rankings_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_rankings_intro_title",
       "body_key": "tutorial.campaign_deploy_ffa_rankings_intro_body",
       "host": {
@@ -3576,10 +3576,10 @@
     {
       "id": "deploy_ffa_hydrogen_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_hydrogen_intro_title",
       "body_key": "tutorial.campaign_deploy_ffa_hydrogen_intro_body",
       "host": {
@@ -3699,10 +3699,10 @@
     {
       "id": "deploy_ffa_upgrade_all_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_upgrade_all_intro_title",
       "body_key": "tutorial.campaign_deploy_ffa_upgrade_all_intro_body",
       "host": {
@@ -4110,10 +4110,10 @@
     {
       "id": "deploy_ffa_mirv_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_mirv_intro_title",
       "body_key": "tutorial.campaign_deploy_ffa_mirv_intro_body",
       "host": {
@@ -4391,10 +4391,10 @@
     {
       "id": "deploy_ffa_cross_finish_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_cross_finish_intro_title",
       "body_key": "tutorial.campaign_deploy_ffa_cross_finish_intro_body",
       "host": {
@@ -4842,10 +4842,10 @@
     {
       "id": "deploy_ffa_era3_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_era3_intro_title",
       "body_key": "tutorial.campaign_deploy_ffa_era3_intro_body",
       "camera": {
@@ -5530,10 +5530,10 @@
     {
       "id": "deploy_ffa_aid_rival",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_aid_betrayed_title",
       "body_key": "tutorial.campaign_deploy_ffa_aid_rival_body",
       "camera": {
@@ -5603,10 +5603,10 @@
     {
       "id": "deploy_ffa_aid_refused",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_aid_betrayed_title",
       "body_key": "tutorial.campaign_deploy_ffa_aid_refused_body",
       "camera": {
@@ -5680,26 +5680,8 @@
         "fact": "live_allies",
         "includes": "requested_ally"
       },
-      "then": "deploy_ffa_ask_requested_intro",
+      "then": "deploy_ffa_ask_requested_menu",
       "else": "br_city_lv3",
-      "objective": "diplomacy"
-    },
-    {
-      "id": "deploy_ffa_ask_requested_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_ask_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_ask_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_ask_requested_menu",
       "objective": "diplomacy"
     },
     {
@@ -5841,10 +5823,10 @@
     {
       "id": "deploy_ffa_betrayal_requested_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_betrayal_refused_title",
       "body_key": "tutorial.campaign_deploy_ffa_betrayal_refused_body",
       "camera": {
@@ -6602,10 +6584,10 @@
     {
       "id": "deploy_ffa_factory_plus_one_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_factory_plus_one_intro_title",
       "body_key": "tutorial.campaign_deploy_ffa_factory_plus_one_intro_body",
       "host": {
@@ -6620,10 +6602,10 @@
     {
       "id": "deploy_ffa_camp_max_intro",
       "type": "scene",
-      "presentation": "dialogue",
+      "presentation": "toast",
       "show_title": true,
       "speaker": "six_sky",
-      "pause_game": true,
+      "pause_game": false,
       "title_key": "tutorial.campaign_deploy_ffa_camp_max_intro_title",
       "body_key": "tutorial.campaign_deploy_ffa_camp_max_intro_body",
       "host": {
@@ -7613,10 +7595,6 @@
     },
     "br_ask_requested": {
       "x": 5900,
-      "y": 2310
-    },
-    "deploy_ffa_ask_requested_intro": {
-      "x": 6160,
       "y": 2310
     },
     "deploy_ffa_ask_requested_menu": {

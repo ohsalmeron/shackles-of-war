@@ -8,12 +8,12 @@ import type { CampaignDefinition, CampaignRoster } from "./types.ts";
 const REPO_ROOT = join(import.meta.dir, "..", "..", "..");
 
 describe("Campaign graph & UX invariants (deploy_ffa)", () => {
-    test("all 267 deploy_ffa steps pass campaign graph and menu guide validators", () => {
+    test("all 266 deploy_ffa steps pass campaign graph and menu guide validators", () => {
         const rawDef = readFileSync(join(REPO_ROOT, "assets/campaign/deploy_ffa.triggers.json"), "utf8");
         const rawRoster = readFileSync(join(REPO_ROOT, "assets/campaign/deploy_ffa.json"), "utf8");
         const definition = JSON.parse(rawDef) as CampaignDefinition;
         const roster = JSON.parse(rawRoster) as CampaignRoster;
-        expect(definition.steps.length).toBe(267);
+        expect(definition.steps.length).toBe(266);
         const report = validate(definition, roster, { skipTranslationCheck: true });
         expect(report.errors).toEqual([]);
         const menuPath = join(REPO_ROOT, "assets/campaign/menu.triggers.json");
