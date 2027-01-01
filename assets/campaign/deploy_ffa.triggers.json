@@ -165,24 +165,6 @@
       },
       "pause_game": true,
       "camera_only": true,
-      "next": "deploy_ffa_camera_intro",
-      "objective": "camera"
-    },
-    {
-      "id": "deploy_ffa_camera_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_camera_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_camera_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
       "next": "deploy_ffa_zoom",
       "objective": "camera"
     },
@@ -478,24 +460,6 @@
       "hold_after_complete_ms": 3000
     },
     {
-      "id": "deploy_ffa_ratio_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_ratio_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_ratio_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_ratio",
-      "objective": "combat"
-    },
-    {
       "id": "deploy_ffa_ratio",
       "type": "guide",
       "speaker": "six_sky",
@@ -523,24 +487,6 @@
       "objective": "combat",
       "hold_after_complete_ms": 350,
       "next": "deploy_ffa_tribe_attack_last"
-    },
-    {
-      "id": "deploy_ffa_tribe_reach_intro",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_tribe_reach_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_tribe_reach_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_tribe_reach",
-      "objective": "tribes"
     },
     {
       "id": "deploy_ffa_tribe_reach",
@@ -668,7 +614,7 @@
           "truthy": true
         }
       },
-      "next": "deploy_ffa_ratio_intro",
+      "next": "deploy_ffa_ratio",
       "objective": "tribes"
     },
     {
@@ -786,7 +732,7 @@
         "target": "assault",
         "gesture": "tap"
       },
-      "next": "deploy_ffa_tribe_eaten",
+      "next": "br_req_ally_open",
       "objective": "tribes",
       "skip_when": {
         "not": {
@@ -795,24 +741,6 @@
         }
       },
       "hold_after_complete_ms": 1500
-    },
-    {
-      "id": "deploy_ffa_tribe_eaten",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_tribe_eaten_title",
-      "body_key": "tutorial.campaign_deploy_ffa_tribe_eaten_body",
-      "host": {
-        "sprite": "six_sky_thinking",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "br_req_ally_open",
-      "objective": "tribes"
     },
     {
       "id": "deploy_ffa_attack_tribe",
@@ -847,30 +775,6 @@
       "objective": "expansion"
     },
     {
-      "id": "deploy_ffa_city_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "grant_gold_on_enter": 200,
-      "title_key": "tutorial.campaign_deploy_ffa_city_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_city_intro_body",
-      "camera": {
-        "shot": "reveal",
-        "to": "player",
-        "seconds": 1.6
-      },
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_city_place",
-      "objective": "development"
-    },
-    {
       "id": "deploy_ffa_city_place",
       "type": "objective",
       "speaker": "six_sky",
@@ -901,7 +805,13 @@
         "target": "player"
       },
       "next": "deploy_ffa_city_ready",
-      "objective": "development"
+      "objective": "development",
+      "grant_gold_on_enter": 200,
+      "camera": {
+        "shot": "reveal",
+        "to": "player",
+        "seconds": 1.6
+      }
     },
     {
       "id": "deploy_ffa_city_ready",
@@ -950,24 +860,6 @@
       },
       "then": "br_has_farm",
       "else": "br_tower_building",
-      "objective": "development"
-    },
-    {
-      "id": "deploy_ffa_tower_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_tower_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_tower_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_tower_place",
       "objective": "development"
     },
     {
@@ -1041,47 +933,11 @@
       "unavailable_next": "br_tower_building"
     },
     {
-      "id": "deploy_ffa_city_districts_intro",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_city_districts_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_city_districts_intro_body",
-      "host": {
-        "sprite": "six_sky_thinking",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_farm_intro",
-      "objective": "development"
-    },
-    {
-      "id": "deploy_ffa_era2_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_era2_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_era2_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "br_city_lv2_selected",
-      "objective": "development"
-    },
-    {
       "id": "deploy_ffa_city_select_era2",
       "type": "objective",
       "speaker": "six_sky",
       "title_key": "tutorial.campaign_deploy_ffa_city_select_era2_title",
-      "hint_key": "tutorial.campaign_deploy_ffa_city_select_era2_hint",
+      "hint_key": "tutorial.campaign_deploy_ffa_era2_select_hint",
       "trigger": {
         "type": "building_selected",
         "scope": "step",
@@ -1119,7 +975,7 @@
       "type": "objective",
       "speaker": "six_sky",
       "title_key": "tutorial.campaign_deploy_ffa_city_era2_title",
-      "hint_key": "tutorial.campaign_deploy_ffa_city_era2_hint",
+      "hint_key": "tutorial.campaign_deploy_ffa_era2_upgrade_hint",
       "trigger": {
         "type": "city_upgrade",
         "scope": "step",
@@ -1201,24 +1057,6 @@
       "objective": "development"
     },
     {
-      "id": "deploy_ffa_farm_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_farm_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_farm_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_farm_place",
-      "objective": "development"
-    },
-    {
       "id": "deploy_ffa_farm_place",
       "type": "objective",
       "speaker": "six_sky",
@@ -1282,24 +1120,6 @@
       "objective": "development",
       "hold_after_complete_ms": 1100,
       "unavailable_next": "br_farm_building"
-    },
-    {
-      "id": "deploy_ffa_ask_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_ask_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_ask_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_ask_menu",
-      "objective": "diplomacy"
     },
     {
       "id": "deploy_ffa_ask_menu",
@@ -1434,7 +1254,7 @@
       },
       "unavailable_next": "br_offering_traitor",
       "hold_after_complete_ms": 1100,
-      "next": "deploy_ffa_betrayal_intro",
+      "next": "deploy_ffa_betrayal_attack_offering",
       "objective": "diplomacy"
     },
     {
@@ -1726,29 +1546,6 @@
       "unavailable_next": "br_camp_building"
     },
     {
-      "id": "deploy_ffa_offer_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_offer_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_offer_intro_body",
-      "camera": {
-        "shot": "link",
-        "to": "offering_ally",
-        "seconds": 2
-      },
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_offer_accept",
-      "objective": "diplomacy"
-    },
-    {
       "id": "deploy_ffa_offer_accept",
       "type": "guide",
       "speaker": "six_sky",
@@ -1783,7 +1580,12 @@
       },
       "next": "deploy_ffa_offer_sealed",
       "objective": "diplomacy",
-      "focus": "alliance_offer"
+      "focus": "alliance_offer",
+      "camera": {
+        "shot": "link",
+        "to": "offering_ally",
+        "seconds": 2
+      }
     },
     {
       "id": "deploy_ffa_offer_sealed",
@@ -1960,29 +1762,6 @@
       "hold_after_complete_ms": 1500
     },
     {
-      "id": "deploy_ffa_resource_request_intro",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_resource_request_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_resource_request_intro_body",
-      "camera": {
-        "shot": "link",
-        "to": "requested_ally",
-        "seconds": 2
-      },
-      "host": {
-        "sprite": "six_sky_shrug",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_inbox_open",
-      "objective": "diplomacy"
-    },
-    {
       "id": "deploy_ffa_inbox_open",
       "type": "guide",
       "speaker": "six_sky",
@@ -2010,7 +1789,12 @@
       "pause_game": true,
       "next": "deploy_ffa_resource_decision",
       "objective": "diplomacy",
-      "focus": "diplomacy"
+      "focus": "diplomacy",
+      "camera": {
+        "shot": "link",
+        "to": "requested_ally",
+        "seconds": 2
+      }
     },
     {
       "id": "deploy_ffa_resource_decision",
@@ -2056,29 +1840,6 @@
         }
       },
       "unavailable_next": "br_aid_refused"
-    },
-    {
-      "id": "deploy_ffa_betrayal_intro",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_betrayal_refused_title",
-      "body_key": "tutorial.campaign_deploy_ffa_betrayal_refused_body",
-      "camera": {
-        "shot": "link",
-        "to": "offering_ally",
-        "seconds": 2
-      },
-      "host": {
-        "sprite": "six_sky_shocked",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_betrayal_attack_offering",
-      "objective": "diplomacy"
     },
     {
       "id": "deploy_ffa_betrayal_attack_offering",
@@ -2253,24 +2014,6 @@
       "objective": "diplomacy"
     },
     {
-      "id": "deploy_ffa_coast_city_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_coast_city_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_coast_city_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_coast_city_place",
-      "objective": "naval"
-    },
-    {
       "id": "deploy_ffa_coast_city_place",
       "type": "objective",
       "speaker": "six_sky",
@@ -2341,24 +2084,6 @@
       }
     },
     {
-      "id": "deploy_ffa_naval_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_naval_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_naval_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "br_port_site_ready",
-      "objective": "naval"
-    },
-    {
       "id": "deploy_ffa_port_place",
       "type": "objective",
       "speaker": "six_sky",
@@ -2423,24 +2148,6 @@
       "objective": "naval",
       "hold_after_complete_ms": 1100,
       "unavailable_next": "br_has_port"
-    },
-    {
-      "id": "deploy_ffa_warship_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_warship_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_warship_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_warship_queue",
-      "objective": "naval"
     },
     {
       "id": "deploy_ffa_warship_queue",
@@ -2541,25 +2248,6 @@
           "truthy": true
         }
       }
-    },
-    {
-      "id": "deploy_ffa_warship_orders_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_warship_orders_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_warship_orders_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_warship_move_mode",
-      "objective": "naval",
-      "focus": "fleet"
     },
     {
       "id": "deploy_ffa_warship_move_mode",
@@ -2694,24 +2382,6 @@
       }
     },
     {
-      "id": "deploy_ffa_nuclear_era_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_nuclear_era_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_nuclear_era_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "br_city_era6_selected",
-      "objective": "nuclear"
-    },
-    {
       "id": "deploy_ffa_city_select_nuclear",
       "type": "objective",
       "speaker": "six_sky",
@@ -2786,24 +2456,6 @@
         }
       },
       "unavailable_next": "br_city_building"
-    },
-    {
-      "id": "deploy_ffa_nuclear_camp_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_nuclear_camp_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_nuclear_camp_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_camp_place",
-      "objective": "nuclear"
     },
     {
       "id": "deploy_ffa_camp_place",
@@ -2942,7 +2594,7 @@
         "target": "player"
       },
       "grant_gold_on_enter": 6000,
-      "next": "deploy_ffa_rankings_intro",
+      "next": "deploy_ffa_rankings_open",
       "objective": "nuclear",
       "hold_after_complete_ms": 600,
       "unlocks": {
@@ -2951,24 +2603,6 @@
         }
       },
       "unavailable_next": "br_camp_cap6_building"
-    },
-    {
-      "id": "deploy_ffa_rankings_intro",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_rankings_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_rankings_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_rankings_open",
-      "objective": "nuclear"
     },
     {
       "id": "deploy_ffa_rankings_open",
@@ -3563,7 +3197,7 @@
         "target": "player"
       },
       "grant_gold_on_enter": 6500,
-      "next": "deploy_ffa_hydrogen_intro",
+      "next": "deploy_ffa_hydrogen_select",
       "objective": "nuclear",
       "hold_after_complete_ms": 600,
       "unlocks": {
@@ -3572,30 +3206,6 @@
         }
       },
       "unavailable_next": "br_camp_cap6_building"
-    },
-    {
-      "id": "deploy_ffa_hydrogen_intro",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_hydrogen_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_hydrogen_intro_body",
-      "host": {
-        "sprite": "six_sky_pose",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_hydrogen_select",
-      "objective": "nuclear",
-      "focus": "strike_neighbor",
-      "camera": {
-        "shot": "link",
-        "to": "nuke_target",
-        "seconds": 2
-      }
     },
     {
       "id": "deploy_ffa_hydrogen_select",
@@ -3629,6 +3239,11 @@
         "buildings": {
           "MilitaryCamp": 7
         }
+      },
+      "camera": {
+        "shot": "link",
+        "to": "nuke_target",
+        "seconds": 2
       }
     },
     {
@@ -3691,35 +3306,10 @@
         "side": "auto"
       },
       "pause_game": false,
-      "next": "deploy_ffa_upgrade_all_intro",
+      "next": "br_upgrade_all_open",
       "objective": "nuclear",
       "focus": "strike_neighbor",
       "hold_after_complete_ms": 1000
-    },
-    {
-      "id": "deploy_ffa_upgrade_all_intro",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_upgrade_all_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_upgrade_all_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "br_upgrade_all_open",
-      "objective": "development",
-      "unlocks": {
-        "buildings": {
-          "City": 7,
-          "MilitaryCamp": 7,
-          "Tower": 7
-        }
-      }
     },
     {
       "id": "br_upgrade_all_open",
@@ -3745,7 +3335,7 @@
       "type": "objective",
       "speaker": "six_sky",
       "title_key": "tutorial.campaign_deploy_ffa_city_select_nuclear_title",
-      "hint_key": "tutorial.campaign_deploy_ffa_city_select_nuclear_hint",
+      "hint_key": "tutorial.campaign_deploy_ffa_upgrade_all_select_hint",
       "trigger": {
         "type": "building_selected",
         "scope": "step",
@@ -3771,7 +3361,14 @@
       },
       "next": "deploy_ffa_upgrade_all_tap",
       "objective": "development",
-      "unavailable_next": "br_city_building"
+      "unavailable_next": "br_city_building",
+      "unlocks": {
+        "buildings": {
+          "City": 7,
+          "MilitaryCamp": 7,
+          "Tower": 7
+        }
+      }
     },
     {
       "id": "deploy_ffa_upgrade_all_tap",
@@ -3799,27 +3396,16 @@
       },
       "pause_game": false,
       "grant_gold_on_enter": 60000,
-      "next": "deploy_ffa_automator_basics_intro",
-      "objective": "development",
-      "hold_after_complete_ms": 1500
-    },
-    {
-      "id": "deploy_ffa_automator_basics_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_automator_basics_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_automator_basics_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
       "next": "deploy_ffa_automator_basics_open",
-      "objective": "automator"
+      "objective": "development",
+      "hold_after_complete_ms": 1500,
+      "unlocks": {
+        "buildings": {
+          "City": 7,
+          "MilitaryCamp": 7,
+          "Tower": 7
+        }
+      }
     },
     {
       "id": "deploy_ffa_automator_basics_open",
@@ -4097,7 +3683,7 @@
         "target": "player"
       },
       "grant_gold_on_enter": 12000,
-      "next": "deploy_ffa_mirv_intro",
+      "next": "deploy_ffa_mirv_select",
       "objective": "nuclear",
       "hold_after_complete_ms": 600,
       "unlocks": {
@@ -4106,30 +3692,6 @@
         }
       },
       "unavailable_next": "br_camp_cap6_building"
-    },
-    {
-      "id": "deploy_ffa_mirv_intro",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_mirv_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_mirv_intro_body",
-      "host": {
-        "sprite": "six_sky_pointing",
-        "enter": "slide_left",
-        "idle": "point_bob",
-        "side": "left"
-      },
-      "next": "deploy_ffa_mirv_select",
-      "objective": "nuclear",
-      "focus": "strike_neighbor",
-      "camera": {
-        "shot": "link",
-        "to": "nuke_target",
-        "seconds": 2
-      }
     },
     {
       "id": "deploy_ffa_mirv_select",
@@ -4163,6 +3725,11 @@
         "buildings": {
           "MilitaryCamp": 8
         }
+      },
+      "camera": {
+        "shot": "link",
+        "to": "nuke_target",
+        "seconds": 2
       }
     },
     {
@@ -4225,35 +3792,17 @@
         "side": "auto"
       },
       "pause_game": false,
-      "next": "deploy_ffa_automator_intro",
+      "next": "deploy_ffa_automator_open",
       "objective": "nuclear",
       "focus": "strike_neighbor",
       "hold_after_complete_ms": 1000
-    },
-    {
-      "id": "deploy_ffa_boat_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_boat_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_boat_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_cross",
-      "objective": "navigation"
     },
     {
       "id": "deploy_ffa_cross",
       "type": "objective",
       "speaker": "six_sky",
       "title_key": "tutorial.campaign_deploy_ffa_cross_title",
-      "hint_key": "tutorial.campaign_deploy_ffa_cross_hint",
+      "hint_key": "tutorial.campaign_deploy_ffa_boat_cross_hint",
       "trigger": {
         "type": "fleet",
         "scope": "total",
@@ -4307,7 +3856,7 @@
         "gesture": "tap",
         "show_label": false
       },
-      "next": "deploy_ffa_cross_menu_intro",
+      "next": "deploy_ffa_cross_menu",
       "objective": "navigation",
       "hold_after_complete_ms": 1500,
       "skip_when": {
@@ -4323,24 +3872,6 @@
         ]
       },
       "unavailable_next": "br_boat_lost"
-    },
-    {
-      "id": "deploy_ffa_cross_menu_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_cross_menu_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_cross_menu_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_cross_menu",
-      "objective": "navigation"
     },
     {
       "id": "deploy_ffa_cross_menu",
@@ -4384,26 +3915,8 @@
         "fact": "boat_target_alive",
         "truthy": true
       },
-      "then": "deploy_ffa_cross_finish_intro",
+      "then": "deploy_ffa_cross_finish",
       "else": "br_naval_learned",
-      "objective": "navigation"
-    },
-    {
-      "id": "deploy_ffa_cross_finish_intro",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_cross_finish_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_cross_finish_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_cross_finish",
       "objective": "navigation"
     },
     {
@@ -4638,7 +4151,7 @@
         "all": [
           {
             "fact": "completed_steps",
-            "includes": "deploy_ffa_cross_finish_intro"
+            "includes": "deploy_ffa_cross_menu"
           },
           {
             "fact": "boat_target_alive",
@@ -4668,24 +4181,6 @@
       "then": "br_city_era4",
       "else": "br_has_port",
       "objective": "naval"
-    },
-    {
-      "id": "deploy_ffa_automator_intro",
-      "type": "scene",
-      "presentation": "dialogue",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": true,
-      "title_key": "tutorial.campaign_deploy_ffa_automator_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_automator_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "deploy_ffa_automator_open",
-      "objective": "automator"
     },
     {
       "id": "deploy_ffa_automator_open",
@@ -4840,29 +4335,6 @@
       }
     },
     {
-      "id": "deploy_ffa_era3_intro",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_era3_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_era3_intro_body",
-      "camera": {
-        "shot": "link",
-        "to": "player",
-        "seconds": 1.2
-      },
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "br_city_lv3_selected",
-      "objective": "development"
-    },
-    {
       "id": "deploy_ffa_city_select_era3",
       "type": "objective",
       "speaker": "six_sky",
@@ -4898,7 +4370,12 @@
           "City": 3
         }
       },
-      "unavailable_next": "br_city_building"
+      "unavailable_next": "br_city_building",
+      "camera": {
+        "shot": "link",
+        "to": "player",
+        "seconds": 1.2
+      }
     },
     {
       "id": "deploy_ffa_city_era3",
@@ -4936,6 +4413,11 @@
         "buildings": {
           "City": 3
         }
+      },
+      "camera": {
+        "shot": "link",
+        "to": "player",
+        "seconds": 1.2
       }
     },
     {
@@ -5016,7 +4498,7 @@
         "fact": "free_land",
         "truthy": true
       },
-      "then": "deploy_ffa_tribe_reach_intro",
+      "then": "deploy_ffa_tribe_reach",
       "else": "br_req_ally_open",
       "objective": "tribes"
     },
@@ -5028,7 +4510,7 @@
         "truthy": true
       },
       "then": "deploy_ffa_tribe_hunt",
-      "else": "deploy_ffa_tribe_eaten",
+      "else": "br_req_ally_open",
       "objective": "tribes"
     },
     {
@@ -5060,7 +4542,7 @@
         "fact": "off_ally_open",
         "truthy": true
       },
-      "then": "deploy_ffa_offer_intro",
+      "then": "deploy_ffa_offer_accept",
       "else": "br_city_lv2",
       "objective": "diplomacy"
     },
@@ -5071,7 +4553,7 @@
         "fact": "req_ally_aid_pending",
         "truthy": true
       },
-      "then": "deploy_ffa_resource_request_intro",
+      "then": "deploy_ffa_inbox_open",
       "else": "br_has_tower",
       "objective": "diplomacy"
     },
@@ -5082,7 +4564,7 @@
         "fact": "has_shore",
         "truthy": true
       },
-      "then": "deploy_ffa_boat_intro",
+      "then": "deploy_ffa_cross",
       "else": "deploy_ffa_sea_reach",
       "objective": "navigation"
     },
@@ -5111,7 +4593,7 @@
         "gesture": "tap"
       },
       "focus": "sea",
-      "next": "deploy_ffa_boat_intro",
+      "next": "deploy_ffa_cross",
       "objective": "navigation",
       "hold_after_complete_ms": 600,
       "skip_when": {
@@ -5127,7 +4609,7 @@
         "fact": "coastal_site",
         "truthy": true
       },
-      "then": "deploy_ffa_naval_intro",
+      "then": "br_port_site_ready",
       "else": "br_naval_done",
       "objective": "naval"
     },
@@ -5150,7 +4632,7 @@
         "truthy": true
       },
       "then": "deploy_ffa_city_ready",
-      "else": "deploy_ffa_city_intro",
+      "else": "deploy_ffa_city_place",
       "objective": "development"
     },
     {
@@ -5183,7 +4665,7 @@
         "gte": 2
       },
       "then": "br_req_aid_pending",
-      "else": "deploy_ffa_era2_intro",
+      "else": "br_city_lv2_selected",
       "objective": "development"
     },
     {
@@ -5194,7 +4676,7 @@
         "truthy": true
       },
       "then": "deploy_ffa_tower_ready",
-      "else": "deploy_ffa_tower_intro",
+      "else": "deploy_ffa_tower_place",
       "objective": "development"
     },
     {
@@ -5205,7 +4687,7 @@
         "truthy": true
       },
       "then": "deploy_ffa_farm_ready",
-      "else": "deploy_ffa_city_districts_intro",
+      "else": "deploy_ffa_farm_place",
       "objective": "development"
     },
     {
@@ -5227,7 +4709,7 @@
         "gte": 3
       },
       "then": "br_has_shore",
-      "else": "deploy_ffa_era3_intro",
+      "else": "br_city_lv3_selected",
       "objective": "development"
     },
     {
@@ -5293,7 +4775,7 @@
         "truthy": true
       },
       "then": "deploy_ffa_warship_ready",
-      "else": "deploy_ffa_warship_intro",
+      "else": "deploy_ffa_warship_queue",
       "objective": "naval"
     },
     {
@@ -5314,7 +4796,7 @@
         "fact": "has_warship",
         "truthy": true
       },
-      "then": "deploy_ffa_warship_orders_intro",
+      "then": "deploy_ffa_warship_move_mode",
       "else": "br_warship_lost",
       "objective": "naval"
     },
@@ -5359,7 +4841,7 @@
         "truthy": true
       },
       "then": "deploy_ffa_coast_city_ready",
-      "else": "deploy_ffa_coast_city_intro",
+      "else": "deploy_ffa_coast_city_place",
       "objective": "naval"
     },
     {
@@ -5414,7 +4896,7 @@
         "gte": 6
       },
       "then": "deploy_ffa_camp_ready",
-      "else": "deploy_ffa_nuclear_camp_intro",
+      "else": "deploy_ffa_camp_place",
       "objective": "nuclear"
     },
     {
@@ -5446,7 +4928,7 @@
         "fact": "camp_level",
         "gte": 6
       },
-      "then": "deploy_ffa_rankings_intro",
+      "then": "deploy_ffa_rankings_open",
       "else": "br_camp_lv6_selected",
       "objective": "nuclear"
     },
@@ -5468,7 +4950,7 @@
         "fact": "camp_level",
         "gte": 7
       },
-      "then": "deploy_ffa_hydrogen_intro",
+      "then": "deploy_ffa_hydrogen_select",
       "else": "br_camp_lv7_selected",
       "objective": "nuclear"
     },
@@ -5490,7 +4972,7 @@
         "fact": "camp_level",
         "gte": 8
       },
-      "then": "deploy_ffa_mirv_intro",
+      "then": "deploy_ffa_mirv_select",
       "else": "br_camp_lv8_selected",
       "objective": "nuclear"
     },
@@ -5523,37 +5005,8 @@
         "fact": "live_allies",
         "includes": "offering_ally"
       },
-      "then": "deploy_ffa_aid_rival",
+      "then": "deploy_ffa_aid_rival_hunt",
       "else": "br_has_tower",
-      "objective": "diplomacy"
-    },
-    {
-      "id": "deploy_ffa_aid_rival",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_aid_betrayed_title",
-      "body_key": "tutorial.campaign_deploy_ffa_aid_rival_body",
-      "camera": {
-        "shot": "threat",
-        "to": "offering_ally",
-        "seconds": 2,
-        "follow": false
-      },
-      "host": {
-        "sprite": "six_sky_oops",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "campaign_assault_on_enter": {
-        "attacker_faction_id": "offering_ally",
-        "target": "player",
-        "preserve_relation": false
-      },
-      "next": "deploy_ffa_aid_rival_hunt",
       "objective": "diplomacy"
     },
     {
@@ -5587,7 +5040,18 @@
       "hold_after_complete_ms": 1200,
       "next": "br_has_tower",
       "objective": "diplomacy",
-      "focus": "diplomacy"
+      "focus": "diplomacy",
+      "campaign_assault_on_enter": {
+        "attacker_faction_id": "offering_ally",
+        "target": "player",
+        "preserve_relation": false
+      },
+      "camera": {
+        "shot": "threat",
+        "to": "offering_ally",
+        "seconds": 2,
+        "follow": false
+      }
     },
     {
       "id": "br_aid_refused",
@@ -5596,37 +5060,8 @@
         "fact": "req_ally_alive",
         "truthy": true
       },
-      "then": "deploy_ffa_aid_refused",
+      "then": "deploy_ffa_aid_refused_hunt",
       "else": "br_has_tower",
-      "objective": "diplomacy"
-    },
-    {
-      "id": "deploy_ffa_aid_refused",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_aid_betrayed_title",
-      "body_key": "tutorial.campaign_deploy_ffa_aid_refused_body",
-      "camera": {
-        "shot": "threat",
-        "to": "requested_ally",
-        "seconds": 2,
-        "follow": false
-      },
-      "host": {
-        "sprite": "six_sky_shocked",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "campaign_assault_on_enter": {
-        "attacker_faction_id": "requested_ally",
-        "target": "player",
-        "preserve_relation": false
-      },
-      "next": "deploy_ffa_aid_refused_hunt",
       "objective": "diplomacy"
     },
     {
@@ -5660,7 +5095,18 @@
       "hold_after_complete_ms": 1200,
       "next": "br_has_tower",
       "objective": "diplomacy",
-      "focus": "diplomacy"
+      "focus": "diplomacy",
+      "campaign_assault_on_enter": {
+        "attacker_faction_id": "requested_ally",
+        "target": "player",
+        "preserve_relation": false
+      },
+      "camera": {
+        "shot": "threat",
+        "to": "requested_ally",
+        "seconds": 2,
+        "follow": false
+      }
     },
     {
       "id": "br_ask_offering",
@@ -5669,7 +5115,7 @@
         "fact": "live_allies",
         "includes": "offering_ally"
       },
-      "then": "deploy_ffa_ask_intro",
+      "then": "deploy_ffa_ask_menu",
       "else": "br_ask_requested",
       "objective": "diplomacy"
     },
@@ -5817,29 +5263,6 @@
       },
       "unavailable_next": "br_requested_traitor",
       "hold_after_complete_ms": 1100,
-      "next": "deploy_ffa_betrayal_requested_intro",
-      "objective": "diplomacy"
-    },
-    {
-      "id": "deploy_ffa_betrayal_requested_intro",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_betrayal_refused_title",
-      "body_key": "tutorial.campaign_deploy_ffa_betrayal_refused_body",
-      "camera": {
-        "shot": "link",
-        "to": "requested_ally",
-        "seconds": 2
-      },
-      "host": {
-        "sprite": "six_sky_shocked",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
       "next": "deploy_ffa_betrayal_requested_attack",
       "objective": "diplomacy"
     },
@@ -6134,7 +5557,7 @@
           }
         ]
       },
-      "then": "deploy_ffa_factory_plus_one_intro",
+      "then": "br_factory_selected",
       "else": "br_has_camp",
       "objective": "development"
     },
@@ -6383,7 +5806,7 @@
           }
         ]
       },
-      "then": "deploy_ffa_camp_max_intro",
+      "then": "br_camp_max_selected",
       "else": "br_city_era5_done",
       "objective": "development"
     },
@@ -6481,7 +5904,7 @@
         "gte": 6
       },
       "then": "br_city_lv6",
-      "else": "deploy_ffa_nuclear_era_intro",
+      "else": "br_city_era6_selected",
       "objective": "nuclear"
     },
     {
@@ -6500,7 +5923,7 @@
       "type": "objective",
       "speaker": "six_sky",
       "title_key": "tutorial.campaign_deploy_ffa_city_select_era2_title",
-      "hint_key": "tutorial.campaign_deploy_ffa_city_select_era2_hint",
+      "hint_key": "tutorial.campaign_deploy_ffa_nuclear_era_select_hint",
       "trigger": {
         "type": "building_selected",
         "scope": "step",
@@ -6538,7 +5961,7 @@
       "type": "objective",
       "speaker": "six_sky",
       "title_key": "tutorial.campaign_deploy_ffa_city_era2_title",
-      "hint_key": "tutorial.campaign_deploy_ffa_city_era2_hint",
+      "hint_key": "tutorial.campaign_deploy_ffa_nuclear_era_upgrade_hint",
       "trigger": {
         "type": "city_upgrade",
         "scope": "step",
@@ -6580,42 +6003,6 @@
       "then": "deploy_ffa_city_to_nuclear",
       "else": "br_city_lv6_selected",
       "objective": "nuclear"
-    },
-    {
-      "id": "deploy_ffa_factory_plus_one_intro",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_factory_plus_one_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_factory_plus_one_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "br_factory_selected",
-      "objective": "development"
-    },
-    {
-      "id": "deploy_ffa_camp_max_intro",
-      "type": "scene",
-      "presentation": "toast",
-      "show_title": true,
-      "speaker": "six_sky",
-      "pause_game": false,
-      "title_key": "tutorial.campaign_deploy_ffa_camp_max_intro_title",
-      "body_key": "tutorial.campaign_deploy_ffa_camp_max_intro_body",
-      "host": {
-        "sprite": "six_sky_presenting",
-        "enter": "slide_left",
-        "idle": "breathe",
-        "side": "left"
-      },
-      "next": "br_camp_max_selected",
-      "objective": "development"
     }
   ],
   "reactions": [
@@ -6717,10 +6104,6 @@
       "x": 60,
       "y": 560
     },
-    "deploy_ffa_camera_intro": {
-      "x": 370,
-      "y": 560
-    },
     "deploy_ffa_zoom": {
       "x": 680,
       "y": 560
@@ -6765,10 +6148,6 @@
       "x": 1920,
       "y": 810
     },
-    "deploy_ffa_city_intro": {
-      "x": 60,
-      "y": 1060
-    },
     "deploy_ffa_city_place": {
       "x": 370,
       "y": 1060
@@ -6777,20 +6156,12 @@
       "x": 680,
       "y": 1060
     },
-    "deploy_ffa_ratio_intro": {
-      "x": 60,
-      "y": 1310
-    },
     "deploy_ffa_ratio": {
       "x": 370,
       "y": 1310
     },
     "br_tribe_bordering": {
       "x": 60,
-      "y": 1560
-    },
-    "deploy_ffa_tribe_reach_intro": {
-      "x": 370,
       "y": 1560
     },
     "deploy_ffa_tribe_reach": {
@@ -6821,10 +6192,6 @@
       "x": 2540,
       "y": 1560
     },
-    "deploy_ffa_tribe_eaten": {
-      "x": 3470,
-      "y": 1560
-    },
     "br_req_ally_open": {
       "x": 370,
       "y": 1810
@@ -6849,10 +6216,6 @@
       "x": 1920,
       "y": 1810
     },
-    "deploy_ffa_offer_intro": {
-      "x": 2230,
-      "y": 1810
-    },
     "deploy_ffa_offer_accept": {
       "x": 2540,
       "y": 1810
@@ -6865,10 +6228,6 @@
       "x": 3160,
       "y": 1810
     },
-    "deploy_ffa_resource_request_intro": {
-      "x": 3470,
-      "y": 1810
-    },
     "deploy_ffa_inbox_open": {
       "x": 3780,
       "y": 1810
@@ -6876,10 +6235,6 @@
     "deploy_ffa_resource_decision": {
       "x": 4090,
       "y": 1810
-    },
-    "deploy_ffa_era2_intro": {
-      "x": 60,
-      "y": 2060
     },
     "deploy_ffa_city_select_era2": {
       "x": 370,
@@ -6893,20 +6248,12 @@
       "x": 990,
       "y": 2060
     },
-    "deploy_ffa_tower_intro": {
-      "x": 1300,
-      "y": 2060
-    },
     "deploy_ffa_tower_place": {
       "x": 1610,
       "y": 2060
     },
     "deploy_ffa_tower_ready": {
       "x": 1920,
-      "y": 2060
-    },
-    "deploy_ffa_farm_intro": {
-      "x": 2230,
       "y": 2060
     },
     "deploy_ffa_farm_place": {
@@ -6916,10 +6263,6 @@
     "deploy_ffa_farm_ready": {
       "x": 2850,
       "y": 2060
-    },
-    "deploy_ffa_era3_intro": {
-      "x": 60,
-      "y": 2310
     },
     "deploy_ffa_city_select_era3": {
       "x": 370,
@@ -6935,10 +6278,6 @@
     },
     "br_has_shore": {
       "x": 1300,
-      "y": 2310
-    },
-    "deploy_ffa_boat_intro": {
-      "x": 1610,
       "y": 2310
     },
     "deploy_ffa_cross": {
@@ -6969,20 +6308,12 @@
       "x": 1240,
       "y": 4060
     },
-    "deploy_ffa_cross_menu_intro": {
-      "x": 2230,
-      "y": 2310
-    },
     "deploy_ffa_cross_menu": {
       "x": 2540,
       "y": 2310
     },
     "br_boat_target": {
       "x": 2820,
-      "y": 2310
-    },
-    "deploy_ffa_cross_finish_intro": {
-      "x": 3100,
       "y": 2310
     },
     "br_boat_lost": {
@@ -7069,16 +6400,8 @@
       "x": 60,
       "y": 4060
     },
-    "deploy_ffa_naval_intro": {
-      "x": 370,
-      "y": 4060
-    },
     "br_coast_city_needed": {
       "x": 680,
-      "y": 4060
-    },
-    "deploy_ffa_coast_city_intro": {
-      "x": 990,
       "y": 4060
     },
     "deploy_ffa_coast_city_place": {
@@ -7097,10 +6420,6 @@
       "x": 2230,
       "y": 4060
     },
-    "deploy_ffa_warship_intro": {
-      "x": 2540,
-      "y": 4060
-    },
     "deploy_ffa_warship_queue": {
       "x": 2850,
       "y": 4060
@@ -7111,10 +6430,6 @@
     },
     "deploy_ffa_warship_select": {
       "x": 3470,
-      "y": 4060
-    },
-    "deploy_ffa_warship_orders_intro": {
-      "x": 3780,
       "y": 4060
     },
     "deploy_ffa_warship_move_mode": {
@@ -7149,20 +6464,12 @@
       "x": 5020,
       "y": 4210
     },
-    "deploy_ffa_nuclear_era_intro": {
-      "x": 370,
-      "y": 3560
-    },
     "deploy_ffa_city_select_nuclear": {
       "x": 690,
       "y": 4310
     },
     "deploy_ffa_city_to_nuclear": {
       "x": 1000,
-      "y": 4310
-    },
-    "deploy_ffa_nuclear_camp_intro": {
-      "x": 1630,
       "y": 4310
     },
     "deploy_ffa_camp_place": {
@@ -7180,10 +6487,6 @@
     "deploy_ffa_camp_to_atom": {
       "x": 3190,
       "y": 4310
-    },
-    "deploy_ffa_rankings_intro": {
-      "x": 60,
-      "y": 4560
     },
     "deploy_ffa_rankings_open": {
       "x": 370,
@@ -7221,10 +6524,6 @@
       "x": 2880,
       "y": 4810
     },
-    "deploy_ffa_hydrogen_intro": {
-      "x": 60,
-      "y": 5060
-    },
     "deploy_ffa_hydrogen_select": {
       "x": 370,
       "y": 5060
@@ -7245,10 +6544,6 @@
       "x": 3180,
       "y": 5310
     },
-    "deploy_ffa_mirv_intro": {
-      "x": 60,
-      "y": 5560
-    },
     "deploy_ffa_mirv_select": {
       "x": 370,
       "y": 5560
@@ -7259,10 +6554,6 @@
     },
     "deploy_ffa_mirv_watch": {
       "x": 990,
-      "y": 5560
-    },
-    "deploy_ffa_automator_intro": {
-      "x": 1300,
       "y": 5560
     },
     "deploy_ffa_automator_open": {
@@ -7276,10 +6567,6 @@
     "deploy_ffa_automator_close": {
       "x": 2540,
       "y": 5560
-    },
-    "deploy_ffa_betrayal_intro": {
-      "x": 4710,
-      "y": 2060
     },
     "deploy_ffa_betrayal_attack_offering": {
       "x": 5020,
@@ -7308,14 +6595,6 @@
     "deploy_ffa_tribe_attack_last": {
       "x": 1300,
       "y": 1810
-    },
-    "deploy_ffa_city_districts_intro": {
-      "x": 60,
-      "y": 1810
-    },
-    "deploy_ffa_ask_intro": {
-      "x": 3160,
-      "y": 2060
     },
     "deploy_ffa_ask_menu": {
       "x": 3470,
@@ -7493,10 +6772,6 @@
       "x": 1940,
       "y": 4810
     },
-    "deploy_ffa_upgrade_all_intro": {
-      "x": 1300,
-      "y": 5060
-    },
     "br_upgrade_all_open": {
       "x": 1610,
       "y": 5060
@@ -7508,10 +6783,6 @@
     "deploy_ffa_upgrade_all_tap": {
       "x": 2080,
       "y": 5060
-    },
-    "deploy_ffa_automator_basics_intro": {
-      "x": 60,
-      "y": 5310
     },
     "deploy_ffa_automator_basics_open": {
       "x": 370,
@@ -7569,20 +6840,12 @@
       "x": 6160,
       "y": 1560
     },
-    "deploy_ffa_aid_rival": {
-      "x": 6420,
-      "y": 1560
-    },
     "deploy_ffa_aid_rival_hunt": {
       "x": 6680,
       "y": 1560
     },
     "br_aid_refused": {
       "x": 6160,
-      "y": 1810
-    },
-    "deploy_ffa_aid_refused": {
-      "x": 6420,
       "y": 1810
     },
     "deploy_ffa_aid_refused_hunt": {
@@ -7611,10 +6874,6 @@
     },
     "deploy_ffa_ask_requested_waiting": {
       "x": 7200,
-      "y": 2310
-    },
-    "deploy_ffa_betrayal_requested_intro": {
-      "x": 7460,
       "y": 2310
     },
     "deploy_ffa_betrayal_requested_attack": {
@@ -7744,14 +7003,6 @@
     "br_city_lv6_rising": {
       "x": 220,
       "y": 4310
-    },
-    "deploy_ffa_factory_plus_one_intro": {
-      "x": 370,
-      "y": 2810
-    },
-    "deploy_ffa_camp_max_intro": {
-      "x": 370,
-      "y": 3310
     },
     "deploy_ffa_sea_reach": {
       "x": 1300,
